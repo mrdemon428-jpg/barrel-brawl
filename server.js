@@ -258,6 +258,8 @@ async function serverList(){
   const out = [me];
   for (const s of serverCache.list) {
     if (!s || s.id === SERVER.id) continue;
+    // an old entry for this same server under a previous name: remove it
+    if (SERVER.url && s.url === SERVER.url) { kv(['HDEL', P + 'servers', s.id]).catch(() => {}); continue; }
     // a free server sleeps when nobody plays; it stops checking in, so treat it as asleep
     out.push({id:s.id, name:s.name, region:s.region, flag:s.flag, url:s.url, players:s.players || 0, arenas:s.arenas || [], awake:now() - (s.seen || 0) < 150000});
   }
