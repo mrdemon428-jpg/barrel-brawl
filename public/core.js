@@ -383,7 +383,8 @@ function getMods(t){
     mineSpd:1 + R.sRange / 240 * s.range, mineLife:1 + R.sRange / 150 * s.range,
   };
 }
-function viewRange(t){ return 1050 * (CLASSES[t.cls].fov || 1) * (1 + 0.0045 * (effLvl(t.level) - 1)); }
+// how far a tank sees: set by its tank type only (your level never zooms the camera out)
+function viewRange(t){ return 1050 * (CLASSES[t.cls].fov || 1); }
 function contactDmg(e){
   if (e.type === 'tank') return (2 + RULES.sBody * e.stats.body * statMulOf(e).body) * (1 + 0.006 * (effLvl(e.level) - 1)) * ((CLASSES[e.cls] || {}).bodyMul || 1) * (e.bossMul ? e.bossMul.body : 1);
   if (e.type === 'shape') return SHAPE[e.kind].contact;
@@ -1234,7 +1235,8 @@ const SKIN_BY_ID = {};
 // what things are worth (Inventory): skins by rarity (World Rules), tanks = their Lab value or shop price
 const RARITY_RULE = {common:'vCommon', rare:'vRare', epic:'vEpic', legendary:'vLegendary', mythic:'vMythic'};
 const skinValue = id => { const s = SKIN_BY_ID[id]; return !s || id === 'sky' ? 0 : RULES[RARITY_RULE[s.rarity]] || 0; };
-const tankValue = k => { const c = CLASSES[k]; return !c ? 0 : c.value || (c.shop ? c.shop.price : 0); };
+// tank value: the Lab value if set, else the shop price, else worked out from how rare its drop is (1% drop = 5,000 gems)
+const tankValue = k => { const c = CLASSES[k]; if (!c) return 0; if (c.value) return c.value; if (c.shop) return c.shop.price; if (c.drop) return Math.min(1e6, Math.round(5000 / c.drop.chance / 5) * 5); return c.locked ? 0 : 100 + (c.tier || 1) * 10; };
 for (const s of SKINS) SKIN_BY_ID[s.id] = s;
 const CRATES = [
   {id:'basic',   name:'Basic Crate',     cost:60,  color:'#6fc3ff', odds:{common:70, rare:25, epic:5}},

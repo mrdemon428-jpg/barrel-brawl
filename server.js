@@ -611,7 +611,7 @@ class Room {
       if (c.room !== this || c.local || c.sock.busy) continue;
       const me = c.tank && c.tank.alive ? c.tank : null;
       let cx, cy, fov;
-      if (me) { cx = me.x; cy = me.y; fov = (w.CLASSES[me.cls].fov || 1) * (1 + 0.0045 * (w.effLvl(me.level) - 1)); }
+      if (me) { cx = me.x; cy = me.y; fov = w.CLASSES[me.cls].fov || 1; }
       else if (c.deathPos && w.gameTime < c.deathPos.until) { cx = c.deathPos.x; cy = c.deathPos.y; fov = 1.15; }
       else {
         c.specT -= SNAP_EVERY * STEP;

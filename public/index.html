@@ -901,7 +901,7 @@ function updateCamera(dt){
   let tx = cam.x, ty = cam.y, fov = 1.15;
   if (player && player.alive) {
     tx = player.x; ty = player.y;
-    fov = (CLASSES[player.cls].fov || 1) * (1 + 0.0045 * (player.level - 1));
+    fov = CLASSES[player.cls].fov || 1;   // same zoom at every level
   } else if (deathInfo && playing) {
     tx = deathInfo.x; ty = deathInfo.y;
   } else if (!localMode) {
@@ -2530,7 +2530,7 @@ function renderEditor(){
   const trCb = el('input', {type:'checkbox', checked:!!d.trade});
   trCb.addEventListener('change', () => { d.trade = trCb.checked; onEdit(false); });
   E.append(el('label', {class:'fld chkf'}, el('span', null, '🤝 Tradeable (players can trade it to each other)'), trCb));
-  E.append(numField({label:'Value in gems (shown in Inventory · 0 = same as shop price)', min:0, max:1000000, step:10}, () => d.value ?? 0, v => { d.value = Math.round(v); onEdit(false); }));
+  E.append(numField({label:'Value in gems (Inventory · 0 = automatic: shop price, or from how rare the drop is)', min:0, max:1000000, step:10}, () => d.value ?? 0, v => { d.value = Math.round(v); onEdit(false); }));
   E.append(el('p', {class:'hint'}, 'Shop and drop tanks are locked: a player has to own one (buy it, get the drop, or be traded it) before it shows up in their upgrade choices. Bots never use them. Publish to put changes live.'));
 
   // who can use it (built-in tanks are always for everyone)
