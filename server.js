@@ -133,6 +133,7 @@ async function loadDb(){
   }
   db.custom = REF.cleanCustom(db.custom, true);
   db.rules = REF.cleanRules(db.rules);
+  REF.setCustom(db.custom, false);
 }
 // ---- FILE mode: write the whole file shortly after any change
 let saveTimer = null;
@@ -293,6 +294,7 @@ async function pollShared(){
     db.custom = REF.cleanCustom(cs ? JSON.parse(cs) : {}, true);
     db.rules = REF.cleanRules(rs ? JSON.parse(rs) : {});
     for (const r of rooms) { r.w.applyRules(db.rules); r.w.setCustom(db.custom, false); }
+    REF.setCustom(db.custom, false);
     broadcastCustom(null);
     for (const c of clients) c.send({t:'rules', data:db.rules});
     console.log('Picked up Lab / rules changes from another server.');
@@ -404,6 +406,8 @@ function fixAccount(a){
   if (!REF.SKIN_BY_ID[a.skin] || !a.skins.includes(a.skin)) a.skin = 'sky';
   a.best = +a.best || 0; a.games = +a.games || 0; a.kills = +a.kills || 0;
   if (a.run && !(+a.run.score >= 0)) a.run = null;
+  // tanks you own (bought in the Tank Shop, dropped by a boss / food, or traded to you)
+  a.tanks = Array.isArray(a.tanks) ? [...new Set(a.tanks.filter(k => typeof k === 'string' && /^[a-z0-9_]{1,44}$/i.test(k)))] : [];
   return a;
 }
 // the admin account is created from ADMIN_PASSCODE; nobody can sign up with that name
@@ -419,7 +423,7 @@ async function prepareAccounts(){
     markAcct(ADMIN_KEY, true);
   }
 }
-const publicAcct = a => ({name:a.name, gems:a.gems, skins:a.skins, skin:a.skin, best:a.best, games:a.games, kills:a.kills,
+const publicAcct = a => ({name:a.name, gems:a.gems, skins:a.skins, skin:a.skin, tanks:a.tanks || [], best:a.best, games:a.games, kills:a.kills,
   run:a.run ? {score:a.run.score, kills:a.run.kills || 0} : null});
 const fails = {};   // name -> {n, until}
 
@@ -525,6 +529,25 @@ class Room {
     this.tick = 0; this.acc = 0; this.empty = 0;
     w.HOOKS.beforeUpdate = () => this.applyInputs();
     w.HOOKS.tankDeath = (v, k, killer, gems) => this.onDeath(v, k, killer, gems);
+    w.HOOKS.loot = (k, src, gems, name, e) => this.onLoot(k, src, gems, name, e);
+    w.HOOKS.bossSpawn = t => { for (const c of this.members()) c.send({t:'feed', m:`⚠ BOSS: ${t.name} has appeared!`, c:'#d58cff'}); };
+  }
+  // killed some food or a boss: gems from Lab food, and a roll for every tank that drops from it
+  onLoot(k, src, gems, name, e){
+    const c = k && k.client, a = c && c.acct && db.accounts[c.acct];
+    if (!a) return;
+    if (gems > 0) { a.gems += gems; markAcct(c.acct); c.send({t:'gem', n:gems, x:Math.round(e ? e.x : k.x), y:Math.round(e ? e.y : k.y)}); c.sendAcct(); }
+    const C = this.w.CLASSES;
+    for (const key in C) {
+      const d = C[key].drop;
+      if (!d || d.from !== src || key[0] === '_' || a.tanks.includes(key)) continue;
+      if (Math.random() * 100 >= d.chance) continue;
+      a.tanks.push(key); markAcct(c.acct, true);
+      c.send({t:'unlock', cls:key, name:C[key].name, from:name, chance:d.chance});
+      c.sendAcct();
+      for (const o of this.members()) o.send({t:'feed', m:`🎉 ${a.name} got the ${C[key].name} tank from ${name}!`, c:'#ffd166'});
+      console.log(`Drop: ${a.name} got ${C[key].name} from ${name} (${d.chance}%)`);
+    }
   }
   members(){ const out = []; for (const c of clients) if (c.room === this) out.push(c); return out; }
   seats(){ let n = 0; for (const c of clients) if (c.room === this && c.inGame) n++; return n; }
@@ -545,7 +568,7 @@ class Room {
       if (a && gems > 0) {
         a.gems += gems; markAcct(kc.acct, true);
         kc.send({t:'gem', n:gems, x:Math.round(v.x), y:Math.round(v.y)});
-        kc.send({t:'feed', m:`+${gems} gems (Lvl ${v.level} kill)`, c:'#5fe3ff'});
+        kc.send({t:'feed', m:`+${gems} gems (${v.boss ? 'boss' : 'Lvl ' + v.level} kill)`, c:'#5fe3ff'});
         kc.sendAcct();
       }
     }
@@ -561,6 +584,8 @@ class Room {
       const info = {killer, score:Math.floor(v.score), level:v.level, cls:(this.w.CLASSES[v.cls] || {}).name || '?', kills:v.kills,
         time:Math.floor(this.w.gameTime - v.born), best:a ? Math.floor(a.best) : 0, kept, keptPct:this.w.RULES.keepLevels};
       setTimeout(() => { if (c.sock.open) { c.send({t:'dead', info}); c.sendAcct(); } }, 900);
+    } else if (k && v.boss) {
+      for (const c of this.members()) c.send({t:'feed', m:`${k.name} defeated the boss ${v.name}!`, c:'#d58cff'});
     } else if (k && v.isBot && v.level >= 30) {
       for (const c of this.members()) if (c.tank && c.tank !== k) c.send({t:'feed', m:`${k.name} destroyed ${v.name}`, c:'#9aa4bf'});
     }
@@ -579,9 +604,9 @@ class Room {
   sendSnapshots(){
     const w = this.w, tanks = w.tanks;
     // scoreboard + minimap: every tank in this arena
-    const board = tanks.filter(t => t.alive).map(t => [t.uid, t.name, t.level, Math.floor(t.score), t.cls, t.skinId || '', t.isBot ? 1 : 0, Math.round(t.x), Math.round(t.y)]);
+    const board = tanks.filter(t => t.alive).map(t => [t.uid, t.name, t.level, Math.floor(t.score), t.cls, t.skinId || '', t.isBot ? 1 : 0, Math.round(t.x), Math.round(t.y), t.boss ? 1 : 0, t.boss ? t.color : '']);
     let leader = null;
-    for (const t of tanks) if (t.alive && (!leader || t.level > leader.level || (t.level === leader.level && t.score > leader.score))) leader = t;
+    for (const t of tanks) if (t.alive && !t.boss && (!leader || t.level > leader.level || (t.level === leader.level && t.score > leader.score))) leader = t;
     for (const c of clients) {
       if (c.room !== this || c.local || c.sock.busy) continue;
       const me = c.tank && c.tank.alive ? c.tank : null;
@@ -591,7 +616,7 @@ class Room {
       else {
         c.specT -= SNAP_EVERY * STEP;
         if (!c.spec || !c.spec.alive || c.specT <= 0) {
-          const top = tanks.filter(t => t.alive).sort((a, b) => b.level - a.level || b.score - a.score).slice(0, 3);
+          const top = tanks.filter(t => t.alive && !t.boss).sort((a, b) => b.level - a.level || b.score - a.score).slice(0, 3);
           c.spec = top[Math.floor(Math.random() * top.length)] || leader; c.specT = 12;
         }
         cx = c.spec ? c.spec.x : w.WORLD / 2; cy = c.spec ? c.spec.y : w.WORLD / 2; fov = 1.3;
@@ -678,7 +703,7 @@ function spawn(c, fresh, roomId){
   const run = !fresh && a.run ? a.run : null;
   const skin = REF.SKIN_BY_ID[a.skin] || REF.SKIN_BY_ID.sky;
   const t = w.newTank(a.name, false, skin.base);
-  t.skinId = skin.id; t.acctKey = c.acct; t.client = c;
+  t.skinId = skin.id; t.acctKey = c.acct; t.client = c; t.owned = a.tanks;
   // load this player's next input (called by the game once per input step)
   t.nextInput = () => { const inp = c.inputQ.shift(); if (!inp) return; t.input.x = inp[1]; t.input.y = inp[2]; t.angle = inp[3]; t.firing = !!inp[4]; c.ack = inp[0]; };
   t.score = w.lvlScore(Math.max(1, Math.min(60, Math.round(w.RULES.startLevel))));
@@ -718,6 +743,7 @@ function applyCustom(data, from){
   const live = JSON.stringify(REF.publicCustom(db.custom));
   if (live !== oldLive) {
     for (const r of rooms) r.w.setCustom(db.custom, false);
+    REF.setCustom(db.custom, false);
     broadcastCustom(from);
   } else for (const c of clients) if (c !== from && c.admin) c.send({t:'custom', full:true, data:db.custom});
 }
@@ -735,7 +761,7 @@ function onConnect(sock){
   c.sendAcct = () => { const a = c.acct && db.accounts[c.acct]; if (a) c.send({t:'acct', a:publicAcct(a)}); };
   clients.add(c);
   c.send({t:'hello', rules:db.rules, custom:REF.publicCustom(db.custom)});
-  sock.onclose = () => { leaveGame(c, 'disconnect'); clients.delete(c); };
+  sock.onclose = () => { leaveGame(c, 'disconnect'); if (c.trade) endTrade(c.trade, 'The other player left, so the trade was cancelled.'); clients.delete(c); };
   sock.onmessage = raw => {
     // flood protection
     const t = now();
@@ -747,7 +773,7 @@ function onConnect(sock){
 }
 async function loginAs(c, key, token){
   // one connection per account on this server: an older one gets logged out
-  for (const o of clients) if (o !== c && o.acct === key) { o.send({t:'kicked', msg:'You logged in somewhere else.'}); leaveGame(o, 'disconnect'); o.acct = null; o.admin = false; }
+  for (const o of clients) if (o !== c && o.acct === key) { o.send({t:'kicked', msg:'You logged in somewhere else.'}); leaveGame(o, 'disconnect'); if (o.trade) endTrade(o.trade, 'Trade cancelled.'); o.acct = null; o.admin = false; }
   await claimAccount(key);   // and on other servers it will be logged out at their next save
   if (!token) token = await newSession(key);
   const a = db.accounts[key];
@@ -794,6 +820,149 @@ async function handleAuth(c, m){
   } finally { c.authBusy = false; }
 }
 const num = (v, lo, hi) => { v = +v; return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : 0; };
+
+// ======================================================================
+//  TRADING  (players on the same server: gems, skins and tradeable tanks)
+//  Both players lock their offer, wait 3 seconds, then both confirm. Any change unlocks both.
+//  Everything is checked again at the moment of the swap.
+// ======================================================================
+const trades = new Map();
+let tradeSeq = 0;
+const TRADE_WAIT = 3000, TRADE_MAX_ITEMS = 30;
+const emptyOffer = () => ({gems:0, skins:[], tanks:[]});
+const sideOf = (tr, c) => tr.a === c ? 'a' : tr.b === c ? 'b' : null;
+const otherSide = s => s === 'a' ? 'b' : 'a';
+const tradeableTank = k => !!(REF.CLASSES[k] && REF.CLASSES[k].trade && k[0] !== '_');
+function tradeView(tr, side){
+  const o = otherSide(side), me = tr[side], them = tr[o];
+  const both = tr.lock.a && tr.lock.b;
+  return {t:'trade', id:tr.id, them:{name:(db.accounts[them.acct] || {}).name || '?', offer:tr.offer[o], lock:tr.lock[o], ok:tr.ok[o]},
+    me:{offer:tr.offer[side], lock:tr.lock[side], ok:tr.ok[side]}, confirmIn:both ? Math.max(0, TRADE_WAIT - (now() - tr.lockedAt)) : -1};
+}
+function tradePush(tr){ for (const sd of ['a', 'b']) tr[sd].send(tradeView(tr, sd)); }
+function endTrade(tr, msg, done){
+  if (!trades.has(tr.id)) return;
+  trades.delete(tr.id);
+  for (const sd of ['a', 'b']) { const c = tr[sd]; if (c.trade === tr) c.trade = null; c.send({t:'tradeEnd', msg, done:!!done}); }
+}
+// what this account can really give right now (anything else is dropped); "to" must not already own it
+function checkOffer(a, to, o){
+  const out = emptyOffer(), why = [];
+  out.gems = Math.floor(num(o && o.gems, 0, 1e12));
+  if (out.gems > a.gems) { why.push(`you only have ${a.gems} gems`); out.gems = a.gems; }
+  for (const id of (o && Array.isArray(o.skins) ? o.skins : []).slice(0, TRADE_MAX_ITEMS)) {
+    if (typeof id !== 'string' || out.skins.includes(id)) continue;
+    if (id === 'sky' || !REF.SKIN_BY_ID[id] || !a.skins.includes(id)) continue;
+    if (to.skins.includes(id)) { why.push(`${to.name} already has the ${REF.SKIN_BY_ID[id].name} skin`); continue; }
+    out.skins.push(id);
+  }
+  for (const k of (o && Array.isArray(o.tanks) ? o.tanks : []).slice(0, TRADE_MAX_ITEMS)) {
+    if (typeof k !== 'string' || out.tanks.includes(k) || !(a.tanks || []).includes(k)) continue;
+    if (!tradeableTank(k)) { why.push(`${(REF.CLASSES[k] || {}).name || 'that tank'} can't be traded`); continue; }
+    if ((to.tanks || []).includes(k)) { why.push(`${to.name} already has ${REF.CLASSES[k].name}`); continue; }
+    out.tanks.push(k);
+  }
+  return {offer:out, why};
+}
+function sameOffer(x, y){ return x.gems === y.gems && x.skins.join() === y.skins.join() && x.tanks.join() === y.tanks.join(); }
+function doTrade(tr){
+  const A = db.accounts[tr.a.acct], B = db.accounts[tr.b.acct];
+  if (!A || !B) return endTrade(tr, 'Trade cancelled.');
+  const ca = checkOffer(A, B, tr.offer.a), cb = checkOffer(B, A, tr.offer.b);
+  if (!sameOffer(ca.offer, tr.offer.a) || !sameOffer(cb.offer, tr.offer.b)) {
+    // something changed (spent gems, opened a crate...): show the real offers and make both lock again
+    tr.offer.a = ca.offer; tr.offer.b = cb.offer; tr.lock = {a:false, b:false}; tr.ok = {a:false, b:false};
+    for (const sd of ['a', 'b']) tr[sd].send({t:'tradeMsg', ok:false, msg:'An item changed before the swap. Check the offers and lock again.'});
+    return tradePush(tr);
+  }
+  const give = (from, to, o) => {
+    from.gems -= o.gems; to.gems += o.gems;
+    for (const id of o.skins) { from.skins.splice(from.skins.indexOf(id), 1); to.skins.push(id); if (from.skin === id) from.skin = 'sky'; }
+    for (const k of o.tanks) { from.tanks.splice(from.tanks.indexOf(k), 1); to.tanks.push(k); }
+  };
+  give(A, B, tr.offer.a); give(B, A, tr.offer.b);
+  markAcct(tr.a.acct, true); markAcct(tr.b.acct, true);
+  const desc = o => [o.gems ? o.gems + ' gems' : '', ...o.skins, ...o.tanks].filter(Boolean).join(', ') || 'nothing';
+  console.log(`Trade: ${A.name} gave [${desc(tr.offer.a)}] for ${B.name}'s [${desc(tr.offer.b)}]`);
+  tr.a.sendAcct(); tr.b.sendAcct();
+  endTrade(tr, 'Trade complete! The items are in your account now.', true);
+}
+function handleTrade(c, a, m){
+  const msg = (text, ok) => c.send({t:'tradeMsg', msg:text, ok:!!ok});
+  const tr = c.trade, side = tr && sideOf(tr, c);
+  switch (m.t) {
+    case 'tradePlayers': {   // who you can trade with (logged in on this server)
+      const seen = new Set(), list = [];
+      for (const o of clients) {
+        if (!o.acct || o === c || o.acct === c.acct || seen.has(o.acct) || !db.accounts[o.acct]) continue;
+        seen.add(o.acct);
+        list.push({name:db.accounts[o.acct].name, key:o.acct, playing:!!(o.tank && o.tank.alive), busy:!!o.trade});
+      }
+      list.sort((x, y) => x.name.localeCompare(y.name));
+      return c.send({t:'tradePlayers', list:list.slice(0, 200)});
+    }
+    case 'tradeAsk': {
+      if (tr) return msg('Finish (or cancel) your current trade first.');
+      const key = lc(String(m.name || '').trim().replace(/^@+/, ''));
+      if (key === c.acct) return msg("You can't trade with yourself.");
+      const o = [...clients].find(x => x.acct === key && x.sock.open);
+      if (!o) return msg(`${m.name || 'That player'} is not on this server right now. You can only trade with players on the same server.`);
+      if (o.trade) return msg(`${db.accounts[key].name} is already trading with someone.`);
+      if (c.tradeAsked && c.tradeAsked.key === key && now() - c.tradeAsked.at < 5000) return msg('Request already sent. Wait for them to answer.');
+      c.tradeAsked = {key, at:now()};
+      o.send({t:'tradeInvite', from:a.name, key:c.acct});
+      return msg(`Trade request sent to ${db.accounts[key].name}. Waiting for them to accept…`, true);
+    }
+    case 'tradeAnswer': {
+      const key = lc(m.key || '');
+      const o = [...clients].find(x => x.acct === key && x.tradeAsked && x.tradeAsked.key === c.acct && now() - x.tradeAsked.at < 120000);
+      if (!o) return msg('That trade request ran out. Ask them to send it again.');
+      o.tradeAsked = null;
+      if (!m.ok) { o.send({t:'tradeMsg', ok:false, msg:`${a.name} declined your trade.`}); return; }
+      if (tr || o.trade) return msg('One of you is already trading.');
+      const t2 = {id:++tradeSeq, a:o, b:c, offer:{a:emptyOffer(), b:emptyOffer()}, lock:{a:false, b:false}, ok:{a:false, b:false}, lockedAt:0};
+      trades.set(t2.id, t2); o.trade = c.trade = t2;
+      return tradePush(t2);
+    }
+    case 'tradeOffer': {
+      if (!tr) return;
+      const to = db.accounts[tr[otherSide(side)].acct]; if (!to) return;
+      const r = checkOffer(a, to, m);
+      tr.offer[side] = r.offer; tr.lock = {a:false, b:false}; tr.ok = {a:false, b:false};
+      if (r.why.length) msg('Not added: ' + r.why.join(' · '));
+      return tradePush(tr);
+    }
+    case 'tradeLock':
+      if (!tr) return;
+      tr.lock[side] = !!m.on; tr.ok = {a:false, b:false};
+      if (tr.lock.a && tr.lock.b) { tr.lockedAt = now(); setTimeout(() => { if (trades.get(tr.id) === tr) tradePush(tr); }, TRADE_WAIT + 50); }
+      return tradePush(tr);
+    case 'tradeConfirm':
+      if (!tr) return;
+      if (!(tr.lock.a && tr.lock.b)) return msg('Both players have to lock their offer first.');
+      if (now() - tr.lockedAt < TRADE_WAIT) return msg('Take a moment to check the offer…');
+      tr.ok[side] = true;
+      if (tr.ok.a && tr.ok.b) return doTrade(tr);
+      return tradePush(tr);
+    case 'tradeCancel':
+      if (tr) endTrade(tr, `${a.name} cancelled the trade.`);
+      return;
+  }
+}
+// Tank Shop: tanks the admin put in the shop (Tank Lab), paid with gems
+function buyTank(c, a, k){
+  const C = REF.CLASSES[k], reply = (ok, text) => c.send({t:'buyTank', ok, msg:text, cls:k});
+  if (!C || k[0] === '_' || !C.shop) return reply(false, 'That tank is not in the shop.');
+  if (C.allow && !C.allow.includes(c.acct) && c.acct !== ADMIN_KEY) return reply(false, 'That tank is private.');
+  if (a.tanks.includes(k)) return reply(false, 'You already own ' + C.name + '.');
+  if (a.gems < C.shop.price) return reply(false, `You need ${C.shop.price - a.gems} more gems.`);
+  a.gems -= C.shop.price; a.tanks.push(k);
+  markAcct(c.acct, true);
+  console.log(`Shop: ${a.name} bought ${C.name} for ${C.shop.price} gems`);
+  reply(true, `You bought ${C.name}! It shows up in your upgrade choices from Lvl ${C.tier}${C.anyParent ? ' (from any tank)' : PARENT_NAME(k)}.`);
+  c.sendAcct();
+}
+const PARENT_NAME = k => { for (const p in REF.CLASSES) if ((REF.CLASSES[p].upg || []).includes(k)) return ' (upgrade from ' + REF.CLASSES[p].name + ')'; return ''; };
 function handle(c, m){
   // movement / aim input: [seq, x, y, angle, fire]
   if (Array.isArray(m)) {
@@ -809,6 +978,7 @@ function handle(c, m){
       return;
     case 'logout':
       leaveGame(c, 'disconnect');
+      if (c.trade) endTrade(c.trade, 'Trade cancelled.');
       if (m.token) dropSession(m.token).catch(() => {});
       c.acct = null; c.admin = false;
       return;
@@ -905,6 +1075,10 @@ function handle(c, m){
     case 'equip':
       if (a.skins.includes(m.id)) { a.skin = m.id; markAcct(c.acct, true); }
       return c.sendAcct();
+    case 'buyTank':
+      return buyTank(c, a, String(m.cls || ''));
+    case 'tradePlayers': case 'tradeAsk': case 'tradeAnswer': case 'tradeOffer': case 'tradeLock': case 'tradeConfirm': case 'tradeCancel':
+      return handleTrade(c, a, m);
     // ---- admin (Tank Lab)
     case 'custom':
       if (!c.admin) return;

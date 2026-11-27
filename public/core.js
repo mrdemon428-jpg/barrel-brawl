@@ -183,6 +183,27 @@ const SHAPE = {
   alpha:{name:'Alpha Pentagon', sides:5, R:118, hp:3000, contact:5,   xp:3000, col:'#7a83f2', mass:60,  cr:0.9},
 };
 const SHAPE_TARGET = { out:{sq:720, tri:250, pent:45}, nest:{pent:70, tri:20} };
+// custom food (made in Tank Lab) is added to SHAPE with custom:true; bosses made in Tank Lab live in BOSSES
+const BOSSES = {};
+const bossTimers = {};   // boss id -> game time the next one may appear
+let ANY_UPG = [];        // tanks set to "upgrades from: any tank"
+function compileFood(d){
+  const n = (v, lo, hi, def) => { v = +v; return isFinite(v) ? clamp(v, lo, hi) : def; };
+  let sides = Math.round(n(d.sides, 0, 12, 4)); if (sides > 0 && sides < 3) sides = 3;
+  const R = n(d.size, 8, 400, 30);
+  return {name:String(d.name || 'Food').slice(0, 20) || 'Food', sides, R, hp:n(d.hp, 1, 1e6, 60), contact:n(d.contact, 0, 100, 2.5),
+    xp:n(d.xp, 0, 1e6, 60), gems:Math.round(n(d.gems, 0, 10000, 0)), col:/^#[0-9a-f]{6}$/i.test(d.color) ? d.color : '#7ee08a',
+    mass:Math.max(1, Math.pow(R / 22, 2) * 1.3), cr:sides ? clamp(Math.cos(Math.PI / sides) * 1.15, 0.65, 0.95) : 1,
+    amount:Math.round(n(d.amount, 0, 400, 25)), area:['out', 'nest', 'any'].includes(d.area) ? d.area : 'out', custom:true};
+}
+function compileBoss(d){
+  const n = (v, lo, hi, def) => { v = +v; return isFinite(v) ? clamp(v, lo, hi) : def; };
+  return {name:String(d.name || 'Boss').slice(0, 20) || 'Boss', cls:typeof d.tank === 'string' && d.tank ? d.tank : 'default',
+    level:Math.round(n(d.level, 1, 300, 45)), hpMul:n(d.hpMul, 0.1, 100, 10), sizeMul:n(d.sizeMul, 0.3, 8, 2.2), dmgMul:n(d.dmgMul, 0.1, 20, 1.6),
+    spdMul:n(d.spdMul, 0.1, 4, 0.75), bodyMul:n(d.bodyMul, 0, 50, 3), color:/^#[0-9a-f]{6}$/i.test(d.color) ? d.color : '#9b4dff',
+    count:Math.round(n(d.count, 1, 5, 1)), respawn:n(d.respawn, 10, 3600, 180), area:['out', 'nest', 'any'].includes(d.area) ? d.area : 'any',
+    xp:n(d.xp, 0, 1e7, 8000), gems:Math.round(n(d.gems, 0, 100000, 60))};
+}
 
 // ======================================================================
 //  STATE
@@ -201,6 +222,7 @@ let botQueue = [];
 // start an empty arena (used when switching between the online match and Sandbox / Test drive)
 function resetWorld(){
   tanks = []; shapes = []; projs = []; flames = []; fx = []; botQueue = [];
+  for (const k in bossTimers) delete bossTimers[k];
   for (const k in PROF) delete PROF[k];
 }
 function initWorld(){
@@ -210,6 +232,7 @@ function initWorld(){
   for (let i = 0; i < SHAPE_TARGET.nest.pent * RULES.shapeMul; i++) spawnShape('pent', true);
   for (let i = 0; i < SHAPE_TARGET.nest.tri * RULES.shapeMul; i++) spawnShape('tri', true);
   if (RULES.alpha) spawnShape('alpha', true);
+  for (const k in SHAPE) { const d = SHAPE[k]; if (d.custom) for (let i = 0; i < d.amount * RULES.shapeMul; i++) spawnShape(k, foodNest(d)); }
   alphaTimer = 60;
   for (let i = 0; i < botTarget(); i++) makeBot(1 + Math.floor(Math.pow(Math.random(), 1.4) * 52));
 }
@@ -242,6 +265,7 @@ function gQuery(x, y, r, fn){
 // ======================================================================
 //  ENTITY CREATION
 // ======================================================================
+const foodNest = d => d.area === 'nest' ? true : d.area === 'any' ? Math.random() < 0.2 : false;
 function spawnShape(kind, nest){
   const d = SHAPE[kind];
   let x = CX, y = CY;
@@ -291,8 +315,9 @@ function refreshTank(t){
   const L = levelFor(t.score), E = effLvl(L);
   t.level = L;
   const c = CLASSES[t.cls] || CLASSES.default;
-  t.r = 25 * Math.pow(1.0085, E - 1) * (c.size || 1);
-  const mh = (50 + 2 * (E - 1) + RULES.sHp * t.stats.hp * statMulOf(t).hp) * (c.hpMul || 1);
+  const bm = t.bossMul;
+  t.r = 25 * Math.pow(1.0085, E - 1) * (c.size || 1) * (bm ? bm.size : 1);
+  const mh = (50 + 2 * (E - 1) + RULES.sHp * t.stats.hp * statMulOf(t).hp) * (c.hpMul || 1) * (bm ? bm.hp : 1);
   if (mh !== t.maxHp) { t.hp = t.hp / t.maxHp * mh; t.maxHp = mh; }
 }
 const freePoints = t => pointsAt(t.level) - t.spent;
@@ -305,18 +330,27 @@ function addStat(t, k){
 }
 // private custom tanks: only listed accounts (and the admin) may pick them; bots never do
 function canUseClass(t, u){
-  const a = CLASSES[u] && CLASSES[u].allow;
-  if (!a) return true;
+  const c = CLASSES[u];
+  if (!c) return false;
+  if (!c.allow && !c.locked) return true;
   if (t.isBot || !t.acctKey) return false;
-  return t.acctKey === ADMIN_KEY || a.includes(t.acctKey);
+  if (t.acctKey === ADMIN_KEY) return true;
+  if (c.allow && !c.allow.includes(t.acctKey)) return false;
+  // shop / drop tanks: you have to own it (bought, dropped or traded to you)
+  if (c.locked) { const own = t.owned || (HOOKS.ownedOf && HOOKS.ownedOf(t)) || []; if (!own.includes(u)) return false; }
+  return true;
 }
-function availableUpgrades(t){ return (CLASSES[t.cls].upg || []).filter(u => CLASSES[u].tier <= t.level && canUseClass(t, u)); }
+function availableUpgrades(t){
+  const out = (CLASSES[t.cls].upg || []).filter(u => CLASSES[u] && CLASSES[u].tier <= t.level && canUseClass(t, u));
+  for (const u of ANY_UPG) if (u !== t.cls && !out.includes(u) && CLASSES[u] && CLASSES[u].tier <= t.level && canUseClass(t, u)) out.push(u);
+  return out;
+}
 function getMods(t){
   const R = RULES, m = statMulOf(t), st = t.stats;
   // stat points, each scaled by this tank's own "stat scaling ×" (set in Tank Lab)
   const s = {range:st.range * m.range, pen:st.pen * m.pen, dmg:st.dmg * m.dmg, rate:st.rate * m.rate};
   return {
-    dmg:1 + R.sDmg / 100 * s.dmg, pen:1 + R.sPen / 100 * s.pen, reload:Math.max(0.15, 1 - R.sRate / 100 * s.rate),
+    dmg:(1 + R.sDmg / 100 * s.dmg) * (t.bossMul ? t.bossMul.dmg : 1), pen:1 + R.sPen / 100 * s.pen, reload:Math.max(0.15, 1 - R.sRate / 100 * s.rate),
     life:1 + R.sRange / 100 * s.range, bspd:1 + R.sRange / 400 * s.range,
     // Fire Rate powers up flame afterburn (damage and how long it lasts)
     burn:1 + 0.06 * s.rate, burnTime:1 + 0.15 * s.rate, flameSize:1 + R.sPen / 800 * s.pen,
@@ -325,7 +359,7 @@ function getMods(t){
 }
 function viewRange(t){ return 1050 * (CLASSES[t.cls].fov || 1) * (1 + 0.0045 * (effLvl(t.level) - 1)); }
 function contactDmg(e){
-  if (e.type === 'tank') return (2 + RULES.sBody * e.stats.body * statMulOf(e).body) * (1 + 0.006 * (effLvl(e.level) - 1)) * ((CLASSES[e.cls] || {}).bodyMul || 1);
+  if (e.type === 'tank') return (2 + RULES.sBody * e.stats.body * statMulOf(e).body) * (1 + 0.006 * (effLvl(e.level) - 1)) * ((CLASSES[e.cls] || {}).bodyMul || 1) * (e.bossMul ? e.bossMul.body : 1);
   if (e.type === 'shape') return SHAPE[e.kind].contact;
   return e.dmg;
 }
@@ -464,7 +498,9 @@ function kill(e, src){
   const k = ownerOf(src);
   if (e.type === 'shape') {
     pushFx(e, 0.25);
-    if (k && k.alive) k.score += SHAPE[e.kind].xp * RULES.xpMul;
+    const d = SHAPE[e.kind];
+    if (k && k.alive && d) { if (!k.boss) k.score += d.xp * RULES.xpMul;   // bosses stay at the level set in the Lab
+      if (HOOKS.loot) HOOKS.loot(k, e.kind, Math.round((d.gems || 0) * RULES.gemMul), d.name, e); }
     if (e.kind === 'alpha') alphaTimer = 60;
   } else if (e.type === 'tank') {
     e.alive = false;
@@ -483,16 +519,19 @@ function onTankDeath(v, k, src){
   v.mines = [];
   const scored = !!(k && k.alive && k !== v);
   if (scored) {
-    k.score += Math.floor((Math.min(v.score, 40000) * RULES.killXp / 100 + 20) * RULES.xpMul);
+    if (!k.boss) k.score += v.boss ? Math.floor(v.boss.xp * RULES.xpMul) : Math.floor((Math.min(v.score, 40000) * RULES.killXp / 100 + 20) * RULES.xpMul);
     k.kills++;
   }
   let killer = 'the arena';
   if (k && k !== v) killer = k.name;
   else if (src && src.type === 'shape') killer = 'a ' + SHAPE[src.kind].name;
   // gems: more for higher-level victims
-  const gems = scored && !k.isBot ? Math.round((2 + Math.floor(v.level / 3)) * RULES.gemMul) : 0;
+  const gems = scored && !k.isBot ? Math.round((v.boss ? v.boss.gems : 2 + Math.floor(v.level / 3)) * RULES.gemMul) : 0;
   if (HOOKS.tankDeath) HOOKS.tankDeath(v, scored ? k : null, killer, gems);
-  if (v.isBot) botQueue.push({at:gameTime + rnd(2, 5)});
+  if (v.boss) {
+    bossTimers[v.bossId] = gameTime + v.boss.respawn;
+    if (scored && HOOKS.loot) HOOKS.loot(k, v.bossId, 0, v.boss.name, v);
+  } else if (v.isBot) botQueue.push({at:gameTime + rnd(2, 5)});
 }
 
 // ======================================================================
@@ -601,6 +640,26 @@ function makeBot(level){
   tanks.push(t);
   return t;
 }
+function makeBoss(id){
+  const B = BOSSES[id];
+  if (!B || !CLASSES[B.cls]) return null;
+  const t = newTank(B.name, true, B.color);
+  t.boss = B; t.bossId = id; t.bossMul = {hp:B.hpMul, size:B.sizeMul, dmg:B.dmgMul, spd:B.spdMul, body:B.bodyMul};
+  setClass(t, B.cls);
+  t.ai = {path:[B.cls], arch:archetype(B.cls), skill:1, mode:'farm', think:0, target:null, threat:null, shape:null, strafe:Math.random() < 0.5 ? 1 : -1, strafeT:1,
+    err:0, errT:0, wx:rnd(400, WORLD - 400), wy:rnd(400, WORLD - 400), wanderT:0, hunger:0, prey:null, aggro:1.4};
+  t.score = lvlScore(B.level);
+  const nest = B.area === 'nest' || (B.area === 'any' && Math.random() < 0.35);
+  if (nest) { const a = Math.random() * TAU, rr = Math.random() * NEST_R * 0.6; t.x = CX + Math.cos(a) * rr; t.y = CY + Math.sin(a) * rr; }
+  else placeTank(t);
+  refreshTank(t);
+  botLevelUp(t);
+  refreshTank(t);
+  t.hp = t.maxHp;
+  tanks.push(t);
+  if (HOOKS.bossSpawn) HOOKS.bossSpawn(t);
+  return t;
+}
 function botLevelUp(t){
   for (let g = 0; g < 6; g++) {
     const idx = t.ai.path.indexOf(t.cls), next = t.ai.path[idx + 1];
@@ -667,7 +726,7 @@ function botDecide(t){
   const prevTarget = ai.target;
   let best = null, bestS = -1e9, danger = null, dangerS = 0, nd = 1e9, gang = 0;
   for (const e of tanks) {
-    if (e === t || !e.alive) continue;
+    if (e === t || !e.alive || (t.boss && e.boss)) continue;
     const d = Math.hypot(e.x - t.x, e.y - t.y);
     if (d > view) continue;
     const eP = power(e);
@@ -693,7 +752,7 @@ function botDecide(t){
   else {
     ai.mode = 'farm';
     // hunt: bots track every tank on the map (like a radar) and go looking for fights
-    const canHunt = hpF > 0.7 && t.level >= 6 && (ai.hunger * ai.aggro > 14 - t.level * 0.25 || ai.prey);
+    const canHunt = !t.boss && hpF > 0.7 && t.level >= 6 && (ai.hunger * ai.aggro > 14 - t.level * 0.25 || ai.prey);
     if (canHunt) {
       let prey = null, ps = -1e9;
       for (const e of tanks) {
@@ -712,6 +771,7 @@ function botDecide(t){
     } else ai.prey = null;
   }
 
+  if (t.boss && ai.mode === 'flee') { ai.mode = 'fight'; ai.threat = null; }
   if (ai.mode !== 'fight') {
     let bs = null, bv = -1;
     const v2 = view * view;
@@ -719,8 +779,9 @@ function botDecide(t){
       if (s.dead) continue;
       const dx = s.x - t.x, dy = s.y - t.y, d2 = dx * dx + dy * dy;
       if (d2 > v2) continue;
-      if (s.kind === 'alpha' && (t.level < 35 || hpF < 0.6)) continue;
-      const d = Math.sqrt(d2), sd = SHAPE[s.kind];
+      const sd = SHAPE[s.kind];
+      if (!sd || ((s.kind === 'alpha' || sd.hp >= 2000) && (t.level < 35 || hpF < 0.6))) continue;
+      const d = Math.sqrt(d2);
       let v = Math.pow(sd.xp, 0.75) / (d + 180) * (s === ai.shape ? 1.4 : 1) * (1 + 0.5 * (1 - s.hp / s.maxHp));
       if (ai.threat && Math.hypot(s.x - ai.threat.x, s.y - ai.threat.y) < 650) v *= 0.15;
       if (v > bv) { bv = v; bs = s; }
@@ -867,7 +928,7 @@ function botAct(t, dt){
 // (prediction) instead of waiting for the server's reply.
 function moveSpeed(t){
   const c = CLASSES[t.cls] || CLASSES.default;
-  return 255 * (1 + RULES.sSpd / 100 * t.stats.spd * statMulOf(t).spd) * (c.spd || 1) * RULES.moveMul;
+  return 255 * (1 + RULES.sSpd / 100 * t.stats.spd * statMulOf(t).spd) * (c.spd || 1) * RULES.moveMul * (t.bossMul ? t.bossMul.spd : 1);
 }
 function moveStep(t, ix, iy, dt){
   const ms = moveSpeed(t);
@@ -970,7 +1031,9 @@ function updateFlames(dt){
 }
 function spawnLoop(dt){
   let cnt = {sq:0, tri:0, pent:0, ntri:0, npent:0, alpha:0};
+  const cc = {};
   for (const s of shapes) {
+    if (SHAPE[s.kind] && SHAPE[s.kind].custom) { cc[s.kind] = (cc[s.kind] || 0) + 1; continue; }
     if (s.kind === 'alpha') cnt.alpha++;
     else if (s.nest) cnt[s.kind === 'pent' ? 'npent' : 'ntri']++;
     else cnt[s.kind]++;
@@ -984,14 +1047,26 @@ function spawnLoop(dt){
     if (cnt.ntri < SHAPE_TARGET.nest.tri * sm && Math.random() < 0.3) { spawnShape('tri', true); cnt.ntri++; }
   }
   if (cnt.alpha === 0 && RULES.alpha) { alphaTimer -= dt; if (alphaTimer <= 0) { spawnShape('alpha', true); alphaTimer = 60; } }
+  for (const k in SHAPE) {
+    const d = SHAPE[k]; if (!d.custom) continue;
+    const want = Math.round(d.amount * sm);
+    for (let i = 0, n = cc[k] || 0; i < 3 && n < want; i++, n++) spawnShape(k, foodNest(d));
+  }
+  for (const id in BOSSES) {
+    const B = BOSSES[id];
+    let n = 0; for (const t of tanks) if (t.bossId === id && t.alive) n++;
+    if (n >= B.count) continue;
+    if (bossTimers[id] === undefined) bossTimers[id] = gameTime + Math.min(B.respawn, 20);   // the first one shows up soon
+    if (gameTime >= bossTimers[id]) { makeBoss(id); bossTimers[id] = gameTime + B.respawn; }
+  }
 }
 let botTrimT = 0;
 function botLoop(){
-  const bots = tanks.filter(t => t.isBot).length;
+  const bots = tanks.filter(t => t.isBot && !t.boss).length;
   // a real player took a seat: one extra bot quietly leaves every couple of seconds (one that isn't mid-fight)
   if (bots > botTarget() && gameTime >= botTrimT) {
     botTrimT = gameTime + 2;
-    const calm = tanks.filter(t => t.isBot && t.alive && gameTime - t.lastHurt > 4).sort((a, b) => a.score - b.score)[0];
+    const calm = tanks.filter(t => t.isBot && !t.boss && t.alive && gameTime - t.lastHurt > 4).sort((a, b) => a.score - b.score)[0];
     if (calm) { calm.alive = false; calm.dead = true; for (const m of calm.mines) m.dead = true; pushFx(calm, 0.35); }
   }
   const pending = botQueue.length;
@@ -999,7 +1074,7 @@ function botLoop(){
   for (let i = botQueue.length - 1; i >= 0; i--) {
     if (gameTime >= botQueue[i].at) {
       botQueue.splice(i, 1);
-      if (tanks.filter(t => t.isBot).length < botTarget()) makeBot(1 + Math.floor(Math.pow(Math.random(), 2) * 30));
+      if (tanks.filter(t => t.isBot && !t.boss).length < botTarget()) makeBot(1 + Math.floor(Math.pow(Math.random(), 2) * 30));
     }
   }
 }
@@ -1166,6 +1241,7 @@ function cleanCustom(src, needDef){
     e.vis = c.vis === 'private' ? 'private' : 'public';
     e.allow = Array.isArray(c.allow) ? c.allow.filter(k => typeof k === 'string' && /^[a-z0-9_]{3,16}$/i.test(k)).map(k => k.toLowerCase()).slice(0, 200) : [];
     e.author = typeof c.author === 'string' ? c.author.slice(0, 20) : '';
+    if (c.kind === 'food' || c.kind === 'boss') { if (e.base) continue; e.kind = c.kind; }
     out[id] = e;
   }
   // only one edit per built-in tank: keep the newest
@@ -1179,7 +1255,7 @@ function cleanCustom(src, needDef){
 // what everyone except the admin gets to see: published tanks only
 function publicCustom(src){
   const out = {};
-  for (const id in src) { const c = src[id]; if (c.live) out[id] = {live:c.live, vis:c.vis, allow:c.allow, base:c.base, updated:c.updated}; }
+  for (const id in src) { const c = src[id]; if (c.live) out[id] = {live:c.live, vis:c.vis, allow:c.allow, base:c.base, kind:c.kind, updated:c.updated}; }
   return out;
 }
 const isBuiltinEdit = c => !!(c && c.base);
@@ -1240,9 +1316,18 @@ function compileDef(d){
   for (const k in NO_STATMUL) sm[k] = n(rawSm[k], 0, 5, 1);
   return {statMul:sm, acc:compileAcc(d.acc),name:String(d.name || 'Custom').slice(0, 20) || 'Custom', tier:Math.round(n(d.tier, 1, 60, 15)), reload:n(d.reload, 0.05, 8, 0.6),
     flameRate:n(d.flameRate, 0.02, 0.3, 0.045), maxMines:Math.round(n(d.maxMines, 1, 60, 12)), fov:n(d.fov, 0.6, 2, 1), spd:n(d.spd, 0.3, 2.5, 1),
-    size:n(d.size, 0.5, 2.5, 1), hpMul:n(d.hpMul, 0.25, 5, 1), bodyMul:n(d.bodyMul, 0, 10, 1), barrels, custom:true};
+    size:n(d.size, 0.5, 2.5, 1), hpMul:n(d.hpMul, 0.25, 5, 1), bodyMul:n(d.bodyMul, 0, 10, 1), barrels, custom:true, ...tankExtras(d)};
 }
-const tankName = k => CLASSES[k] && k[0] !== '_' ? CLASSES[k].name : CUSTOM[k] ? entryDef(CUSTOM[k]).name || '?' : '?';
+// how a tank is obtained: shop price, a drop from killing something, tradeable or not
+function tankExtras(d){
+  const n = (v, lo, hi, def) => { v = +v; return isFinite(v) ? clamp(v, lo, hi) : def; };
+  const dr = d.drop && typeof d.drop === 'object' && typeof d.drop.from === 'string' && d.drop.from ? {from:d.drop.from.slice(0, 44), chance:n(d.drop.chance, 0.001, 100, 1)} : null;
+  const shop = d.shop && typeof d.shop === 'object' && d.shop.on ? {price:Math.round(n(d.shop.price, 0, 1e7, 500))} : null;
+  return {drop:dr, shop, trade:!!d.trade, locked:!!(dr || shop), anyParent:d.parent === '*'};
+}
+const tankName = k => k === '*' ? 'any tank' : CLASSES[k] && k[0] !== '_' ? CLASSES[k].name : CUSTOM[k] ? entryDef(CUSTOM[k]).name || '?' : '?';
+// name of something you can kill for a drop: a shape, a Lab food or a Lab boss
+const sourceName = k => SHAPE[k] ? SHAPE[k].name : BOSSES[k] ? BOSSES[k].name : CUSTOM[k] ? entryDef(CUSTOM[k]).name || '?' : '?';
 function chainHas(start, id){
   let p = start, n = 0;
   while (p && n++ < 40) { if (p === id) return true; p = CUSTOM[p] ? entryDef(CUSTOM[p]).parent : PARENT[p]; }
@@ -1258,7 +1343,7 @@ function rebuildTree(){
     if (c && c.base && c.live) { const o = compileDef(c.live); o.edited = true; o.allow = null; CLASSES[c.base] = o; }
   }
   for (const k of BASE_KEYS) CLASSES[k].upg = BASE_UPG[k].slice();
-  for (const id in CUSTOM) if (CUSTOM[id] && CUSTOM[id].live && !CUSTOM[id].base) {
+  for (const id in CUSTOM) if (CUSTOM[id] && CUSTOM[id].live && !CUSTOM[id].base && !CUSTOM[id].kind) {
     CLASSES[id] = compileDef(CUSTOM[id].live);
     CLASSES[id].allow = CUSTOM[id].vis === 'private' ? (CUSTOM[id].allow || []).slice() : null;
   }
@@ -1273,6 +1358,7 @@ function rebuildTree(){
     const c = CUSTOM[id], k = c && c.live && c.base;
     if (!k || k === 'default') continue;
     const np = c.live.parent, op = parentOf(k);
+    if (np === '*') { if (op) CLASSES[op].upg = CLASSES[op].upg.filter(u => u !== k); continue; }
     if (!np || np === op || !CLASSES[np] || np[0] === '_' || np === k) continue;
     let q = np, loop = false, guard = 0;
     while (q && guard++ < 80) { if (q === k) { loop = true; break; } q = parentOf(q); }
@@ -1282,18 +1368,36 @@ function rebuildTree(){
   }
   for (const k in PARENT) delete PARENT[k];
   for (const k in CLASSES) for (const u of (CLASSES[k].upg || [])) PARENT[u] = k;
+  ANY_UPG = Object.keys(CLASSES).filter(k => k[0] !== '_' && CLASSES[k].anyParent && !PARENT[k] && k !== 'default');
+  // custom food + bosses
+  for (const k of Object.keys(SHAPE)) if (SHAPE[k].custom) delete SHAPE[k];
+  for (const k in BOSSES) delete BOSSES[k];
+  for (const id in CUSTOM) {
+    const c = CUSTOM[id]; if (!c || !c.live) continue;
+    if (c.kind === 'food') SHAPE[id] = compileFood(c.live);
+    else if (c.kind === 'boss') { const B = BOSSES[id] = compileBoss(c.live); if (!CLASSES[B.cls] || B.cls[0] === '_') B.cls = 'default'; }
+  }
+  shapes = shapes.filter(s => SHAPE[s.kind]);
+  for (const s of shapes) { const d = SHAPE[s.kind]; if (d.custom && s.R !== d.R) { s.R = d.R; s.r = d.R * d.cr; } if (d.custom) { s.maxHp = d.hp; s.hp = Math.min(s.hp, d.hp); } }
   LEAVES.length = 0;
   for (const k of Object.keys(CLASSES)) {
     if (k[0] === '_' || (CLASSES[k].upg && CLASSES[k].upg.length)) continue;
     const p = pathTo(k);
-    if (p[0] === 'default' && !p.some(c => CLASSES[c].allow)) LEAVES.push(k);
+    if (p[0] === 'default' && !p.some(c => CLASSES[c].allow || CLASSES[c].locked)) LEAVES.push(k);
   }
   for (const k in PROF) delete PROF[k];
   for (const t of tanks) {
     if (!t.bt) { if (!CLASSES[t.cls]) t.cls = 'default'; continue; }   // a drawing-only copy of an online tank
-    if (!CLASSES[t.cls] || (t.isBot && CLASSES[t.cls].allow)) setClass(t, 'default');
+    if (t.boss) {   // a boss whose Lab entry was removed or changed
+      const B = BOSSES[t.bossId];
+      if (!B) { t.alive = false; t.dead = true; for (const m of t.mines) m.dead = true; continue; }
+      t.boss = B; t.name = B.name; t.color = B.color; t.bossMul = {hp:B.hpMul, size:B.sizeMul, dmg:B.dmgMul, spd:B.spdMul, body:B.bodyMul};
+      if (t.cls !== B.cls) { setClass(t, B.cls); t.ai.path = [B.cls]; t.ai.arch = archetype(B.cls); }
+      continue;
+    }
+    if (!CLASSES[t.cls] || (t.isBot && (CLASSES[t.cls].allow || CLASSES[t.cls].locked))) setClass(t, 'default');
     else if (CLASSES[t.cls].custom || CLASSES[t.cls].barrels.length !== t.bt.length) setClass(t, t.cls);
-    if (t.ai) { t.ai.path = t.ai.path.filter(c => CLASSES[c] && !CLASSES[c].allow); if (!t.ai.path.length) t.ai.path = ['default']; }
+    if (t.ai) { t.ai.path = t.ai.path.filter(c => CLASSES[c] && !CLASSES[c].allow && !CLASSES[c].locked); if (!t.ai.path.length) t.ai.path = ['default']; }
   }
 }
 function setCustom(src, needDef){ CUSTOM = cleanCustom(src, needDef); rebuildTree(); }
@@ -1306,6 +1410,7 @@ function coreApi(){
     get gameTime(){ return gameTime; }, get humanSlots(){ return humanSlots; }, set humanSlots(v){ humanSlots = v; }, get noBots(){ return noBots; }, set noBots(v){ noBots = !!v; }, keptLevel,
     update, moveStep, initWorld, resetWorld, newTank, placeTank, setClass, refreshTank, addStat, freePoints, availableUpgrades, canUseClass,
     lvlScore, levelFor, viewRange, applyRules, cleanRules, setCustom, cleanCustom, publicCustom, rollCrate, pointsAt, effLvl,
+    BOSSES, makeBoss, sourceName, get CUSTOM(){ return CUSTOM; },
   };
 }
 

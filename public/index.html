@@ -105,6 +105,52 @@
   .arena .grow{flex:1}
   .srvNote{margin-top:10px;font-size:12px;color:#fff;opacity:.85;line-height:1.4}
   #killedBy .kept{margin-top:6px;font-size:17px;color:#8ff08a}
+  .tankShopBtn{background:linear-gradient(135deg,#ff6a3d,#ffb347 55%,#ffd84d);margin-top:10px}
+  .trBtn{background:linear-gradient(135deg,#3fbf6a,#2ea8e6)}
+  .trBtn.ping{animation:frPulse 1.2s ease-in-out infinite}
+  .tsPanel{width:min(860px,95vw)}
+  .tsTabs{margin-top:12px}
+  .tsGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:12px;margin-top:10px;text-align:center}
+  .tsCard{background:rgba(44,52,64,.92);border:3px solid var(--ol);border-radius:10px;padding:10px;color:#fff;text-shadow:none;display:flex;flex-direction:column;align-items:center;gap:4px}
+  .tsCard canvas{background:#d5d9df;border-radius:50%;border:3px solid var(--ol)}
+  .tsCard .nm{font-size:18px;font-weight:900}
+  .tsCard .inf{font-size:12px;opacity:.85;font-weight:700}
+  .tsCard .inf.okc{color:#8ff08a;opacity:1}
+  .tsCard button{margin-top:6px;font-size:17px;padding:6px;display:flex;align-items:center;justify-content:center;gap:4px}
+  .tsCard.own{border-color:#8ff08a}
+  .tag{display:inline-block;font-size:11px;font-weight:900;padding:2px 7px;border-radius:8px;background:#55595f;margin:1px;color:#fff;text-shadow:none;vertical-align:middle}
+  .tag.tr{background:#3fae4f}.tag.no{background:#8a5050}.tag.pr{background:#2c6fd6}
+  .tsEmpty{grid-column:1/-1;background:rgba(44,52,64,.9);border-radius:8px;padding:16px;color:#fff;text-shadow:none}
+  .trPanel{width:min(880px,95vw)}
+  .trCols{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px;text-align:left}
+  .trCol{background:rgba(44,52,64,.92);border:3px solid var(--ol);border-radius:10px;padding:10px 12px;color:#fff;text-shadow:none;min-height:190px}
+  .trCol.locked{border-color:#8ff08a;box-shadow:0 0 0 2px rgba(143,240,138,.35)}
+  .trCol h3{margin:0 0 6px;font-size:16px}
+  .trHint{font-size:11px;opacity:.7;margin-top:4px}
+  .trItems{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .trItem{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.08);border:2px solid transparent;border-radius:8px;padding:3px 8px;font-size:13px;font-weight:800;cursor:pointer;user-select:none}
+  .trItem:hover{background:rgba(255,255,255,.16)}
+  .trItem.on{border-color:#ffd85a;background:rgba(255,216,90,.2)}
+  .trItem.ro{cursor:default}
+  .trItem .rar{font-size:10px;font-weight:900}
+  .trNone{font-size:12px;opacity:.7}
+  .sw{width:18px;height:18px;border-radius:50%;border:2px solid var(--ol);display:inline-block;flex:none}
+  .trGem{display:flex;align-items:center;gap:8px;margin-top:2px;font-size:14px}
+  .trGem input{width:130px;box-sizing:border-box;font-size:18px;padding:4px 8px;margin:0;border:3px solid var(--ol);border-radius:5px;font-family:inherit;font-weight:800}
+  .trActs{display:flex;gap:10px;margin-top:12px}
+  .trActs button{margin:0;font-size:18px}
+  .trActs button.gold{background:#f5b342}
+  .trActs button:disabled{opacity:.55;cursor:default}
+  .tradeToast{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:50;background:rgba(44,52,64,.96);border:4px solid var(--ol);border-radius:12px;padding:12px 16px;color:#fff;font-weight:900;font-size:18px;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.35);width:min(420px,92vw);box-sizing:border-box}
+  .ttBtns{display:flex;gap:10px}
+  .ttBtns button{margin-top:10px;font-size:16px;padding:8px}
+  .unlockPop{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:60;background:radial-gradient(circle at 50% 30%,#4a3a8c,#2c3440);border:5px solid var(--ol);border-radius:16px;padding:18px 26px;color:#fff;text-align:center;font-weight:900;box-shadow:0 0 0 6px rgba(255,209,102,.4),0 10px 40px rgba(0,0,0,.5);width:min(340px,90vw);box-sizing:border-box;animation:popIn .35s ease-out}
+  @keyframes popIn{from{transform:translate(-50%,-50%) scale(.6);opacity:0}}
+  .unlockPop .upT{font-size:30px;color:#ffd166}
+  .unlockPop .upN{font-size:26px}
+  .unlockPop .upF{font-size:14px;opacity:.9;margin-top:4px}
+  .dropRow{background:#fff;border:2px solid #c5c9d0;border-radius:6px;padding:6px 8px;margin-top:6px;font-size:14px;color:#383c43}
+  @media (max-width:640px){ .trCols{grid-template-columns:1fr} }
   .runBox{margin-top:12px;background:rgba(44,52,64,.85);border:3px solid var(--ol);border-radius:6px;padding:8px 10px;color:#fff;font-size:15px;text-shadow:none}
   .runBox b{color:#8ff08a}
 
@@ -268,8 +314,10 @@
       </div>
     </div>
     <button id="shopBtn" class="shopBtn"><span class="shine"></span><span class="gemIco"></span> SKINS SHOP <small>Open crates · unlock skins</small></button>
+    <button id="tankShopBtn" class="shopBtn tankShopBtn"><span class="shine"></span>🛒 TANK SHOP <small>Buy special tanks with gems · see the tanks you own</small></button>
     <button id="serversBtn" class="srvBtn" type="button">🌍 SERVERS <small id="serverNow">Pick a server close to you for less lag</small></button>
     <button id="friendsBtn" class="srvBtn frBtn" type="button">👥 FRIENDS <small id="friendsNote">Add friends · join them · private arenas</small></button>
+    <button id="tradeBtn" class="srvBtn trBtn" type="button">🤝 TRADE <small id="tradeNote">Swap gems, skins and tanks with players on this server</small></button>
     <label class="chk"><input id="sandboxChk" type="checkbox"> Sandbox mode (offline practice vs bots, press <b>&nbsp;K&nbsp;</b> to level up, no gems)</label>
     <div id="onlineNote" class="acct"></div>
     <div id="runBox" class="runBox hidden"><b>Saved run:</b> <span id="runInfo"></span></div>
@@ -308,6 +356,30 @@
     <div class="btns"><button id="frRefresh" class="alt">REFRESH</button><button id="frClose">BACK</button></div>
   </div>
 </div>
+
+<div id="tankShopPanel" class="overlay hidden">
+  <div class="panel srvPanel tsPanel">
+    <h2>TANK SHOP</h2>
+    <div class="sub">Special tanks · once you own one it's yours forever</div>
+    <div class="gemPill"><span class="gemIco"></span><b id="tsGems">0</b></div>
+    <div class="tabs tsTabs"><button id="tsTabShop" class="tab on" type="button">SHOP</button><button id="tsTabMine" class="tab" type="button">MY TANKS <span id="tsCount"></span></button><button id="tsTabDrops" class="tab" type="button">DROPS</button></div>
+    <div id="tsMsg" class="frMsg"></div>
+    <div id="tsGrid" class="tsGrid"></div>
+    <div class="btns"><button id="tsClose">BACK</button></div>
+  </div>
+</div>
+
+<div id="tradePanel" class="overlay hidden">
+  <div class="panel srvPanel trPanel">
+    <h2>TRADE</h2>
+    <div class="sub">Swap gems, skins and tanks · with players on this server</div>
+    <div id="trMsg" class="frMsg"></div>
+    <div id="trBody"></div>
+    <div class="btns"><button id="trClose" class="alt">BACK</button></div>
+  </div>
+</div>
+<div id="tradeToast" class="tradeToast hidden"><div id="ttText"></div><div class="ttBtns"><button id="ttYes" type="button">ACCEPT</button><button id="ttNo" class="alt" type="button">DECLINE</button></div></div>
+<div id="unlockPop" class="unlockPop hidden"><canvas id="unlockCv" width="160" height="160"></canvas><div class="upT">NEW TANK!</div><div id="unlockName" class="upN"></div><div id="unlockFrom" class="upF"></div><button id="unlockOk" type="button">NICE!</button></div>
 
 <div id="death" class="overlay hidden">
   <div class="panel death">
@@ -355,7 +427,7 @@
 <div id="lab" class="hidden">
   <div class="labTop">
     <div class="labTitle">TANK LAB</div>
-    <div class="labTabs"><button id="labTabTanks" class="on">Tanks</button><button id="labTabRules">World Rules</button></div>
+    <div class="labTabs"><button id="labTabTanks" class="on">Tanks</button><button id="labTabFood">Food</button><button id="labTabBoss">Bosses</button><button id="labTabRules">World Rules</button></div>
     <div class="grow"></div>
     <div id="labUser"></div>
     <button id="labClose" class="alt">Back to menu</button>
@@ -692,15 +764,17 @@ function drawSkinPreview(cv, skin, ang){
 }
 function drawShape(g, s, scale, alpha){
   const d = SHAPE[s.shapeKind || s.kind];
+  if (!d) return;
   g.save();
   g.translate(s.x, s.y);
   if (alpha !== undefined) g.globalAlpha *= alpha;
   const R = s.R * scale;
-  polyPath(g, d.sides, R, s.rot);
+  const path = () => { if (d.sides >= 3) polyPath(g, d.sides, R, s.rot); else { g.beginPath(); g.arc(0, 0, R, 0, TAU); } };
+  path();
   g.fillStyle = d.col; g.fill();
-  g.lineWidth = s.kind === 'alpha' || s.shapeKind === 'alpha' ? 7 : 4; g.lineJoin = 'round';
+  g.lineWidth = s.kind === 'alpha' || s.shapeKind === 'alpha' || d.R > 80 ? 7 : 4; g.lineJoin = 'round';
   g.strokeStyle = dark(d.col); g.stroke();
-  if (s.flash > 0) { polyPath(g, d.sides, R, s.rot); g.fillStyle = `rgba(255,255,255,${s.flash * 0.45})`; g.fill(); }
+  if (s.flash > 0) { path(); g.fillStyle = `rgba(255,255,255,${s.flash * 0.45})`; g.fill(); }
   g.restore();
 }
 function drawMine(g, m, alpha){
@@ -894,6 +968,7 @@ function drawHUD(g){
   }
   drawLeaderboard(g);
   drawMinimap(g);
+  drawBossBar(g);
   if (player && player.alive && account) {
     // gem balance, left of the scoreboard
     const label = gemBalance.toLocaleString();
@@ -917,6 +992,18 @@ function drawHUD(g){
   cv.style.cursor = hudHit(mouse.x, mouse.y) ? 'pointer' : 'crosshair';
 }
 const rankSort = (a, b) => b.level - a.level || b.score - a.score;
+// the nearest boss on screen gets a big health bar
+function drawBossBar(g){
+  if (!player || !player.alive) return;
+  let b = null, bd = 1e9;
+  for (const t of tanks) { if (!t.boss || t.alive === false) continue; const d = Math.hypot(t.x - player.x, t.y - player.y); if (d < bd) { bd = d; b = t; } }
+  if (!b || bd > 1700) return;
+  const frac = clamp(b.hpFrac !== undefined ? b.hpFrac : b.hp / b.maxHp, 0, 1);
+  const bw = Math.min(480, W * 0.5), bx = W / 2 - bw / 2, by = H - 196;
+  txt(g, '👑 ' + b.name, W / 2, by - 13, 18, '#ffffff');
+  rrect(g, bx, by, bw, 18, 9); g.fillStyle = 'rgba(44,52,64,.85)'; g.fill(); g.strokeStyle = COL.ol; g.lineWidth = 3; g.stroke();
+  if (frac > 0) { rrect(g, bx + 3, by + 3, Math.max(12, (bw - 6) * frac), 12, 6); g.fillStyle = b.color || '#9b4dff'; g.fill(); }
+}
 // every tank in the arena (online you only receive nearby tanks in detail, so use the server's list)
 const boardList = () => localMode ? tanks : NET.board;
 const isMe = t => !!player && (t === player || t.uid === player.uid);
@@ -931,7 +1018,7 @@ function drawTankIcon(g, x, y, R, t){
 function drawLeaderboard(g){
   const lw = 250, lx = W - lw - 16, ly = 14, rh = 30, gap = 4;
   txt(g, 'Scoreboard', lx + lw / 2, ly + 14, 24, '#ffffff');
-  const top = boardList().filter(t => t.alive !== false).sort(rankSort).slice(0, 10);
+  const top = boardList().filter(t => t.alive !== false && !t.boss).sort(rankSort).slice(0, 10);
   const maxL = top.length ? Math.max(1, top[0].level) : 1;
   const MEDAL = ['#ffcf4a', '#d4dae3', '#e09a5a'];
   top.forEach((t, i) => {
@@ -969,8 +1056,9 @@ function drawMinimap(g){
   const k = S / WORLD;
   g.fillStyle = 'rgba(150,140,205,.35)'; g.beginPath(); g.arc(x + CX * k, y + CY * k, NEST_R * k, 0, TAU); g.fill();
   // big map: show every other player (bots track everyone too)
-  const all = boardList();
+  const all = boardList().filter(t => !t.boss), bosses = boardList().filter(t => t.boss && t.alive !== false);
   const leader = all.slice().sort(rankSort)[0];
+  for (const b of bosses) { g.fillStyle = b.color || '#9b4dff'; g.strokeStyle = COL.ol; g.lineWidth = 1.5; g.beginPath(); g.arc(x + b.x * k, y + b.y * k, 4.5, 0, TAU); g.fill(); g.stroke(); }
   for (const t of all) {
     if (isMe(t)) continue;
     g.fillStyle = t === leader ? '#ffcf4a' : COL.enemy;
@@ -1181,6 +1269,8 @@ window.addEventListener('keydown', e => {
   if (!shopEl.classList.contains('hidden')) { if (e.code === 'Escape') closeShop(); return; }
   if (!srvEl.classList.contains('hidden')) { if (e.code === 'Escape') closeServers(); return; }
   if (!frEl.classList.contains('hidden')) { if (e.code === 'Enter' && document.activeElement === $('frName')) addFriend(); if (e.code === 'Escape') closeFriends(); return; }
+  if (!tsEl.classList.contains('hidden')) { if (e.code === 'Escape') closeTankShop(); return; }
+  if (!trEl.classList.contains('hidden')) { if (e.code === 'Escape') closeTrade(); return; }
   if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
   keys[e.code] = true;
   if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
@@ -1257,6 +1347,7 @@ function login(m){
   if (FR.pendingJoin) { const k = FR.pendingJoin; FR.pendingJoin = null; setTimeout(() => joinFriend({key:k, here:true}), 300); }
 }
 const getAcct = () => ACCT;
+HOOKS.ownedOf = t => t === player && ACCT ? ACCT.tanks || [] : [];
 const currentSkin = () => SKIN_BY_ID[ACCT && ACCT.skin] || SKIN_BY_ID.sky;
 function showAuth(){
   menuEl.classList.add('hidden'); labEl.classList.add('hidden'); shopEl.classList.add('hidden'); deathEl.classList.add('hidden');
@@ -1278,7 +1369,7 @@ function showMenu(){
   $('devBtn').classList.toggle('hidden', !isAdmin());
   $('acctStats').textContent = `Best score ${Math.floor(a.best || 0).toLocaleString()} · ${a.games || 0} games · ${a.kills || 0} kills`;
   $('menuGems').textContent = gemBalance.toLocaleString();
-  const n = Object.values(CUSTOM).filter(c => c.live && !c.base && c.vis !== 'private').length;
+  const n = Object.values(CUSTOM).filter(c => c.live && !c.base && !c.kind && c.vis !== 'private').length;
   const e = Object.values(CUSTOM).filter(c => c.live && c.base).length;
   $('customNote').textContent = [n ? `${n} custom tank${n > 1 ? 's' : ''} published to the game` : '', e ? `${e} game tank${e > 1 ? 's' : ''} edited` : ''].filter(Boolean).join(' · ');
   const humans = NET.board.filter(t => !t.isBot).length;
@@ -1291,6 +1382,7 @@ function showMenu(){
     $('runInfo').textContent = `Lvl ${L} · ${Math.floor(run.score).toLocaleString()} score · ${run.kills || 0} kills · pick a new tank & build`;
   }
   $('playBtn').textContent = run ? 'CONTINUE' : 'PLAY';
+  updateTradeNote();
   menuEl.classList.remove('hidden');
 }
 $('tabLogin').addEventListener('click', () => setAuthMode('login'));
@@ -1356,13 +1448,15 @@ function onNet(m){
       break;
     case 'acct':
       ACCT = m.a; gemBalance = ACCT.gems;
+      renderTankShop(); renderTrade();
       if (!menuEl.classList.contains('hidden')) showMenu();
       if (!shopEl.classList.contains('hidden')) { refreshGems(); if (shopTab === 'skins' && !opening) renderSkins(); }
       break;
     case 'custom':
       if (m.full && !isAdmin()) break;
       setCustom(m.data, !!m.full);
-      if (!labEl.classList.contains('hidden') && isAdmin()) selectTank(labSel && CUSTOM[labSel] ? labSel : null);
+      if (!labEl.classList.contains('hidden') && isAdmin()) { if (labTab === 'tanks') selectTank(labSel && CUSTOM[labSel] ? labSel : null); else if (labTab !== 'rules') { pickWorldSel(labTab); renderList(); renderEditor(); } }
+      renderTankShop();
       break;
     case 'rules':
       applyRules(m.data);
@@ -1386,6 +1480,13 @@ function onNet(m){
       if (m.ok) { endNetGame(); showMenu(); } else addFeed(m.msg, '#ff8f8f');
       break;
     case 'crate': onCrateResult(m); break;
+    case 'buyTank': tsMsg(m.msg, m.ok); break;
+    case 'unlock': showUnlock(m); break;
+    case 'tradePlayers': TR.players = m.list; renderTrade(); break;
+    case 'tradeInvite': showTradeInvite(m); break;
+    case 'trade': onTrade(m); break;
+    case 'tradeMsg': trMsg(m.msg, m.ok); break;
+    case 'tradeEnd': onTradeEnd(m); break;
     case 'kicked':
       if (localMode) endLocal();
       endNetGame(); account = null; ACCT = null; lsSet('bb_token', null);
@@ -1429,6 +1530,8 @@ function onSnap(m){
     keep.add(a[0]);
     o.name = a[1]; o.level = a[2]; o.score = a[3]; o.cls = CLASSES[a[4]] ? a[4] : 'default'; o.isBot = !!a[6]; o.x = a[7]; o.y = a[8]; o.alive = true;
     tankLook(o, a[5]);
+    o.boss = !!a[9];
+    if (o.boss) { o.color = a[10] || '#9b4dff'; o.skin = null; }
     return o;
   });
   for (const k of NET.boardObj.keys()) if (!keep.has(k)) NET.boardObj.delete(k);
@@ -1581,7 +1684,7 @@ function netBuild(dt){
     e.afterburn = c[7] & 2 ? {until:gameTime + 0.25} : null;
     if (newSnap) { const kb = c[8] || 0; for (let i = 0; i < 30; i++) if ((kb >> i & 1) && !(e.kickBits >> i & 1)) e.kick[i] = 1; e.kickBits = kb; }
     const bo = NET.boardObj.get(uid);
-    if (bo) { e.name = bo.name; e.level = bo.level; e.score = bo.score; e.color = bo.color; e.skin = bo.skin; e.isBot = bo.isBot; }
+    if (bo) { e.name = bo.name; e.level = bo.level; e.score = bo.score; e.color = bo.color; e.skin = bo.skin; e.isBot = bo.isBot; e.boss = bo.boss; }
     else { e.name = e.name || ''; e.level = e.level || 1; e.color = e.color || COL.enemy; }
     e.alive = true;
     T.push(e);
@@ -2209,7 +2312,7 @@ function refreshStatus(){
     else labStatus(`Live: your version replaces the original ${orig} everywhere, bots too. "Unpublish" puts the original back.`, 'ok');
     return;
   }
-  const parentOk = CLASSES[c.def.parent] && c.def.parent[0] !== '_';
+  const parentOk = c.def.parent === '*' || (CLASSES[c.def.parent] && c.def.parent[0] !== '_');
   if (!parentOk) labStatus(`"${tankName(c.def.parent)}" is not published yet, so this tank can't be reached in the upgrade tree.`, 'warn');
   else if (st === 'draft') labStatus('Draft: only you can see it. Publish to add it to the game.', '');
   else if (st === 'changed') labStatus('Live in the game, but you have changes that are not published yet.', 'warn');
@@ -2223,19 +2326,24 @@ function openLab(){
   labEl.classList.remove('hidden');
   $('labUser').textContent = '@' + account.name;
   if (!curEntry()) {
-    const ids = Object.keys(CUSTOM).sort((a, b) => CUSTOM[b].updated - CUSTOM[a].updated);
+    const ids = Object.keys(CUSTOM).filter(id => !CUSTOM[id].kind).sort((a, b) => CUSTOM[b].updated - CUSTOM[a].updated);
     labSel = ids[0] || null;
   }
-  selectTank(labSel);
+  if (labTab === 'tanks') selectTank(labSel);
   setLabTab(labTab);
 }
 function setLabTab(t){
   labTab = t;
   $('labTabTanks').classList.toggle('on', t === 'tanks');
+  $('labTabFood').classList.toggle('on', t === 'food');
+  $('labTabBoss').classList.toggle('on', t === 'boss');
   $('labTabRules').classList.toggle('on', t === 'rules');
-  $('labTanks').classList.toggle('hidden', t !== 'tanks');
+  $('labTanks').classList.toggle('hidden', t === 'rules');
   $('labRules').classList.toggle('hidden', t !== 'rules');
+  $('prevFire').classList.toggle('hidden', t !== 'tanks');
   if (t === 'rules') renderRules();
+  else if (t === 'tanks') selectTank(labSel && CUSTOM[labSel] && !CUSTOM[labSel].kind ? labSel : null);
+  else { pickWorldSel(t); prev.bt = []; renderList(); renderEditor(); renderWorldInfo(); }
 }
 // built-ins opened but never changed are not kept
 function pruneFresh(keep){
@@ -2265,6 +2373,7 @@ function labNewTank(def){
   selectTank(id);
 }
 function renderList(){
+  if (labTab === 'food' || labTab === 'boss') return renderWorldList(labTab);
   const L = $('labList'); L.textContent = '';
   L.append(el('button', {onclick:() => labNewTank()}, '+ New tank'));
   const sel = el('select', null, el('option', {value:''}, 'Start from a built-in tank…'));
@@ -2272,14 +2381,14 @@ function renderList(){
   sel.addEventListener('change', () => { if (sel.value) labNewTank(classToRaw(sel.value)); });
   L.append(sel);
   L.append(el('div', {class:'lh'}, 'YOUR TANKS'));
-  const ids = Object.keys(CUSTOM).filter(id => !CUSTOM[id].base).sort((a, b) => CUSTOM[b].updated - CUSTOM[a].updated);
+  const ids = Object.keys(CUSTOM).filter(id => !CUSTOM[id].base && !CUSTOM[id].kind).sort((a, b) => CUSTOM[b].updated - CUSTOM[a].updated);
   if (!ids.length) L.append(el('div', {class:'empty'}, 'No custom tanks yet. Make one, or start from a built-in tank.'));
   for (const id of ids) {
     const c = CUSTOM[id], st = liveState(c);
     L.append(el('div', {class:'item' + (id === labSel ? ' on' : ''), onclick:() => selectTank(id)},
       el('b', null, (c.vis === 'private' ? '🔒 ' : '') + (c.def.name || 'Untitled')),
       el('span', {class:'pill ' + (st === 'live' ? 'pub' : st === 'changed' ? 'chg' : 'draft')}, st === 'live' ? (c.vis === 'private' ? 'PRIVATE' : 'LIVE') : st === 'changed' ? 'EDITED' : 'DRAFT'),
-      el('small', null, `Lvl ${c.def.tier} · from ${tankName(c.def.parent)} · ${(c.def.barrels || []).length} barrels`)));
+      el('small', null, `Lvl ${c.def.tier} · from ${tankName(c.def.parent)} · ${(c.def.barrels || []).length} barrels${c.def.shop && c.def.shop.on ? ' · 🛒 ' + c.def.shop.price : ''}${c.def.drop && c.def.drop.from ? ' · 🎁 ' + c.def.drop.chance + '%' : ''}`)));
   }
   // every tank already in the game: click to edit it directly
   L.append(el('div', {class:'lh'}, 'GAME TANKS (click to edit)'));
@@ -2295,6 +2404,7 @@ function renderList(){
   }
 }
 function renderEditor(){
+  if (labTab === 'food' || labTab === 'boss') return renderWorldEditor(labTab);
   const E = $('labEdit'); E.textContent = '';
   const c = curEntry();
   if (!c) { E.append(el('div', {class:'empty'}, 'Pick a tank on the left, or make a new one.')); return; }
@@ -2319,6 +2429,19 @@ function renderEditor(){
       ? el('button', {class:'red', onclick:restoreBuiltin}, 'Restore original')
       : el('button', {class:'red', onclick:deleteTank}, 'Delete')));
   E.append(el('div', {id:'labStatusLine', class:'status'}));
+
+  // tank shop + trading
+  E.append(el('div', {class:'sec'}, 'TANK SHOP & TRADING'));
+  // (only written into the tank when you change it, so opening a tank never marks it as edited)
+  const shopOf = () => (d.shop && typeof d.shop === 'object' ? d.shop : (d.shop = {on:false, price:500}));
+  const shopCb = el('input', {type:'checkbox', checked:!!(d.shop && d.shop.on)});
+  shopCb.addEventListener('change', () => { shopOf().on = shopCb.checked; onEdit(true); });
+  E.append(el('label', {class:'fld chkf'}, el('span', null, '🛒 In the Tank Shop (players buy it with gems)'), shopCb));
+  if (d.shop && d.shop.on) E.append(numField({label:'Price (gems)', min:0, max:1000000, step:10}, () => d.shop.price ?? 500, v => { shopOf().price = Math.round(v); onEdit(false); }));
+  const trCb = el('input', {type:'checkbox', checked:!!d.trade});
+  trCb.addEventListener('change', () => { d.trade = trCb.checked; onEdit(false); });
+  E.append(el('label', {class:'fld chkf'}, el('span', null, '🤝 Tradeable (players can trade it to each other)'), trCb));
+  E.append(el('p', {class:'hint'}, 'Shop and drop tanks are locked: a player has to own one (buy it, get the drop, or be traded it) before it shows up in their upgrade choices. Bots never use them. Publish to put changes live.'));
 
   // who can use it (built-in tanks are always for everyone)
   if (!builtin) {
@@ -2361,7 +2484,8 @@ function renderEditor(){
     const kids = (CLASSES[self] && CLASSES[self].upg || []).map(tankName);
     E.append(el('p', {class:'hint'}, `Pick which tank it upgrades from and the level it unlocks at.${kids.length ? ' Upgrades into: ' + kids.join(', ') + ' (they move with it).' : ''}`));
     const ps = el('select');
-    const opts = BASE_KEYS.concat(Object.keys(CUSTOM).filter(id => !CUSTOM[id].base));
+    ps.append(el('option', {value:'*'}, 'Upgrades from: ★ ANY TANK (once you reach the unlock level)'));
+    const opts = BASE_KEYS.concat(Object.keys(CUSTOM).filter(id => !CUSTOM[id].base && !CUSTOM[id].kind));
     for (const k of opts) {
       if (k === labSel || k === self || chainHas(k, labSel) || chainHas(k, self)) continue;
       const draft = CUSTOM[k] && !CUSTOM[k].live;
@@ -2372,6 +2496,18 @@ function renderEditor(){
     ps.addEventListener('change', () => { d.parent = ps.value; onEdit(false); });
     E.append(ps);
     E.append(numField({label:'Unlock level', min:1, max:60, step:1}, () => d.tier, v => { d.tier = v; onEdit(false); }));
+    // drop: get this tank by killing a shape / Lab food / boss
+    const dropOf = () => (d.drop && typeof d.drop === 'object' ? d.drop : (d.drop = {from:'', chance:5}));
+    const curFrom = d.drop && d.drop.from || '';
+    const ds = el('select', null, el('option', {value:''}, 'Get it by killing: (nothing — a normal tank)'));
+    for (const k of Object.keys(SHAPE).filter(k => !SHAPE[k].custom)) ds.append(el('option', {value:k}, 'Get it by killing: ' + SHAPE[k].name));
+    for (const kind of ['food', 'boss']) for (const id of Object.keys(CUSTOM).filter(id => CUSTOM[id].kind === kind))
+      ds.append(el('option', {value:id}, 'Get it by killing: ' + (kind === 'boss' ? '👑 ' : '🍬 ') + (CUSTOM[id].def.name || '?') + (CUSTOM[id].live ? '' : ' (draft)')));
+    ds.value = curFrom;
+    if (ds.value !== curFrom) ds.value = '';
+    ds.addEventListener('change', () => { dropOf().from = ds.value; onEdit(true); });
+    E.append(ds);
+    if (curFrom) E.append(numField({label:'Chance to get it from each kill (%)', min:0.01, max:100, step:0.01}, () => d.drop.chance ?? 5, v => { dropOf().chance = v; onEdit(false); }));
   }
 
   // body
@@ -2488,7 +2624,7 @@ function ringCopy(d, b){
 }
 function publishTank(){
   const c = curEntry(); if (!c) return;
-  if (!isBuiltinEdit(c) && (!CLASSES[c.def.parent] || c.def.parent[0] === '_')) { labStatus(`Publish "${tankName(c.def.parent)}" first: this tank upgrades from it.`, 'err'); return; }
+  if (!isBuiltinEdit(c) && c.def.parent !== '*' && (!CLASSES[c.def.parent] || c.def.parent[0] === '_')) { labStatus(`Publish "${tankName(c.def.parent)}" first: this tank upgrades from it.`, 'err'); return; }
   c.live = JSON.parse(JSON.stringify(c.def));
   saveCustom(); rebuildTree(); renderList(); refreshStatus();
 }
@@ -2518,6 +2654,7 @@ function deleteTank(){
   selectTank(null);
 }
 function renderInfo(){
+  if (labTab === 'food' || labTab === 'boss') return renderWorldInfo();
   const box = $('prevInfo'); box.textContent = '';
   const c = CLASSES.__preview;
   if (!c) return;
@@ -2620,11 +2757,381 @@ $('modalImport').addEventListener('click', () => {
 });
 $('labTabTanks').addEventListener('click', () => setLabTab('tanks'));
 $('labTabRules').addEventListener('click', () => setLabTab('rules'));
+$('labTabFood').addEventListener('click', () => setLabTab('food'));
+$('labTabBoss').addEventListener('click', () => setLabTab('boss'));
 $('labClose').addEventListener('click', () => { pruneFresh(null); saveCustom(); showMenu(); });
 $('prevFire').addEventListener('click', () => { prev.fire = !prev.fire; $('prevFire').textContent = 'Firing: ' + (prev.fire ? 'ON' : 'OFF'); if (!prev.fire) prev.parts = []; });
 const prevCv = $('prevCv');
 prevCv.addEventListener('mousemove', e => { const r = prevCv.getBoundingClientRect(); prev.mx = e.clientX - r.left; prev.my = e.clientY - r.top; });
 prevCv.addEventListener('mouseleave', () => { prev.mx = null; });
+
+// ======================================================================
+//  TANK SHOP  (tanks the admin put in the shop; paid with gems; also: my tanks + where drops come from)
+// ======================================================================
+const tsEl = $('tankShopPanel');
+let tsTab = 'shop';
+const ownedTanks = () => (ACCT && ACCT.tanks) || [];
+const canSeeTank = k => { const c = CLASSES[k]; return !!c && k[0] !== '_' && (!c.allow || isAdmin() || (account && c.allow.includes(account.key))); };
+function tankIconCanvas(cls, css){
+  const cv2 = el('canvas', {width:css * 2, height:css * 2});
+  cv2.style.width = css + 'px'; cv2.style.height = css + 'px';
+  const g = cv2.getContext('2d'); g.scale(2, 2);
+  if (CLASSES[cls]) drawTankIcon(g, css / 2, css / 2, css * 0.42, {cls, color:myColor(), skin:currentSkin()});
+  return cv2;
+}
+function unlockText(k){
+  const c = CLASSES[k];
+  if (c.anyParent) return `Pick it from any tank at Lvl ${c.tier}+`;
+  return PARENT[k] ? `Upgrade from ${tankName(PARENT[k])} at Lvl ${c.tier}` : 'Not in the upgrade tree yet';
+}
+function howToGet(k){
+  const c = CLASSES[k], out = [];
+  if (c.shop) out.push(`${c.shop.price.toLocaleString()} gems in the shop`);
+  if (c.drop) out.push(`${c.drop.chance}% drop from ${sourceName(c.drop.from)}`);
+  return out.join(' · ') || 'Normal tank';
+}
+function tsMsg(t, ok){ const m = $('tsMsg'); m.textContent = t || ''; m.className = 'frMsg ' + (ok ? 'ok' : 'err'); }
+function renderTankShop(){
+  if (tsEl.classList.contains('hidden')) return;
+  $('tsGems').textContent = gemBalance.toLocaleString();
+  $('tsTabShop').classList.toggle('on', tsTab === 'shop');
+  $('tsTabMine').classList.toggle('on', tsTab === 'mine');
+  $('tsTabDrops').classList.toggle('on', tsTab === 'drops');
+  const own = ownedTanks().filter(k => CLASSES[k]);
+  $('tsCount').textContent = own.length ? `(${own.length})` : '';
+  const G = $('tsGrid'); G.textContent = '';
+  let keys;
+  if (tsTab === 'shop') keys = Object.keys(CLASSES).filter(k => canSeeTank(k) && CLASSES[k].shop).sort((a, b) => CLASSES[a].shop.price - CLASSES[b].shop.price);
+  else if (tsTab === 'mine') keys = own;
+  else keys = Object.keys(CLASSES).filter(k => canSeeTank(k) && CLASSES[k].drop).sort((a, b) => CLASSES[b].drop.chance - CLASSES[a].drop.chance);
+  if (!keys.length) G.append(el('div', {class:'tsEmpty'}, tsTab === 'shop' ? 'The shop is empty right now. Check back later!'
+    : tsTab === 'mine' ? 'You have no special tanks yet. Buy one in the shop, or kill bosses and special food for a chance at a drop.'
+    : 'No tanks drop from anything yet.'));
+  for (const k of keys) {
+    const c = CLASSES[k], has = own.includes(k);
+    const tags = el('div', null, c.trade ? el('span', {class:'tag tr'}, 'TRADEABLE') : el('span', {class:'tag no'}, 'NOT TRADEABLE'), c.allow ? el('span', {class:'tag pr'}, 'PRIVATE') : null);
+    let btn = null;
+    if (tsTab === 'shop') btn = has ? el('button', {class:'alt', disabled:true}, 'OWNED ✓')
+      : el('button', {onclick:() => buyTankUi(k)}, el('span', {class:'gemIco'}), ' ' + c.shop.price.toLocaleString());
+    G.append(el('div', {class:'tsCard' + (has ? ' own' : '')}, tankIconCanvas(k, 104), el('div', {class:'nm'}, c.name),
+      el('div', {class:'inf'}, tsTab === 'drops' ? howToGet(k) : unlockText(k)),
+      tsTab === 'mine' ? el('div', {class:'inf'}, howToGet(k)) : null,
+      tags, tsTab === 'drops' ? el('div', {class:'inf ' + (has ? 'okc' : '')}, has ? '✓ You own it' : 'Not yet') : null, btn));
+  }
+}
+function buyTankUi(k){
+  const c = CLASSES[k];
+  if (gemBalance < c.shop.price) return tsMsg(`You need ${(c.shop.price - gemBalance).toLocaleString()} more gems. Destroy tanks to earn gems!`, false);
+  if (!confirm(`Buy ${c.name} for ${c.shop.price.toLocaleString()} gems?`)) return;
+  send({t:'buyTank', cls:k}); tsMsg('Buying…', true);
+}
+// only one menu window at a time
+function hideMenuPanels(){ for (const e of [menuEl, tsEl, trEl, frEl, srvEl]) e.classList.add('hidden'); }
+function openTankShop(){ if (!account) return; hideMenuPanels(); tsEl.classList.remove('hidden'); tsMsg(''); renderTankShop(); }
+function closeTankShop(){ tsEl.classList.add('hidden'); if (!playing) showMenu(); }
+$('tankShopBtn').addEventListener('click', openTankShop);
+$('tsClose').addEventListener('click', closeTankShop);
+$('tsTabShop').addEventListener('click', () => { tsTab = 'shop'; renderTankShop(); });
+$('tsTabMine').addEventListener('click', () => { tsTab = 'mine'; renderTankShop(); });
+$('tsTabDrops').addEventListener('click', () => { tsTab = 'drops'; renderTankShop(); });
+
+// a tank dropped for you
+let unlockT = 0;
+function showUnlock(m){
+  $('unlockName').textContent = m.name;
+  $('unlockFrom').textContent = `Dropped by ${m.from} (${m.chance}% chance) · it's yours forever`;
+  const g = $('unlockCv').getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 160, 160);
+  if (CLASSES[m.cls]) drawTankIcon(g, 80, 80, 64, {cls:m.cls, color:myColor(), skin:currentSkin()});
+  $('unlockPop').classList.remove('hidden');
+  addFeed(`🎉 You got the ${m.name} tank!`, '#ffd166');
+  clearTimeout(unlockT); unlockT = setTimeout(() => $('unlockPop').classList.add('hidden'), 7000);
+}
+$('unlockOk').addEventListener('click', () => $('unlockPop').classList.add('hidden'));
+
+// ======================================================================
+//  TRADING  (gems, skins and tradeable tanks, with players on the same server)
+// ======================================================================
+const trEl = $('tradePanel');
+const TR = {players:null, cur:null, draft:null, invite:null, inviteT:0, readyAt:0, tick:0};
+function trMsg(t, ok){ const m = $('trMsg'); m.textContent = t || ''; m.className = 'frMsg ' + (ok ? 'ok' : 'err'); }
+function openTrade(){
+  if (localMode || !account) return;
+  hideMenuPanels(); trEl.classList.remove('hidden');
+  if (!TR.cur) trMsg('');
+  send({t:'tradePlayers'});
+  renderTrade();
+}
+function closeTrade(){
+  if (TR.cur) { if (!confirm('Cancel this trade?')) return; send({t:'tradeCancel'}); }
+  trEl.classList.add('hidden'); if (!playing) showMenu();
+}
+function askTrade(name){ name = cleanName(name); if (name) { send({t:'tradeAsk', name}); trMsg('Sending…', true); } }
+function showTradeInvite(m){
+  TR.invite = m;
+  $('ttText').textContent = `🤝 @${m.from} wants to trade with you`;
+  $('tradeToast').classList.remove('hidden');
+  clearTimeout(TR.inviteT);
+  TR.inviteT = setTimeout(() => { $('tradeToast').classList.add('hidden'); TR.invite = null; renderTrade(); }, 60000);
+  addFeed(`🤝 ${m.from} wants to trade with you`, '#8ff08a');
+  updateTradeNote(); renderTrade();
+}
+function answerTrade(ok){
+  if (!TR.invite) return;
+  send({t:'tradeAnswer', key:TR.invite.key, ok});
+  TR.invite = null; $('tradeToast').classList.add('hidden'); clearTimeout(TR.inviteT);
+  updateTradeNote(); renderTrade();
+}
+$('ttYes').addEventListener('click', () => answerTrade(true));
+$('ttNo').addEventListener('click', () => answerTrade(false));
+function updateTradeNote(){
+  $('tradeNote').textContent = TR.invite ? `@${TR.invite.from} wants to trade with you!` : 'Swap gems, skins and tanks with players on this server';
+  $('tradeBtn').classList.toggle('ping', !!TR.invite);
+}
+function onTrade(m){
+  TR.cur = m;
+  TR.draft = JSON.parse(JSON.stringify(m.me.offer));
+  TR.readyAt = m.confirmIn >= 0 ? performance.now() + m.confirmIn : 0;
+  if (trEl.classList.contains('hidden')) { hideMenuPanels(); trEl.classList.remove('hidden'); trMsg(''); }
+  renderTrade();
+  clearTimeout(TR.tick);
+  if (TR.readyAt) TR.tick = setTimeout(renderTrade, Math.max(0, TR.readyAt - performance.now()) + 30);
+}
+function onTradeEnd(m){
+  TR.cur = null; TR.draft = null;
+  trMsg(m.msg, m.done);
+  if (m.done) addFeed('🤝 ' + m.msg, '#8ff08a');
+  send({t:'tradePlayers'});
+  renderTrade();
+}
+function sendOffer(){ if (TR.cur && TR.draft) send(Object.assign({t:'tradeOffer'}, TR.draft)); }
+const skinDot = sk => el('i', {class:'sw', style:`background:${sk.base}`});
+function offerChips(offer, editable){
+  const box = el('div', {class:'trItems'});
+  const mine = editable && ACCT;
+  // skins
+  const skins = mine ? ACCT.skins.filter(id => id !== 'sky' && SKIN_BY_ID[id]) : offer.skins;
+  for (const id of skins) {
+    const sk = SKIN_BY_ID[id]; if (!sk) continue;
+    const on = offer.skins.includes(id);
+    box.append(el('span', {class:'trItem' + (on ? ' on' : '') + (editable ? '' : ' ro'), title:RARITY[sk.rarity].name + ' skin',
+      onclick:editable ? () => { const L = TR.draft.skins, i = L.indexOf(id); if (i >= 0) L.splice(i, 1); else L.push(id); sendOffer(); } : null},
+      skinDot(sk), sk.name, el('span', {class:'rar', style:`color:${RARITY[sk.rarity].color}`}, RARITY[sk.rarity].name)));
+  }
+  // tanks
+  const tks = mine ? ownedTanks().filter(k => CLASSES[k] && CLASSES[k].trade) : offer.tanks;
+  for (const k of tks) {
+    const on = offer.tanks.includes(k);
+    box.append(el('span', {class:'trItem' + (on ? ' on' : '') + (editable ? '' : ' ro'), title:'Tank',
+      onclick:editable ? () => { const L = TR.draft.tanks, i = L.indexOf(k); if (i >= 0) L.splice(i, 1); else L.push(k); sendOffer(); } : null},
+      tankIconCanvas(k, 30), CLASSES[k] ? CLASSES[k].name : k));
+  }
+  if (!box.children.length) box.append(el('span', {class:'trNone'}, mine ? 'No skins or tradeable tanks to offer' : 'No items'));
+  return box;
+}
+function renderTrade(){
+  if (trEl.classList.contains('hidden')) return;
+  const B = $('trBody'); B.textContent = '';
+  const tr = TR.cur;
+  $('trClose').textContent = tr ? 'CANCEL TRADE' : 'BACK';
+  if (!tr) {
+    const inp = el('input', {type:'text', maxLength:17, placeholder:"Player's username", autocomplete:'off', spellcheck:false});
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') askTrade(inp.value); });
+    B.append(el('div', {class:'frAdd'}, inp, el('button', {onclick:() => askTrade(inp.value)}, 'ASK')));
+    if (TR.invite) B.append(el('div', {class:'srv here'}, el('div', {class:'srvTop'},
+      el('div', null, el('div', {class:'who'}, '@' + TR.invite.from), el('div', {class:'st'}, 'wants to trade with you')), el('div', {class:'srvGrow'}),
+      el('button', {onclick:() => answerTrade(true)}, 'ACCEPT'), el('button', {class:'alt', onclick:() => answerTrade(false)}, 'NO'))));
+    B.append(el('div', {class:'frSec'}, 'PLAYERS ON THIS SERVER'));
+    const list = el('div', {class:'srvList'});
+    if (!TR.players) list.append(el('div', {class:'srv'}, 'Loading…'));
+    else if (!TR.players.length) list.append(el('div', {class:'srv'}, 'Nobody else is on this server right now. You can only trade with players on the same server (switch in 🌍 SERVERS).'));
+    else for (const p of TR.players) list.append(el('div', {class:'srv fr'}, el('div', {class:'srvTop'},
+      el('div', null, el('div', {class:'who'}, '@' + p.name), el('div', {class:'st'}, el('span', {class:'dot ' + (p.playing ? 'on' : 'idle')}), p.busy ? 'trading with someone' : p.playing ? 'playing' : 'in the menu')),
+      el('div', {class:'srvGrow'}), el('button', {disabled:p.busy, onclick:() => askTrade(p.name)}, 'TRADE'))));
+    B.append(list);
+    B.append(el('div', {class:'srvNote'}, 'How it works: both players add what they want to give, both press LOCK, wait 3 seconds, then both press CONFIRM. If anything changes, both have to lock again, so nobody can swap an item at the last second.'));
+    B.append(el('button', {class:'alt small', onclick:() => send({t:'tradePlayers'})}, 'REFRESH'));
+    return;
+  }
+  const me = tr.me, them = tr.them, both = me.lock && them.lock;
+  const draft = TR.draft;
+  // what I give
+  const gemIn = el('input', {type:'number', min:0, max:gemBalance, step:1, value:draft.gems, disabled:me.lock});
+  gemIn.addEventListener('change', () => { draft.gems = clamp(Math.floor(+gemIn.value || 0), 0, gemBalance); sendOffer(); });
+  const myCol = el('div', {class:'trCol' + (me.lock ? ' locked' : '')},
+    el('h3', null, 'YOU GIVE ', me.ok ? el('span', {class:'tag tr'}, '✓ CONFIRMED') : me.lock ? el('span', {class:'tag tr'}, '🔒 LOCKED') : null),
+    el('div', {class:'trGem'}, el('span', {class:'gemIco'}), gemIn, el('small', null, `of ${gemBalance.toLocaleString()}`)),
+    el('div', {class:'trHint'}, me.lock ? 'Unlock to change your offer' : 'Click items to add or remove them'));
+  const mine = me.lock ? offerChips(me.offer, false) : offerChips(draft, true);
+  myCol.append(mine);
+  // what they give
+  const theirCol = el('div', {class:'trCol' + (them.lock ? ' locked' : '')},
+    el('h3', null, `@${them.name} GIVES `, them.ok ? el('span', {class:'tag tr'}, '✓ CONFIRMED') : them.lock ? el('span', {class:'tag tr'}, '🔒 LOCKED') : null),
+    el('div', {class:'trGem'}, el('span', {class:'gemIco'}), el('b', null, (them.offer.gems || 0).toLocaleString() + ' gems')),
+    offerChips(them.offer, false));
+  B.append(el('div', {class:'trCols'}, myCol, theirCol));
+  const wait = both ? Math.max(0, Math.ceil((TR.readyAt - performance.now()) / 1000)) : 0;
+  if (both && wait > 0) { clearTimeout(TR.tick); TR.tick = setTimeout(renderTrade, 400); }
+  B.append(el('div', {class:'trActs'},
+    el('button', {class:me.lock ? 'alt' : '', onclick:() => send({t:'tradeLock', on:!me.lock})}, me.lock ? 'UNLOCK' : 'LOCK OFFER'),
+    el('button', {class:'gold', disabled:!both || wait > 0 || me.ok, onclick:() => send({t:'tradeConfirm'})},
+      me.ok ? 'WAITING FOR THEM…' : !both ? 'CONFIRM (both lock first)' : wait > 0 ? `CONFIRM (${wait})` : 'CONFIRM TRADE')));
+}
+$('tradeBtn').addEventListener('click', openTrade);
+$('trClose').addEventListener('click', closeTrade);
+
+// ======================================================================
+//  TANK LAB: FOOD + BOSSES
+// ======================================================================
+const labWSel = {food:null, boss:null};
+const FOOD_FIELDS = [
+  {key:'sides',   label:'Sides (0 = circle)',              min:0,   max:12,     step:1},
+  {key:'size',    label:'Size',                            min:8,   max:400,    step:1},
+  {key:'hp',      label:'Health',                          min:1,   max:100000, step:1},
+  {key:'xp',      label:'XP (score) for killing it',       min:0,   max:100000, step:5},
+  {key:'gems',    label:'Gems for killing it',             min:0,   max:10000,  step:1},
+  {key:'contact', label:'Damage when a tank bumps into it', min:0,  max:100,    step:0.5},
+  {key:'amount',  label:'How many in each arena',          min:0,   max:400,    step:1},
+];
+const BOSS_FIELDS = [
+  {key:'level',   label:'Level',                           min:1,   max:300,     step:1},
+  {key:'hpMul',   label:'Health ×',                        min:0.1, max:100,     step:0.5},
+  {key:'sizeMul', label:'Size ×',                          min:0.3, max:8,       step:0.1},
+  {key:'dmgMul',  label:'Weapon damage ×',                 min:0.1, max:20,      step:0.1},
+  {key:'spdMul',  label:'Movement speed ×',                min:0.1, max:4,       step:0.05},
+  {key:'bodyMul', label:'Ramming damage ×',                min:0,   max:50,      step:0.5},
+  {key:'count',   label:'How many at once (each arena)',   min:1,   max:5,       step:1},
+  {key:'respawn', label:'Comes back after (seconds)',      min:10,  max:3600,    step:10},
+  {key:'xp',      label:'XP (score) for the kill',         min:0,   max:1000000, step:100},
+  {key:'gems',    label:'Gems for the kill',               min:0,   max:100000,  step:5},
+];
+const defFood = () => ({name:'New Food', sides:6, size:34, hp:150, xp:200, gems:1, contact:3, amount:20, area:'out', color:'#7ee08a'});
+const defBoss = () => ({name:'New Boss', tank:'octoshot', level:60, hpMul:12, sizeMul:2.4, dmgMul:1.6, spdMul:0.75, bodyMul:3, count:1, respawn:180, xp:8000, gems:60, area:'any', color:'#9b4dff'});
+const AREA_NAMES = {out:'Outside the nest', nest:'In the nest (middle of the map)', any:'Anywhere'};
+const wEntry = () => { const id = labWSel[labTab]; return id && CUSTOM[id] && CUSTOM[id].kind === labTab ? CUSTOM[id] : null; };
+function pickWorldSel(kind){
+  if (labWSel[kind] && CUSTOM[labWSel[kind]] && CUSTOM[labWSel[kind]].kind === kind) return;
+  const ids = Object.keys(CUSTOM).filter(id => CUSTOM[id].kind === kind).sort((a, b) => CUSTOM[b].updated - CUSTOM[a].updated);
+  labWSel[kind] = ids[0] || null;
+}
+function newWorldEntry(kind){
+  const id = 'c_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  CUSTOM[id] = {kind, def:kind === 'food' ? defFood() : defBoss(), live:null, author:account ? account.name : '', updated:Date.now()};
+  labWSel[kind] = id;
+  saveCustom(); renderList(); renderEditor();
+}
+function onWEdit(structural){
+  const c = wEntry(); if (!c) return;
+  c.updated = Date.now();
+  saveCustomSoon();
+  renderWorldList(labTab);
+  if (structural) renderWorldEditor(labTab); else refreshWStatus();
+  renderWorldInfo();
+}
+function refreshWStatus(){
+  const c = wEntry(); if (!c) return;
+  const st = liveState(c), pb = $('pubBtn'), ub = $('unpubBtn');
+  if (pb) { pb.textContent = st === 'draft' ? 'Publish to game' : 'Publish changes'; pb.disabled = st === 'live'; }
+  if (ub) ub.disabled = st === 'draft';
+  const what = labTab === 'food' ? 'food' : 'boss';
+  if (st === 'draft') labStatus(`Draft: not in the game yet. Publish to add this ${what} to every arena.`, '');
+  else if (st === 'changed') labStatus(`Live, but you have changes that are not published yet.`, 'warn');
+  else labStatus(labTab === 'food' ? `Live: ${CUSTOM[labWSel.food].live.amount} of these float around each arena.` : `Live: appears in every arena, comes back ${Math.round(compileBoss(CUSTOM[labWSel.boss].live).respawn)}s after it's killed.`, 'ok');
+}
+function renderWorldList(kind){
+  const L = $('labList'); L.textContent = '';
+  L.append(el('button', {onclick:() => newWorldEntry(kind)}, kind === 'food' ? '+ New food' : '+ New boss'));
+  L.append(el('div', {class:'lh'}, kind === 'food' ? 'YOUR FOOD' : 'YOUR BOSSES'));
+  const ids = Object.keys(CUSTOM).filter(id => CUSTOM[id].kind === kind).sort((a, b) => CUSTOM[b].updated - CUSTOM[a].updated);
+  if (!ids.length) L.append(el('div', {class:'empty'}, kind === 'food' ? 'No custom food yet. Make shapes that give lots of XP, gems, or drop tanks.' : 'No bosses yet. A boss is a big, tough tank that fights everyone near it.'));
+  for (const id of ids) {
+    const c = CUSTOM[id], st = liveState(c), d = c.def;
+    L.append(el('div', {class:'item' + (id === labWSel[kind] ? ' on' : ''), onclick:() => { labWSel[kind] = id; renderList(); renderEditor(); }},
+      el('b', null, (kind === 'boss' ? '👑 ' : '') + (d.name || 'Untitled')),
+      el('span', {class:'pill ' + (st === 'live' ? 'pub' : st === 'changed' ? 'chg' : 'draft')}, st === 'live' ? 'LIVE' : st === 'changed' ? 'EDITED' : 'DRAFT'),
+      el('small', null, kind === 'food' ? `${d.hp} HP · ${d.xp} XP · ${d.gems || 0} gems · ×${d.amount}` : `Lvl ${d.level} ${tankName(d.tank)} · ×${d.hpMul} HP`)));
+  }
+}
+// tanks that drop from this food / boss (from your working copies)
+function dropsFrom(id){
+  const out = [];
+  for (const k in CUSTOM) { const c = CUSTOM[k]; if (c.kind || !c.def || !c.def.drop || c.def.drop.from !== id) continue; out.push({name:c.def.name || '?', chance:+c.def.drop.chance || 0, live:!!c.live}); }
+  return out;
+}
+function renderWorldEditor(kind){
+  const E = $('labEdit'); E.textContent = '';
+  const c = wEntry();
+  if (!c) { E.append(el('div', {class:'empty'}, kind === 'food' ? 'Pick some food on the left, or make new food.' : 'Pick a boss on the left, or make a new one.')); return; }
+  const d = c.def, id = labWSel[kind];
+  E.append(el('div', {class:'sec'}, kind === 'food' ? 'FOOD (a shape tanks shoot for XP)' : 'BOSS'));
+  const nm = el('input', {type:'text', maxLength:20, value:d.name || ''});
+  nm.addEventListener('input', () => { d.name = nm.value.slice(0, 20); onWEdit(false); });
+  E.append(nm);
+  E.append(el('div', {class:'acts'},
+    el('button', {id:'pubBtn', onclick:() => { c.live = JSON.parse(JSON.stringify(c.def)); saveCustom(); rebuildTree(); renderList(); refreshWStatus(); }}, 'Publish'),
+    el('button', {id:'unpubBtn', class:'grey', onclick:() => { c.live = null; saveCustom(); rebuildTree(); renderList(); renderEditor(); }}, 'Unpublish'),
+    el('button', {class:'grey', onclick:() => { const nid = 'c_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); CUSTOM[nid] = {kind, def:Object.assign(JSON.parse(JSON.stringify(d)), {name:(d.name + ' 2').slice(0, 20)}), live:null, author:account ? account.name : '', updated:Date.now()}; labWSel[kind] = nid; saveCustom(); renderList(); renderEditor(); }}, 'Duplicate'),
+    el('button', {class:'red', onclick:() => { if (!confirm(`Delete "${d.name}" for good?`)) return; const wasLive = !!c.live; delete CUSTOM[id]; labWSel[kind] = null; saveCustom(); if (wasLive) rebuildTree(); pickWorldSel(kind); renderList(); renderEditor(); }}, 'Delete')));
+  E.append(el('div', {id:'labStatusLine', class:'status'}));
+  E.append(el('div', {class:'sec'}, 'LOOK'));
+  const col = el('input', {type:'color', value:/^#[0-9a-f]{6}$/i.test(d.color) ? d.color : '#7ee08a'});
+  col.addEventListener('input', () => { d.color = col.value; onWEdit(false); });
+  E.append(el('div', {class:'fld'}, el('label', null, 'Colour'), col, el('span')));
+  if (kind === 'boss') {
+    const ts = el('select');
+    for (const k of Object.keys(CLASSES).filter(k => k[0] !== '_').sort((a, b) => (CLASSES[a].tier || 1) - (CLASSES[b].tier || 1)))
+      ts.append(el('option', {value:k}, 'Uses tank: ' + CLASSES[k].name + (CLASSES[k].custom && !BASE_CLASS[k] ? ' (custom)' : '')));
+    ts.value = d.tank; if (ts.value !== d.tank) { d.tank = 'default'; ts.value = 'default'; }
+    ts.addEventListener('change', () => { d.tank = ts.value; prev.bt = []; onWEdit(false); });
+    E.append(ts);
+    E.append(el('p', {class:'hint'}, 'The boss uses that tank\'s barrels and weapons. Make a special tank in the Tanks tab first if you want a unique boss (it doesn\'t have to be in the upgrade tree).'));
+  }
+  const area = el('select');
+  for (const k in AREA_NAMES) area.append(el('option', {value:k}, 'Where: ' + AREA_NAMES[k]));
+  area.value = d.area || (kind === 'food' ? 'out' : 'any');
+  area.addEventListener('change', () => { d.area = area.value; onWEdit(false); });
+  E.append(area);
+  E.append(el('div', {class:'sec'}, kind === 'food' ? 'STATS' : 'POWER & REWARDS'));
+  for (const f of kind === 'food' ? FOOD_FIELDS : BOSS_FIELDS) E.append(numField(f, () => d[f.key] ?? (kind === 'food' ? defFood() : defBoss())[f.key], v => { d[f.key] = v; onWEdit(false); }));
+  E.append(el('div', {class:'sec'}, 'TANK DROPS'));
+  const drops = dropsFrom(id);
+  if (!drops.length) E.append(el('p', {class:'hint'}, `No tanks drop from this ${kind} yet. To add one: Tanks tab → pick a tank → UPGRADE PATH → "Get it by killing: ${d.name}" and type the % chance.`));
+  else for (const x of drops) E.append(el('div', {class:'dropRow'}, el('b', null, x.name), ` ${x.chance}% chance per kill`, x.live ? '' : ' (tank not published yet)'));
+  refreshWStatus();
+}
+function renderWorldInfo(){
+  const box = $('prevInfo'); box.textContent = '';
+  const c = wEntry(); if (!c) return;
+  const cell = (k, v) => el('div', null, el('span', null, k), v);
+  if (labTab === 'food') {
+    const f = compileFood(c.def);
+    box.append(cell('HEALTH', f.hp.toLocaleString()), cell('XP / KILL', f.xp.toLocaleString()), cell('GEMS / KILL', String(f.gems)), cell('IN EACH ARENA', String(f.amount)));
+  } else {
+    const B = compileBoss(c.def);
+    box.append(cell('LEVEL', String(B.level)), cell('HEALTH ×', String(B.hpMul)), cell('XP / GEMS', `${B.xp.toLocaleString()} / ${B.gems}`), cell('RESPAWN', B.respawn + 's'));
+  }
+}
+function drawWorldPreview(g, w, h, dt){
+  const c = wEntry();
+  if (!c) { txt(g, labTab === 'food' ? 'No food selected' : 'No boss selected', w / 2, h / 2, 22, '#fff'); return; }
+  const cx = w / 2, cy = h / 2;
+  prev.ang += dt * 0.5;
+  if (labTab === 'food') {
+    const f = compileFood(c.def), R = Math.min(w, h) * 0.32 * Math.min(1, Math.sqrt(f.R / 60));
+    g.save(); g.translate(cx, cy);
+    if (f.sides >= 3) polyPath(g, f.sides, R, prev.ang); else { g.beginPath(); g.arc(0, 0, R, 0, TAU); }
+    g.fillStyle = f.col; g.fill(); g.lineWidth = Math.max(4, R * 0.06); g.lineJoin = 'round'; g.strokeStyle = dark(f.col); g.stroke();
+    g.restore();
+    txt(g, f.name, cx, 26, 22, '#fff');
+    txt(g, `Real size: ${Math.round(f.R)} (a square is 22)`, cx, h - 16, 12, '#fff');
+  } else {
+    const B = compileBoss(c.def), cls = CLASSES[B.cls] ? B.cls : 'default';
+    const r = Math.min(w, h) * 0.18 / Math.max(1.4, classExtent(cls));
+    if (prev.mx !== null) prev.ang = Math.atan2(prev.my - cy, prev.mx - cx);
+    drawTankShape(g, cx, cy, r, prev.ang, cls, B.color, null, Math.max(2, r * 0.12), 0, undefined, undefined, null);
+    txt(g, '👑 ' + B.name, cx, 26, 22, '#fff');
+    txt(g, `${CLASSES[cls].name} · Lvl ${B.level} · ×${B.sizeMul} size in the game`, cx, h - 16, 12, '#fff');
+  }
+}
 
 // live preview: draws the tank and simulates its projectiles at preview scale
 function drawPreview(now){
@@ -2639,6 +3146,7 @@ function drawPreview(now){
   for (let x = (w / 2) % 26; x < w; x += 26) { g.moveTo(x, 0); g.lineTo(x, h); }
   for (let y = (h / 2) % 26; y < h; y += 26) { g.moveTo(0, y); g.lineTo(w, y); }
   g.stroke();
+  if (labTab === 'food' || labTab === 'boss') return drawWorldPreview(g, w, h, dt);
   const c = CLASSES.__preview;
   if (!c) { txt(g, 'No tank selected', w / 2, h / 2, 22, '#fff'); return; }
   const cx = w / 2, cy = h / 2;
@@ -2764,7 +3272,7 @@ function frame(now){
     player.angle = aimAt(player.angle, W / 2 + (player.x - cam.x) * cam.zoom, H / 2 + (player.y - cam.y) * cam.zoom);
   }
   try {
-    if (!labEl.classList.contains('hidden')) { if (labTab === 'tanks') drawPreview(now); }
+    if (!labEl.classList.contains('hidden')) { if (labTab !== 'rules') drawPreview(now); }
     else if (shopEl.classList.contains('hidden')) draw();
   } finally {
     if (savedAng !== null && player) player.angle = savedAng;
