@@ -9,7 +9,9 @@
 //  Settings (environment variables):
 //    PORT            port to listen on (default 3000)
 //    ADMIN_PASSCODE  passcode for the @Ur_Fries admin account (required to use the Tank Lab)
-//    DATA_DIR        folder for the save file (default ./data) - must be a persistent disk when hosted
+//    DATA_DIR        folder for the save file (default ./data)
+//    UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN
+//                    optional free Upstash Redis database for saving (use this on hosts whose files get wiped)
 // ======================================================================
 const http = require('http');
 const fs = require('fs');
@@ -31,31 +33,88 @@ const REF = makeWorld();           // used for data checks (skins, crates, rules
 const ADMIN_KEY = REF.ADMIN_KEY;
 
 // ======================================================================
-//  SAVE FILE
+//  SAVING
+//  - always: data/db.json on this computer / server
+//  - if UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN are set: also a free Upstash Redis
+//    database, which survives restarts on hosts whose files get wiped (e.g. Render's free plan).
+//    Writes are batched (at most every 30s, or ~2s after important changes like sign-ups and
+//    purchases) to stay well inside Upstash's free monthly limit.
 // ======================================================================
 const DB_FILE = path.join(DATA_DIR, 'db.json');
-let db = {accounts:{}, sessions:{}, custom:{}, rules:{}};
-try {
-  fs.mkdirSync(DATA_DIR, {recursive:true});
-  if (fs.existsSync(DB_FILE)) db = Object.assign(db, JSON.parse(fs.readFileSync(DB_FILE, 'utf8')));
-} catch (e) { console.error('Could not read save file:', e.message); }
-db.custom = REF.cleanCustom(db.custom, true);
-db.rules = REF.cleanRules(db.rules);
+const KV_URL = (process.env.UPSTASH_REDIS_REST_URL || '').trim().replace(/\/+$/, '');
+const KV_TOKEN = (process.env.UPSTASH_REDIS_REST_TOKEN || '').trim();
+const KV_KEY = process.env.SAVE_KEY || 'barrel-brawl:db';
+const useKv = !!(KV_URL && KV_TOKEN);
 const now = () => Date.now();
-for (const t in db.sessions) if (!db.sessions[t] || db.sessions[t].exp < now()) delete db.sessions[t];
-let saveTimer = null;
-function saveDb(){
+let db = {accounts:{}, sessions:{}, custom:{}, rules:{}};
+async function kv(cmd){
+  const r = await fetch(KV_URL, {method:'POST', headers:{Authorization:'Bearer ' + KV_TOKEN, 'Content-Type':'application/json'}, body:JSON.stringify(cmd)});
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok || body.error) throw new Error('Upstash ' + r.status + ' ' + (body.error || ''));
+  return body.result;
+}
+function readFileDb(){
+  try {
+    fs.mkdirSync(DATA_DIR, {recursive:true});
+    if (fs.existsSync(DB_FILE)) return JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
+  } catch (e) { console.error('Could not read save file:', e.message); }
+  return null;
+}
+async function loadDb(){
+  let saved = null;
+  if (useKv) {
+    // never start with an empty save when the database is just unreachable: it would overwrite everything
+    for (let i = 1; ; i++) {
+      try { const s = await kv(['GET', KV_KEY]); saved = s ? JSON.parse(s) : null; break; }
+      catch (e) {
+        console.error(`Could not load from Upstash (try ${i}):`, e.message);
+        if (i >= 5) { console.error('Giving up so the host restarts the server.'); process.exit(1); }
+        await new Promise(r => setTimeout(r, 2000 * i));
+      }
+    }
+    if (!saved) { saved = readFileDb(); if (saved) console.log('Moving the local save file into Upstash.'); }
+    console.log('Saving to Upstash Redis (key "' + KV_KEY + '") + ' + DB_FILE);
+  } else {
+    saved = readFileDb();
+    console.log('Saving to ' + DB_FILE);
+  }
+  if (saved && typeof saved === 'object') db = Object.assign(db, saved);
+  db.custom = REF.cleanCustom(db.custom, true);
+  db.rules = REF.cleanRules(db.rules);
+  for (const t in db.sessions) if (!db.sessions[t] || db.sessions[t].exp < now()) delete db.sessions[t];
+}
+let saveTimer = null, kvDirty = false, kvBusy = false, kvDue = Infinity;
+function saveDb(urgent){
+  if (useKv) { kvDirty = true; kvDue = Math.min(kvDue, now() + (urgent ? 2000 : 30000)); }
   if (saveTimer) return;
   saveTimer = setTimeout(() => {
     saveTimer = null;
     try {
+      fs.mkdirSync(DATA_DIR, {recursive:true});
       const tmp = DB_FILE + '.tmp';
       fs.writeFileSync(tmp, JSON.stringify(db));
       fs.renameSync(tmp, DB_FILE);
     } catch (e) { console.error('Could not save:', e.message); }
   }, 800);
 }
-function saveDbNow(){ if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; } try { fs.writeFileSync(DB_FILE, JSON.stringify(db)); } catch (e) { console.error('Could not save:', e.message); } }
+async function flushKv(){
+  if (!useKv || kvBusy || !kvDirty) return;
+  kvBusy = true; kvDirty = false; kvDue = Infinity;
+  try {
+    const data = JSON.stringify(db);
+    if (data.length > 900000) console.warn('Save data is ' + Math.round(data.length / 1024) + ' KB: getting close to Upstash\'s free request size limit.');
+    await kv(['SET', KV_KEY, data]);
+  } catch (e) {
+    console.error('Could not save to Upstash:', e.message);
+    kvDirty = true; kvDue = now() + 10000;   // try again shortly
+  } finally { kvBusy = false; }
+}
+if (useKv) setInterval(() => { if (kvDirty && now() >= kvDue) flushKv(); }, 1000);
+async function saveDbNow(){
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+  try { fs.mkdirSync(DATA_DIR, {recursive:true}); fs.writeFileSync(DB_FILE, JSON.stringify(db)); } catch (e) { console.error('Could not save:', e.message); }
+  if (useKv) { kvDirty = true; for (let i = 0; i < 40 && kvBusy; i++) await new Promise(r => setTimeout(r, 100)); await flushKv(); }
+}
 
 // ======================================================================
 //  ACCOUNTS
@@ -74,14 +133,18 @@ function fixAccount(a){
   if (a.run && !(+a.run.score >= 0)) a.run = null;
   return a;
 }
-for (const k in db.accounts) fixAccount(db.accounts[k]);
-// the admin account is created from ADMIN_PASSCODE; nobody can sign up with that name
-if (ADMIN_PASSCODE) {
-  const salt = crypto.randomBytes(16).toString('hex');
-  const a = db.accounts[ADMIN_KEY] || (db.accounts[ADMIN_KEY] = fixAccount({name:'Ur_Fries', created:now()}));
-  a.salt = salt; a.hash = hashPass(ADMIN_PASSCODE, salt);
-  saveDb();
-} else console.warn('ADMIN_PASSCODE is not set: nobody can log in as @Ur_Fries (Tank Lab is unavailable).');
+function prepareAccounts(){
+  for (const k in db.accounts) fixAccount(db.accounts[k]);
+  // the admin account is created from ADMIN_PASSCODE; nobody can sign up with that name
+  if (ADMIN_PASSCODE) {
+    const a = db.accounts[ADMIN_KEY] || (db.accounts[ADMIN_KEY] = fixAccount({name:'Ur_Fries', created:now()}));
+    if (!a.hash || !checkPass(a, ADMIN_PASSCODE)) {
+      const salt = crypto.randomBytes(16).toString('hex');
+      a.salt = salt; a.hash = hashPass(ADMIN_PASSCODE, salt);
+      saveDb(true);
+    }
+  } else console.warn('ADMIN_PASSCODE is not set: nobody can log in as @Ur_Fries (Tank Lab is unavailable).');
+}
 const publicAcct = a => ({name:a.name, gems:a.gems, skins:a.skins, skin:a.skin, best:a.best, games:a.games, kills:a.kills,
   run:a.run ? {score:a.run.score, kills:a.run.kills || 0} : null});
 const fails = {};   // name -> {n, until}
@@ -200,7 +263,7 @@ class Room {
       kc.send({t:'feed', m:`You destroyed ${v.name}!`, c:'#2ea8e6'});
       const a = kc.acct && db.accounts[kc.acct];
       if (a && gems > 0) {
-        a.gems += gems; saveDb();
+        a.gems += gems; saveDb(true);
         kc.send({t:'gem', n:gems, x:Math.round(v.x), y:Math.round(v.y)});
         kc.send({t:'feed', m:`+${gems} gems (Lvl ${v.level} kill)`, c:'#5fe3ff'});
         kc.sendAcct();
@@ -208,7 +271,7 @@ class Room {
     }
     if (v.client) {
       const c = v.client, a = c.acct && db.accounts[c.acct];
-      if (a) { a.run = null; a.best = Math.max(a.best, v.score); a.kills += v.kills; saveDb(); }
+      if (a) { a.run = null; a.best = Math.max(a.best, v.score); a.kills += v.kills; saveDb(true); }
       c.tank = null; c.deathScore = v.score; c.deathPos = {x:v.x, y:v.y, until:this.w.gameTime + 4};
       const info = {killer, score:Math.floor(v.score), level:v.level, cls:(this.w.CLASSES[v.cls] || {}).name || '?', kills:v.kills,
         time:Math.floor(this.w.gameTime - v.born), best:a ? Math.floor(a.best) : 0};
@@ -282,7 +345,6 @@ function pickRoom(pref){
   for (const r of rooms) if (r.seats() < REF.MAX_PLAYERS) return r;
   const r = new Room(); rooms.push(r); console.log('Opened arena', r.id); return r;
 }
-rooms.push(new Room());
 
 // main loop: every arena, 60 ticks a second
 let lastTick = process.hrtime.bigint();
@@ -362,7 +424,7 @@ function broadcastCustom(except){
 function applyCustom(data, from){
   const oldLive = JSON.stringify(REF.publicCustom(db.custom));
   db.custom = REF.cleanCustom(data, true);
-  saveDb();
+  saveDb(true);
   const live = JSON.stringify(REF.publicCustom(db.custom));
   if (live !== oldLive) {
     for (const r of rooms) r.w.setCustom(db.custom, false);
@@ -371,7 +433,7 @@ function applyCustom(data, from){
 }
 function applyRulesAll(data){
   db.rules = REF.cleanRules(data);
-  saveDb();
+  saveDb(true);
   for (const r of rooms) r.w.applyRules(db.rules);
   for (const c of clients) c.send({t:'rules', data:db.rules});
 }
@@ -426,7 +488,7 @@ function handle(c, m){
         if (pass.length < 4 || pass.length > 64) return c.send({t:'auth', ok:false, msg:'Passcode must be 4-64 characters'});
         const salt = crypto.randomBytes(16).toString('hex');
         db.accounts[key] = fixAccount({name, salt, hash:hashPass(pass, salt), created:now()});
-        saveDb();
+        saveDb(true);
         return loginAs(c, key);
       }
       const acc = db.accounts[key];
@@ -485,12 +547,12 @@ function handle(c, m){
       const prize = REF.rollCrate(cr), isNew = !a.skins.includes(prize.id);
       a.gems -= cr.cost;
       if (isNew) a.skins.push(prize.id); else a.gems += REF.RARITY[prize.rarity].refund;
-      saveDb();
+      saveDb(true);
       c.send({t:'crate', ok:true, id:cr.id, prize:prize.id, isNew});
       return c.sendAcct();
     }
     case 'equip':
-      if (a.skins.includes(m.id)) { a.skin = m.id; saveDb(); }
+      if (a.skins.includes(m.id)) { a.skin = m.id; saveDb(true); }
       return c.sendAcct();
     // ---- admin (Tank Lab)
     case 'custom':
@@ -510,9 +572,23 @@ function handle(c, m){
   }
 }
 
-process.on('SIGINT', () => { saveDbNow(); process.exit(0); });
-process.on('SIGTERM', () => { saveDbNow(); process.exit(0); });
-server.listen(PORT, () => {
-  console.log(`Barrel Brawl server running on http://localhost:${PORT}`);
-  console.log(`Saving to ${DB_FILE}`);
-});
+// shutting down (Render does this when the free server goes to sleep): save first
+let stopping = false;
+async function shutdown(){
+  if (stopping) return; stopping = true;
+  for (const c of clients) if (c.tank && c.tank.alive && c.acct && !inCombat(c)) saveRun(c);
+  const t = setTimeout(() => process.exit(0), 8000);
+  await saveDbNow();
+  clearTimeout(t);
+  process.exit(0);
+}
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
+
+// start: load the save data first, then open the arena and the website
+(async () => {
+  await loadDb();
+  prepareAccounts();
+  rooms.push(new Room());
+  server.listen(PORT, () => console.log(`Barrel Brawl server running on http://localhost:${PORT}`));
+})();

@@ -27,11 +27,24 @@ Then open http://localhost:3000. Other people on the same Wi-Fi can join with
 | `PORT` | Port the server listens on (hosts usually set this for you) | `3000` |
 | `ADMIN_PASSCODE` | Passcode for the `Ur_Fries` admin account. Without it nobody can log in as the admin and the Tank Lab is unavailable. Nobody can sign up with that name. | (none) |
 | `DATA_DIR` | Folder where everything is saved (`db.json`): accounts, gems, skins, saved runs, Lab tanks, World Rules | `./data` |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Optional: also save to a free [Upstash](https://upstash.com) Redis database, for hosts that wipe files on restart | (off) |
 
-## Putting it online
+## Putting it online for free: Render + Upstash
+
+1. **Upstash** (free database for saved data): create a Redis database, open its **REST API** section and copy
+   `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`.
+2. **Render**: New → **Blueprint** → pick this repository (it reads `render.yaml`: free web service,
+   `node server.js`, health check `/health`). Fill in `ADMIN_PASSCODE` and the two Upstash values.
+3. Render gives you a `https://barrel-brawl-….onrender.com` link to share.
+
+Free-plan notes: after 15 minutes with nobody connected the server sleeps, and the next visitor waits
+about a minute while it wakes up. Saved data is safe in Upstash (written at most every 30 s, within
+~2 s for sign-ups, gems and purchases, and on shutdown).
+
+## Other hosts
 
 The game needs a host that runs a **Node.js server with WebSockets** and keeps files between
-restarts. (GitHub Pages can't run it: it only hosts static pages.)
+restarts (or the Upstash settings above). GitHub Pages can't run it: it only hosts static pages.
 
 Good options: Render, Railway or Fly.io. On any of them:
 

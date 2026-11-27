@@ -1,0 +1,17 @@
+# Render Blueprint: free web service. Saved data goes to a free Upstash Redis database
+# (Render's free plan wipes files whenever the server restarts or sleeps).
+services:
+  - type: web
+    name: barrel-brawl
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /health
+    envVars:
+      - key: ADMIN_PASSCODE
+        sync: false
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false
