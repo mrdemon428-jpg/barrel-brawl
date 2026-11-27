@@ -861,7 +861,7 @@ function botAct(t, dt){
 // (prediction) instead of waiting for the server's reply.
 function moveSpeed(t){
   const c = CLASSES[t.cls] || CLASSES.default;
-  return 255 * (1 + RULES.sSpd / 100 * t.stats.spd * statMulOf(t).spd) * Math.pow(0.9945, t.level - 1) * (c.spd || 1) * RULES.moveMul;
+  return 255 * (1 + RULES.sSpd / 100 * t.stats.spd * statMulOf(t).spd) * (c.spd || 1) * RULES.moveMul;
 }
 function moveStep(t, ix, iy, dt){
   const ms = moveSpeed(t);
