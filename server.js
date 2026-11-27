@@ -433,12 +433,9 @@ class Room {
     for (const c of clients) {
       if (c.room !== this || !c.tank || !c.tank.alive) continue;
       const q = c.inputQ;
-      if (q.length > 8) q.splice(0, q.length - 3);   // way behind: catch up
-      const inp = q.shift();
-      if (!inp) continue;
-      const t = c.tank;
-      t.input.x = inp[1]; t.input.y = inp[2]; t.angle = inp[3]; t.firing = !!inp[4];
-      c.ack = inp[0];
+      if (q.length > 40) q.splice(0, q.length - 12);   // hopelessly behind (connection froze): skip ahead
+      // how many of this player's inputs to play this tick: normally 1, 2 to catch up after a burst, 0 if none arrived yet
+      c.tank.inputSteps = q.length > 3 ? 2 : q.length ? 1 : 0;
     }
   }
   onDeath(v, k, killer, gems){
@@ -510,7 +507,7 @@ class Room {
       }
       for (const p of w.projs) {
         if (!inV(p.x, p.y, p.r)) continue;
-        if (p.type === 'bullet') P.push([p.uid, 0, Math.round(p.x), Math.round(p.y), Math.round(p.r * 10) / 10, p.team, Math.round((p.life - p.age) * 100) / 100]);
+        if (p.type === 'bullet') P.push([p.uid, 0, Math.round(p.x), Math.round(p.y), Math.round(p.r * 10) / 10, p.team, Math.round((p.life - p.age) * 100) / 100, p.team === (me && me.uid) ? p.shot || 0 : 0]);
         else P.push([p.uid, 1, Math.round(p.x), Math.round(p.y), Math.round(p.r * 10) / 10, p.team, Math.round((p.life - p.age) * 100) / 100, Math.round(p.rot * 100) / 100]);
       }
       for (const f of w.flames) {
@@ -578,6 +575,8 @@ function spawn(c, fresh, roomId){
   const skin = REF.SKIN_BY_ID[a.skin] || REF.SKIN_BY_ID.sky;
   const t = w.newTank(a.name, false, skin.base);
   t.skinId = skin.id; t.acctKey = c.acct; t.client = c;
+  // load this player's next input (called by the game once per input step)
+  t.nextInput = () => { const inp = c.inputQ.shift(); if (!inp) return; t.input.x = inp[1]; t.input.y = inp[2]; t.angle = inp[3]; t.firing = !!inp[4]; c.ack = inp[0]; };
   const keep = c.deathScore ? Math.floor(c.deathScore * w.RULES.keepScore / 100) : 0;
   t.score = Math.max(keep, w.lvlScore(Math.max(1, Math.min(60, Math.round(w.RULES.startLevel)))));
   if (run) { t.score = Math.max(0, +run.score || 0); t.kills = +run.kills || 0; t.born = w.gameTime - (+run.time || 0); }

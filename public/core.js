@@ -414,7 +414,7 @@ function fireBarrel(t, b, i, m){
     const lifeK = n > 1 ? 0.85 + R() * 0.25 : 1;
     const dmg = 3.5 * b.dmg * m.dmg * RULES.dmgMul;
     const knock = (3 + dmg * 0.8 * Math.max(1, br / 12)) * b.knock;
-    makeBullet(t, mx + px * lat, my + py * lat, a, sp, br, dmg, 6 * b.pen * m.pen, BULLET_LIFE * RULES.bulletRange * b.life * m.life * lifeK, knock, b.split);
+    makeBullet(t, mx + px * lat, my + py * lat, a, sp, br, dmg, 6 * b.pen * m.pen, BULLET_LIFE * RULES.bulletRange * b.life * m.life * lifeK, knock, b.split).shot = t.shots;
   }
   t.vx -= ca * b.recoil * 40; t.vy -= sa * b.recoil * 40;
 }
@@ -876,10 +876,17 @@ function updateTank(t, dt){
   refreshTank(t);
   const c = CLASSES[t.cls];
   if (t.shield > 0) t.shield -= dt;
-  moveStep(t, t.input.x, t.input.y, dt);
+  // online players move and shoot exactly once per input they send (t.nextInput loads it), so their
+  // own screen can predict it perfectly: a late input means a short wait, a burst means catching up.
+  // Bots and offline play: once per tick.
+  const steps = t.nextInput ? t.inputSteps || 0 : 1;
+  for (let i = 0; i < steps; i++) {
+    if (t.nextInput) t.nextInput();
+    moveStep(t, t.input.x, t.input.y, dt);
+    tankShoot(t, dt);
+  }
   const regen = t.maxHp * (0.003 + RULES.sRegen / 100 * t.stats.regen * statMulOf(t).regen) * (gameTime - t.lastHurt > 10 ? 2.5 : 1) * RULES.regenMul;
   t.hp = Math.min(t.maxHp, t.hp + regen * dt);
-  tankShoot(t, dt);
   for (let i = 0; i < t.kick.length; i++) t.kick[i] = Math.max(0, t.kick[i] - dt * 7);
   t.flash = Math.max(0, t.flash - dt * 6);
 }
@@ -1268,7 +1275,7 @@ function coreApi(){
     HOOKS, RULES, CLASSES, STATS, SKINS, SKIN_BY_ID, CRATES, RARITY, MAXSTAT, MAX_PLAYERS, ADMIN_KEY, WORLD, SHAPE,
     get tanks(){ return tanks; }, get shapes(){ return shapes; }, get projs(){ return projs; }, get flames(){ return flames; },
     get gameTime(){ return gameTime; }, get humanSlots(){ return humanSlots; }, set humanSlots(v){ humanSlots = v; },
-    update, initWorld, resetWorld, newTank, placeTank, setClass, refreshTank, addStat, freePoints, availableUpgrades, canUseClass,
+    update, moveStep, initWorld, resetWorld, newTank, placeTank, setClass, refreshTank, addStat, freePoints, availableUpgrades, canUseClass,
     lvlScore, levelFor, viewRange, applyRules, cleanRules, setCustom, cleanCustom, publicCustom, rollCrate, pointsAt, effLvl,
   };
 }
