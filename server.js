@@ -67,7 +67,7 @@ const SERVER = {
   kind:process.env.SERVER_KIND === 'home' ? 'home' : 'cloud',
 };
 // FILE mode: everything lives here. UPSTASH mode: accounts are a cache of the ones used on this server.
-let db = {accounts:{}, sessions:{}, custom:{}, rules:{}};
+let db = {accounts:{}, sessions:{}, custom:{}, rules:{}, friends:{}};
 async function kv(cmd){
   const r = await fetch(KV_URL, {method:'POST', headers:{Authorization:'Bearer ' + KV_TOKEN, 'Content-Type':'application/json'}, body:JSON.stringify(cmd)});
   const body = await r.json().catch(() => ({}));
@@ -248,17 +248,23 @@ async function dropSession(token){
 // ---- server list: every server writes its own line (name, link, players) once a minute
 let serverCache = {at:0, list:null};
 function serverInfo(){
-  const arenas = rooms.map(r => ({id:r.id, players:r.seats(), bots:r.w.tanks.filter(t => t.isBot && t.alive).length}));
-  return Object.assign({}, SERVER, {players:arenas.reduce((n, a) => n + a.players, 0), watching:clients.size, arenas, seen:now()});
+  const arenas = rooms.map(r => ({id:r.id, players:r.seats(), bots:r.w.tanks.filter(t => t.isBot && t.alive).length, priv:r.priv ? 1 : 0, owner:r.ownerName || ''}));
+  // logged-in players here, so friends on any server can see where you are (kept out of the public /servers page)
+  const online = [];
+  for (const c of clients) if (c.acct) online.push({k:c.acct, n:(db.accounts[c.acct] || {}).name || c.acct, room:c.room ? c.room.id : 0, playing:!!(c.tank && c.tank.alive)});
+  return Object.assign({}, SERVER, {players:arenas.reduce((n, a) => n + a.players, 0), watching:clients.size, arenas, online, seen:now()});
 }
+// someone logged in / started playing: update the shared list soon (at most every 8s, to save database calls)
+let hbTimer = null, hbLast = 0;
+function heartbeatSoon(){ if (!useKv || hbTimer) return; hbTimer = setTimeout(() => { hbTimer = null; hbLast = now(); heartbeat(); }, Math.max(2000, 8000 - (now() - hbLast))); }
 async function heartbeat(){
   if (!useKv) return;
   try { await kv(['HSET', P + 'servers', SERVER.id, JSON.stringify(serverInfo())]); } catch (e) { console.error('Server list update failed:', e.message); }
 }
-async function serverList(){
+async function serverList(fresh){
   const me = Object.assign(serverInfo(), {awake:true, here:true});
   if (!useKv) return [me];
-  if (!serverCache.list || now() - serverCache.at > 15000) {
+  if (!serverCache.list || now() - serverCache.at > (fresh ? 4000 : 15000)) {
     try {
       const flat = await kv(['HGETALL', P + 'servers']) || [];
       const list = [];
@@ -272,7 +278,7 @@ async function serverList(){
     // an old entry for this same server under a previous name: remove it
     if (SERVER.url && s.url === SERVER.url) { kv(['HDEL', P + 'servers', s.id]).catch(() => {}); continue; }
     // a free server sleeps when nobody plays; it stops checking in, so treat it as asleep
-    out.push({id:s.id, name:s.name, region:s.region, flag:s.flag, url:s.url, kind:s.kind || 'cloud', players:s.players || 0, arenas:s.arenas || [], awake:now() - (s.seen || 0) < 300000});
+    out.push({id:s.id, name:s.name, region:s.region, flag:s.flag, url:s.url, kind:s.kind || 'cloud', players:s.players || 0, arenas:s.arenas || [], online:s.online || [], awake:now() - (s.seen || 0) < 300000});
   }
   return out;
 }
@@ -291,6 +297,96 @@ async function pollShared(){
     for (const c of clients) c.send({t:'rules', data:db.rules});
     console.log('Picked up Lab / rules changes from another server.');
   } catch (e) { console.error('Could not check for shared changes:', e.message); }
+}
+
+// ======================================================================
+//  FRIENDS
+//  Upstash: sets bb:fr:<key> (friends' names) and bb:fi:<key> (incoming requests) - shared by every server.
+//  File mode: db.friends. Names are stored with their capitals; compared without.
+// ======================================================================
+const lc = x => String(x).toLowerCase();
+async function setMembers(kind, key){
+  if (!useKv) { const f = db.friends[key] || {}; return (f[kind] || []).slice(); }
+  return (await kv(['SMEMBERS', P + kind + ':' + key])) || [];
+}
+async function setAdd(kind, key, name){
+  if (!useKv) { const f = db.friends[key] || (db.friends[key] = {}); const l = f[kind] || (f[kind] = []); if (!l.some(x => lc(x) === lc(name))) l.push(name); saveFile(); return; }
+  await kv(['SADD', P + kind + ':' + key, name]);
+}
+async function setDel(kind, key, name){
+  if (!useKv) { const f = db.friends[key]; if (f && f[kind]) { f[kind] = f[kind].filter(x => lc(x) !== lc(name)); saveFile(); } return; }
+  const all = await setMembers(kind, key);
+  const hit = all.filter(x => lc(x) === lc(name));
+  if (hit.length) await kv(['SREM', P + kind + ':' + key, ...hit]);
+}
+async function accountName(key){
+  if (db.accounts[key]) return db.accounts[key].name;
+  if (!useKv) return null;
+  const s = await kv(['GET', P + 'a:' + key]);
+  return s ? (JSON.parse(s).name || key) : null;
+}
+async function areFriends(a, b){ return (await setMembers('fr', a)).some(x => lc(x) === lc(b)); }
+// where is everyone right now (this server live, others from their last check-in)
+async function whereIs(){
+  const map = {};
+  for (const sv of await serverList(true)) {
+    if (!sv.awake) continue;
+    for (const o of sv.online || []) {
+      const arena = (sv.arenas || []).find(a => a.id === o.room);
+      if (!map[o.k] || sv.here) map[o.k] = {server:sv.id, serverName:sv.name, flag:sv.flag || '', url:sv.url || '', here:!!sv.here, room:o.room, playing:o.playing, priv:arena ? !!arena.priv : false};
+    }
+  }
+  return map;
+}
+async function sendFriends(c){
+  if (!c.acct) return;
+  const [fr, inc] = await Promise.all([setMembers('fr', c.acct), setMembers('fi', c.acct)]);
+  const where = await whereIs();
+  const friends = fr.map(n => Object.assign({name:n, key:lc(n), online:!!where[lc(n)]}, where[lc(n)] || {})).sort((a, b) => (b.online - a.online) || a.name.localeCompare(b.name));
+  c.send({t:'friends', friends, incoming:inc});
+}
+// tell someone on this server that their friends list changed
+function pokeFriends(key){ for (const o of clients) if (o.acct === key) sendFriends(o).catch(() => {}); }
+async function handleFriend(c, m){
+  const me = c.acct, myName = (db.accounts[me] || {}).name || me;
+  const say = (msg, ok) => c.send({t:'friendMsg', msg, ok:!!ok});
+  const name = String(m.name || '').trim().replace(/^@+/, ''), key = lc(name);
+  try {
+    if (m.t === 'friends') return await sendFriends(c);
+    if (!/^[a-z0-9_]{3,16}$/.test(key)) return say('That is not a valid username.');
+    if (key === me) return say("You can't add yourself.");
+    if (m.t === 'friendAdd') {
+      const real = await accountName(key);
+      if (!real) return say(`There is no player called "${name}".`);
+      if (await areFriends(me, real)) return say(`You and ${real} are already friends.`);
+      const theirReq = (await setMembers('fi', me)).some(x => lc(x) === key);
+      if (theirReq) {   // they already asked you: that's a yes
+        await setDel('fi', me, real); await setAdd('fr', me, real); await setAdd('fr', key, myName);
+        say(`You and ${real} are now friends!`, true);
+      } else {
+        await setAdd('fi', key, myName);
+        say(`Friend request sent to ${real}.`, true);
+      }
+      pokeFriends(key);
+    } else if (m.t === 'friendAccept') {
+      if (!(await setMembers('fi', me)).some(x => lc(x) === key)) return say('That request is gone.');
+      const real = (await accountName(key)) || name;
+      await setDel('fi', me, real); await setAdd('fr', me, real); await setAdd('fr', key, myName);
+      say(`You and ${real} are now friends!`, true);
+      pokeFriends(key);
+    } else if (m.t === 'friendDecline') {
+      await setDel('fi', me, name);
+    } else if (m.t === 'friendRemove') {
+      await setDel('fr', me, name); await setDel('fr', key, myName);
+      pokeFriends(key);
+    }
+    await sendFriends(c);
+  } catch (e) { console.error('friends problem:', e.message); say('The server could not reach the save database. Try again.'); }
+}
+// may this account join this arena? (private arenas: the owner and the owner's friends)
+async function mayJoin(room, key){
+  if (!room.priv || room.owner === key) return true;
+  return areFriends(room.owner, key);
 }
 
 // ======================================================================
@@ -387,7 +483,7 @@ const server = http.createServer((req, res) => {
   if (url === '/health') { res.writeHead(200, {'Content-Type':'text/plain'}); res.end('ok ' + clients.size + ' online'); return; }
   if (url === '/ping') { res.writeHead(200, {'Content-Type':'text/plain', 'Access-Control-Allow-Origin':'*', 'Cache-Control':'no-store'}); res.end('pong'); return; }
   if (url === '/servers') {
-    serverList().then(list => { res.writeHead(200, {'Content-Type':'application/json', 'Access-Control-Allow-Origin':'*', 'Cache-Control':'no-store'}); res.end(JSON.stringify({here:SERVER.id, servers:list})); },
+    serverList().then(list => { res.writeHead(200, {'Content-Type':'application/json', 'Access-Control-Allow-Origin':'*', 'Cache-Control':'no-store'}); res.end(JSON.stringify({here:SERVER.id, servers:list.map(x => Object.assign({}, x, {online:undefined, arenas:(x.arenas || []).map(a => Object.assign({}, a, {owner:undefined}))}))})); },
       () => { res.writeHead(500); res.end(); });
     return;
   }
@@ -415,8 +511,10 @@ const rooms = [];
 const clients = new Set();
 let roomSeq = 0;
 class Room {
-  constructor(){
+  constructor(opts){
     this.id = ++roomSeq;
+    // private arena: only the owner and the owner's friends can join (normal levels / saving still apply)
+    this.priv = !!(opts && opts.priv); this.owner = opts && opts.owner || null; this.ownerName = opts && opts.ownerName || '';
     const w = this.w = makeWorld();
     w.HOOKS.noFx = true;
     w.applyRules(db.rules);
@@ -523,7 +621,7 @@ class Room {
 }
 function pickRoom(pref){
   if (pref && pref.seats() < REF.MAX_PLAYERS) return pref;
-  for (const r of rooms) if (r.seats() < REF.MAX_PLAYERS) return r;
+  for (const r of rooms) if (!r.priv && r.seats() < REF.MAX_PLAYERS) return r;
   const r = new Room(); rooms.push(r); console.log('Opened arena', r.id); return r;
 }
 
@@ -586,7 +684,8 @@ function spawn(c, fresh, roomId){
   w.tanks.push(t);
   c.tank = t; c.inGame = true; c.inputQ = []; c.deathPos = null; c.deathScore = 0;
   markAcct(c.acct);
-  c.send({t:'joined', uid:t.uid, room:room.id, welcome:run ? `Welcome back! Lvl ${t.level} · pick a tank & build` : ''});
+  heartbeatSoon();
+  c.send({t:'joined', uid:t.uid, room:room.id, priv:room.priv ? room.ownerName : '', welcome:run ? `Welcome back! Lvl ${t.level} · pick a tank & build` : ''});
   c.sendAcct();
 }
 function leaveGame(c, why){
@@ -646,6 +745,7 @@ async function loginAs(c, key, token){
   const a = db.accounts[key];
   if (!a || !c.sock.open) return;
   c.acct = key; c.admin = key === ADMIN_KEY;
+  heartbeatSoon();
   c.send({t:'auth', ok:true, token, key, name:a.name, admin:c.admin, acct:publicAcct(a), server:SERVER.id});
   if (c.admin) c.send({t:'custom', full:true, data:db.custom});
 }
@@ -704,18 +804,59 @@ function handle(c, m){
       if (m.token) dropSession(m.token).catch(() => {});
       c.acct = null; c.admin = false;
       return;
-    case 'watch': {   // look at a different arena from the menu
+    case 'watch': {   // look at a different arena from the menu (private ones: owner + friends only)
       const r = rooms.find(x => x.id === +m.room);
-      if (r && !(c.tank && c.tank.alive)) { c.room = r; c.spec = null; c.deathPos = null; c.send({t:'watching', room:r.id}); }
+      if (!r || (c.tank && c.tank.alive)) return;
+      (r.priv ? mayJoin(r, c.acct) : Promise.resolve(true)).then(ok => { if (ok) { c.room = r; c.spec = null; c.deathPos = null; c.send({t:'watching', room:r.id}); } }, () => {});
       return;
     }
   }
   if (!a) return;   // everything below needs an account
   switch (m.t) {
-    case 'play':
+    case 'play': {
       if (c.tank && c.tank.alive) return;
       c.local = false;
-      return spawn(c, !!m.fresh, +m.room || 0);
+      const r = rooms.find(x => x.id === +m.room);
+      if (r && r.priv) {
+        mayJoin(r, c.acct).then(ok => {
+          if (!c.sock.open || (c.tank && c.tank.alive)) return;
+          if (!ok) { c.send({t:'feed', m:'That private arena is for its owner\'s friends only.', c:'#ff8f8f'}); return spawn(c, !!m.fresh, 0); }
+          spawn(c, !!m.fresh, r.id);
+        }, () => spawn(c, !!m.fresh, 0));
+        return;
+      }
+      if (c.room && c.room.priv) c.room = rooms[0];   // a normal PLAY goes to a public arena
+      return spawn(c, !!m.fresh, r ? r.id : 0);
+    }
+    case 'friends': case 'friendAdd': case 'friendAccept': case 'friendDecline': case 'friendRemove':
+      handleFriend(c, m);
+      return;
+    case 'createPrivate': {   // your own arena; your friends can join it from their Friends list
+      if (c.tank && c.tank.alive) return;
+      c.local = false;
+      const r = new Room({priv:true, owner:c.acct, ownerName:a.name});
+      rooms.push(r); console.log('Opened private arena', r.id, 'for', a.name);
+      c.room = r;
+      spawn(c, !!m.fresh, r.id);
+      c.send({t:'feed', m:'Your private arena is open. Friends can join you from their FRIENDS list.', c:'#8ff08a'});
+      return;
+    }
+    case 'joinFriend': {   // jump into the arena a friend is in (on this server)
+      if (c.tank && c.tank.alive) return;
+      const key = lc(m.key || '');
+      areFriends(c.acct, key).then(async ok => {
+        if (!ok) return c.send({t:'feed', m:'You can only join your friends.', c:'#ff8f8f'});
+        const f = [...clients].find(o => o.acct === key);
+        if (!f || !f.room) return c.send({t:'feed', m:'Your friend is not on this server right now.', c:'#ff8f8f'});
+        const r = f.room;
+        if (r.seats() >= REF.MAX_PLAYERS) return c.send({t:'feed', m:"Your friend's arena is full.", c:'#ff8f8f'});
+        if (!(await mayJoin(r, c.acct))) return c.send({t:'feed', m:'That private arena is for its owner\'s friends only.', c:'#ff8f8f'});
+        if (!c.sock.open || (c.tank && c.tank.alive)) return;
+        c.local = false;
+        spawn(c, !!m.fresh, r.id);
+      }, () => c.send({t:'feed', m:'Could not check your friends list. Try again.', c:'#ff8f8f'}));
+      return;
+    }
     case 'leave':
       if (!c.tank) { c.inGame = false; return c.send({t:'left', ok:true}); }
       if (!leaveGame(c, 'leave')) return c.send({t:'left', ok:false, msg:`You can't leave while in combat (${Math.ceil(c.tank.combatUntil - c.room.w.gameTime)}s)`});

@@ -68,6 +68,21 @@
   .srvBtn:hover{filter:brightness(1.08)}
   .srvBtn small{flex-basis:100%;font-size:13px;margin-top:-4px;opacity:.95}
   .srvPanel{width:min(640px,94vw)}
+  .frBtn{background:linear-gradient(135deg,#ff8a3d,#ffcf4a)}
+  .frBtn.ping{animation:frPulse 1.2s ease-in-out infinite}
+  @keyframes frPulse{50%{filter:brightness(1.18);transform:scale(1.02)}}
+  .frAdd{display:flex;gap:8px;margin-top:12px}
+  .frAdd input{flex:1;margin:0!important}
+  .frAdd button{width:auto;margin:0;padding:0 18px}
+  .frMsg{min-height:18px;margin-top:6px;font-size:13px;color:#fff}
+  .frMsg.ok{color:#8ff08a}.frMsg.err{color:#ffb3a8}
+  .frSec{margin-top:14px;text-align:left;color:#fff;font-size:13px;font-weight:900;letter-spacing:.5px}
+  .privBtn{margin-top:10px;background:linear-gradient(135deg,#8a5cff,#ff5fa8);font-size:18px}
+  .fr .who{font-size:16px;font-weight:900}
+  .fr .st{font-size:12px;opacity:.85;font-weight:700}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#7d8189;margin-right:6px;vertical-align:middle}
+  .dot.on{background:#4cdb5a}.dot.idle{background:#ffcf4a}
+  .srv button.small{padding:4px 10px;font-size:12px}
   .srvList{display:flex;flex-direction:column;gap:10px;margin-top:12px;text-align:left}
   .srv{background:rgba(44,52,64,.9);border:3px solid var(--ol);border-radius:8px;padding:10px 12px;color:#fff;text-shadow:none}
   .srv.here{border-color:#8ff08a;box-shadow:0 0 0 2px rgba(143,240,138,.35)}
@@ -249,6 +264,7 @@
     </div>
     <button id="shopBtn" class="shopBtn"><span class="shine"></span><span class="gemIco"></span> SKINS SHOP <small>Open crates · unlock skins</small></button>
     <button id="serversBtn" class="srvBtn" type="button">🌍 SERVERS <small id="serverNow">Pick a server close to you for less lag</small></button>
+    <button id="friendsBtn" class="srvBtn frBtn" type="button">👥 FRIENDS <small id="friendsNote">Add friends · join them · private arenas</small></button>
     <label class="chk"><input id="sandboxChk" type="checkbox"> Sandbox mode (offline practice vs bots, press <b>&nbsp;K&nbsp;</b> to level up, no gems)</label>
     <div id="onlineNote" class="acct"></div>
     <div id="runBox" class="runBox hidden"><b>Saved run:</b> <span id="runInfo"></span></div>
@@ -273,6 +289,18 @@
     <div id="srvList" class="srvList"></div>
     <div class="srvNote">Free cloud servers go to sleep when nobody is playing. Joining a sleeping one wakes it up, which takes about a minute. Home servers (like NSW) run on a player's PC and are only online while it's on.</div>
     <div class="btns"><button id="srvRefresh" class="alt">REFRESH</button><button id="srvClose">BACK</button></div>
+  </div>
+</div>
+
+<div id="friendsPanel" class="overlay hidden">
+  <div class="panel srvPanel">
+    <h2>FRIENDS</h2>
+    <div class="sub">Play together · your levels, gems and skins come with you</div>
+    <div class="frAdd"><input id="frName" type="text" maxlength="17" placeholder="Friend's username" autocomplete="off" spellcheck="false"><button id="frAddBtn">ADD</button></div>
+    <div id="frMsg" class="frMsg"></div>
+    <button id="privBtn" class="privBtn" type="button">🔒 CREATE PRIVATE ARENA <small style="display:block;font-size:12px;opacity:.9">Only you and your friends can join · on this server</small></button>
+    <div id="frList" class="srvList"></div>
+    <div class="btns"><button id="frRefresh" class="alt">REFRESH</button><button id="frClose">BACK</button></div>
   </div>
 </div>
 
@@ -1045,6 +1073,7 @@ window.addEventListener('keydown', e => {
   if (!labEl.classList.contains('hidden')) return;
   if (!shopEl.classList.contains('hidden')) { if (e.code === 'Escape') closeShop(); return; }
   if (!srvEl.classList.contains('hidden')) { if (e.code === 'Escape') closeServers(); return; }
+  if (!frEl.classList.contains('hidden')) { if (e.code === 'Enter' && document.activeElement === $('frName')) addFriend(); if (e.code === 'Escape') closeFriends(); return; }
   if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
   keys[e.code] = true;
   if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
@@ -1117,6 +1146,8 @@ function login(m){
   lsSet('bb_token', m.token);
   $('authPass').value = ''; $('authPass2').value = ''; $('authMsg').textContent = '';
   if (!playing) showMenu();
+  send({t:'friends'});
+  if (FR.pendingJoin) { const k = FR.pendingJoin; FR.pendingJoin = null; setTimeout(() => joinFriend({key:k, here:true}), 300); }
 }
 const getAcct = () => ACCT;
 const currentSkin = () => SKIN_BY_ID[ACCT && ACCT.skin] || SKIN_BY_ID.sky;
@@ -1231,9 +1262,12 @@ function onNet(m){
       if (!labEl.classList.contains('hidden') && labTab === 'rules') renderRules();
       break;
     case 'watching': NET.room = m.room; break;
+    case 'friends': FR.data = m; renderFriends(); updateFriendNote(); break;
+    case 'friendMsg': { const fm = $('frMsg'); fm.textContent = m.msg; fm.className = 'frMsg ' + (m.ok ? 'ok' : 'err'); break; }
     case 'hopok': if (SRV.hopWait) { const go = SRV.hopWait; SRV.hopWait = null; go(); } break;
     case 'joined':
       NET.room = m.room;
+      if (m.priv) addFeed(`🔒 Private arena (${m.priv}'s) · friends only`, '#d9b8ff');
       NET.myUid = m.uid; NET.joined = true; NET.pending = []; NET.ghosts = []; NET.twins.clear(); NET.errX = NET.errY = 0; player = null;
       if (m.welcome) addFeed(m.welcome, '#8ff08a');
       break;
@@ -1613,9 +1647,9 @@ async function openServers(){
 }
 function closeServers(){ SRV.open = false; srvEl.classList.add('hidden'); if (!playing) showMenu(); }
 // switch to another server: save this account here first, then arrive there already logged in
-function hopTo(s){
+function hopTo(s, joinKey){
   if (!s.url) return;
-  const go = () => { const tok = lsGet('bb_token', null); location.href = s.url + '/' + (tok ? '#t=' + encodeURIComponent(tok) : ''); };
+  const go = () => { const tok = lsGet('bb_token', null); const h = [tok ? 't=' + encodeURIComponent(tok) : '', joinKey ? 'join=' + joinKey : ''].filter(Boolean).join('&'); location.href = s.url + '/' + (h ? '#' + h : ''); };
   $('srvList').textContent = s.awake ? `Taking you to ${s.name}…` : `Waking up ${s.name}… this can take about a minute.`;
   if (!account || !NET.open) return go();
   SRV.hopWait = go;
@@ -1635,6 +1669,80 @@ async function updateMyPing(){
 }
 loadServers().then(updateMyPing);
 setInterval(updateMyPing, 15000);
+
+// ======================================================================
+//  FRIENDS  (lists live on the server; shared by every server)
+// ======================================================================
+const FR = {data:null, pendingJoin:null};
+const frEl = $('friendsPanel');
+function updateFriendNote(){
+  const n = FR.data ? FR.data.incoming.length : 0, on = FR.data ? FR.data.friends.filter(f => f.online).length : 0;
+  $('friendsNote').textContent = n ? `${n} friend request${n > 1 ? 's' : ''} waiting!` : on ? `${on} friend${on > 1 ? 's' : ''} online` : 'Add friends · join them · private arenas';
+  $('friendsBtn').classList.toggle('ping', n > 0);
+}
+function friendStatus(f){
+  if (!f.online) return [el('span', {class:'dot'}), 'Offline'];
+  const where = (f.here ? 'here' : 'on ' + (f.flag ? f.flag + ' ' : '') + f.serverName) + (f.room ? ` · ${f.priv ? '🔒 private ' : ''}arena ${f.room}` : '');
+  return f.playing ? [el('span', {class:'dot on'}), 'Playing ' + where] : [el('span', {class:'dot idle'}), 'In the menu ' + where];
+}
+function renderFriends(){
+  if (frEl.classList.contains('hidden')) return;
+  const box = $('frList'); box.textContent = '';
+  const d = FR.data;
+  if (!d) { box.append(el('div', {class:'srv'}, 'Loading…')); return; }
+  if (d.incoming.length) {
+    box.append(el('div', {class:'frSec'}, 'FRIEND REQUESTS'));
+    for (const n of d.incoming) box.append(el('div', {class:'srv'}, el('div', {class:'srvTop'},
+      el('div', null, el('div', {class:'who'}, '@' + n), el('div', {class:'st'}, 'wants to be your friend')), el('div', {class:'srvGrow'}),
+      el('button', {onclick:() => send({t:'friendAccept', name:n})}, 'ACCEPT'),
+      el('button', {class:'alt', onclick:() => send({t:'friendDecline', name:n})}, 'NO'))));
+  }
+  box.append(el('div', {class:'frSec'}, `YOUR FRIENDS (${d.friends.length})`));
+  if (!d.friends.length) box.append(el('div', {class:'srv'}, 'No friends yet. Type a username above and press ADD. When they accept, they show up here.'));
+  for (const f of d.friends) {
+    const canJoin = f.online && f.room && !(player && player.alive);
+    box.append(el('div', {class:'srv fr'}, el('div', {class:'srvTop'},
+      el('div', null, el('div', {class:'who'}, '@' + f.name), el('div', {class:'st'}, ...friendStatus(f))), el('div', {class:'srvGrow'}),
+      canJoin ? el('button', {onclick:() => joinFriend(f)}, 'JOIN') : null,
+      el('button', {class:'alt small', title:'Remove friend', onclick:() => { if (confirm(`Remove ${f.name} from your friends?`)) send({t:'friendRemove', name:f.name}); }}, '✕'))));
+  }
+}
+function openFriends(){
+  if (localMode || !account) return;
+  menuEl.classList.add('hidden'); frEl.classList.remove('hidden');
+  $('frMsg').textContent = '';
+  renderFriends();
+  send({t:'friends'});
+}
+function closeFriends(){ frEl.classList.add('hidden'); if (!playing) showMenu(); }
+function addFriend(){
+  const n = $('frName').value.trim().replace(/^@+/, '');
+  if (!n) return;
+  send({t:'friendAdd', name:n}); $('frName').value = '';
+}
+// start playing in a specific way on this server (join a friend / your own private arena)
+function startNet(msg){
+  if (!account || !NET.open) return;
+  if (localMode) endLocal();
+  testDrive = false; sandbox = false;
+  authEl.classList.add('hidden'); menuEl.classList.add('hidden'); deathEl.classList.add('hidden'); frEl.classList.add('hidden'); srvEl.classList.add('hidden');
+  autoFire = false; autoSpin = false; deathInfo = null; feed.length = 0;
+  playing = true; NET.joined = false; player = null;
+  send(msg);
+  cv.focus();
+}
+function joinFriend(f){
+  if (f.here) return startNet({t:'joinFriend', key:f.key});
+  const sv = SRV.list.find(x => x.id === f.server) || {url:f.url, name:f.serverName, awake:true};
+  frEl.classList.add('hidden'); srvEl.classList.remove('hidden');
+  hopTo(sv, f.key);   // go to their server, then join them there
+}
+$('friendsBtn').addEventListener('click', openFriends);
+$('frClose').addEventListener('click', closeFriends);
+$('frRefresh').addEventListener('click', () => send({t:'friends'}));
+$('frAddBtn').addEventListener('click', addFriend);
+$('privBtn').addEventListener('click', () => startNet({t:'createPrivate'}));
+setInterval(() => { if (account && NET.open && (!frEl.classList.contains('hidden') || !menuEl.classList.contains('hidden'))) send({t:'friends'}); }, 20000);
 
 // ======================================================================
 //  GAME FLOW
@@ -1901,7 +2009,7 @@ $('respawnBtn').addEventListener('click', () => {
   }
   if (!NET.open) { endNetGame(); showMenu(); return; }
   playing = true; NET.joined = false; player = null; deathInfo = null; feed.length = 0;
-  send({t:'play'});
+  send({t:'play', room:NET.room || 0});   // respawn in the same arena (keeps you in a private one)
 });
 $('menuBtn').addEventListener('click', () => {
   deathEl.classList.add('hidden');
@@ -2500,7 +2608,7 @@ function drawPreview(now){
 //  INIT & LOOP
 // ======================================================================
 rebuildTree();
-{ const m = /[#&]t=([a-f0-9]{48})/.exec(location.hash); if (m) { lsSet('bb_token', m[1]); history.replaceState(null, '', location.pathname + location.search); } }
+{ const m = /[#&]t=([a-f0-9]{48})/.exec(location.hash), j = /[#&]join=([a-z0-9_]{3,16})/.exec(location.hash); if (j) FR.pendingJoin = j[1]; if (m || j) { if (m) lsSet('bb_token', m[1]); history.replaceState(null, '', location.pathname + location.search); } }
 setAuthMode('login');
 $('authBtn').textContent = 'LOG IN';
 connect();
