@@ -362,6 +362,17 @@ function makeBullet(t, x, y, a, sp, r, dmg, hp, life, knock, split){
   projs.push(p);
   return p;
 }
+// per-tank numbered shots with a fixed random sequence (same on the server and in the shooter's browser)
+function shotRng(t){
+  t.shots = (t.shots || 0) + 1;
+  let a = (Math.imul(t.uid | 0, 0x9E3779B1) ^ Math.imul(t.shots, 0x85EBCA77)) >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let x = Math.imul(a ^ (a >>> 15), a | 1);
+    x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+}
 function fireBarrel(t, b, i, m){
   const ang = t.angle + b.a, ca = Math.cos(ang), sa = Math.sin(ang);
   const px = -sa, py = ca, r = t.r, bx = (b.x || 0) * r;
@@ -395,13 +406,15 @@ function fireBarrel(t, b, i, m){
   }
   const n = b.count || 1;
   const br = r * b.w * 0.5 * b.size;
+  const R = shotRng(t);   // repeatable spread: the shooter's own screen predicts exactly the same bullets
   for (let k = 0; k < n; k++) {
-    const a = ang + (Math.random() * 2 - 1) * b.spread;
-    const sp = BULLET_SPD * RULES.bulletSpd * b.spd * m.bspd * (1 + (Math.random() * 2 - 1) * b.spdVar);
-    const lat = n > 1 ? (Math.random() * 2 - 1) * b.w * r * 0.3 : 0;
+    const a = ang + (R() * 2 - 1) * b.spread;
+    const sp = BULLET_SPD * RULES.bulletSpd * b.spd * m.bspd * (1 + (R() * 2 - 1) * b.spdVar);
+    const lat = n > 1 ? (R() * 2 - 1) * b.w * r * 0.3 : 0;
+    const lifeK = n > 1 ? 0.85 + R() * 0.25 : 1;
     const dmg = 3.5 * b.dmg * m.dmg * RULES.dmgMul;
     const knock = (3 + dmg * 0.8 * Math.max(1, br / 12)) * b.knock;
-    makeBullet(t, mx + px * lat, my + py * lat, a, sp, br, dmg, 6 * b.pen * m.pen, BULLET_LIFE * RULES.bulletRange * b.life * m.life * (n > 1 ? rnd(0.85, 1.1) : 1), knock, b.split);
+    makeBullet(t, mx + px * lat, my + py * lat, a, sp, br, dmg, 6 * b.pen * m.pen, BULLET_LIFE * RULES.bulletRange * b.life * m.life * lifeK, knock, b.split);
   }
   t.vx -= ca * b.recoil * 40; t.vy -= sa * b.recoil * 40;
 }
