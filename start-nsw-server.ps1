@@ -29,18 +29,20 @@ if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
 function Find-Cloudflared {
   $c = Get-Command cloudflared -ErrorAction SilentlyContinue
   if ($c) { return $c.Source }
-  foreach ($p in @("${env:ProgramFiles(x86)}\cloudflared\cloudflared.exe", "$env:ProgramFiles\cloudflared\cloudflared.exe")) { if (Test-Path $p) { return $p } }
+  foreach ($p in @("$PSScriptRoot\tools\cloudflared.exe", "${env:ProgramFiles(x86)}\cloudflared\cloudflared.exe", "$env:ProgramFiles\cloudflared\cloudflared.exe")) { if (Test-Path $p) { return $p } }
   return $null
 }
 $cf = Find-Cloudflared
 if (-not $cf) {
-  Say 'This needs Cloudflare''s free tunnel program (cloudflared) to put the server online.' 'Yellow'
-  $ans = Read-Host 'Install it now with winget? (Y/n)'
-  if ($ans -match '^(n|no)$') { Stop-WithMessage 'OK. Install it later with:  winget install --id Cloudflare.cloudflared -e' }
-  winget install --id Cloudflare.cloudflared -e --accept-source-agreements --accept-package-agreements
-  $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+  # no installer / admin needed: Cloudflare's official single-file program, kept in this folder
+  Say 'Downloading Cloudflare''s free tunnel program (cloudflared, ~60 MB, from Cloudflare''s GitHub)...' 'Yellow'
+  New-Item -ItemType Directory -Force "$PSScriptRoot\tools" | Out-Null
+  $arch = if ([Environment]::Is64BitOperatingSystem) { 'amd64' } else { '386' }
+  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+  $ProgressPreference = 'SilentlyContinue'
+  Invoke-WebRequest -UseBasicParsing "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-$arch.exe" -OutFile "$PSScriptRoot\tools\cloudflared.exe"
   $cf = Find-Cloudflared
-  if (-not $cf) { Stop-WithMessage 'cloudflared still was not found. Close this window, open a new one and try again.' }
+  if (-not $cf) { Stop-WithMessage 'Could not download cloudflared. Check your internet and try again.' }
 }
 
 # 3. Settings (.env stays on this PC)
