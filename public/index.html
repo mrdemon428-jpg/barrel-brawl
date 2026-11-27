@@ -2,12 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>Barrel Brawl</title>
 <style>
   :root{--ol:#383c43}
   html,body{margin:0;height:100%;overflow:hidden;background:#b4b8bf;font-family:"Segoe UI",Arial,Helvetica,sans-serif;user-select:none;-webkit-user-select:none}
-  canvas{display:block;cursor:crosshair}
+  canvas{display:block;cursor:crosshair;touch-action:none}
+  html,body{overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
+  button,input,select{touch-action:manipulation}
   .overlay{position:fixed;inset:0;display:flex;align-items:flex-start;justify-content:center;background:rgba(40,44,52,.28);overflow-y:auto;padding:16px 0;box-sizing:border-box}
   .overlay > .panel{margin:auto}
   .hidden{display:none!important}
@@ -385,6 +389,9 @@
 //  CONSTANTS & HELPERS   (the game rules / simulation live in core.js)
 // ======================================================================
 const FONT = '"Segoe UI",Arial,Helvetica,sans-serif';
+// phones / tablets: on-screen thumb controls, a smaller HUD and lighter drawing
+const IS_TOUCH = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
+let UIS = 1;   // HUD scale (smaller on small screens)
 const shadeCache = {};
 function dark(hex){
   if (shadeCache[hex]) return shadeCache[hex];
@@ -417,10 +424,11 @@ function addFeed(msg, col){ feed.push({msg, col, t:gameTime}); if (feed.length >
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1;
 function resize(){
-  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  DPR = Math.min(window.devicePixelRatio || 1, IS_TOUCH ? 1.5 : 2);   // phones: a little less detail, much smoother
   W = innerWidth; H = innerHeight;
   cv.width = Math.floor(W * DPR); cv.height = Math.floor(H * DPR);
   cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  UIS = IS_TOUCH ? clamp(Math.min(W / 980, H / 600), 0.5, 1) : clamp(Math.min(W / 1100, H / 680), 0.75, 1);
 }
 window.addEventListener('resize', resize);
 resize();
@@ -847,8 +855,10 @@ function draw(){
   }
   g.globalAlpha = 1;
 
-  g.setTransform(DPR, 0, 0, DPR, 0, 0);
-  drawHUD(g);
+  g.setTransform(DPR * UIS, 0, 0, DPR * UIS, 0, 0);
+  const W0 = W, H0 = H;
+  W = W / UIS; H = H / UIS;
+  try { drawHUD(g); drawTouchUI(g); } finally { W = W0; H = H0; }
 }
 
 // ======================================================================
@@ -903,7 +913,7 @@ function drawHUD(g){
     }
   }
   if (player && player.alive) { drawStats(g); drawUpgrades(g); drawBars(g); }
-  cv.style.cursor = hudRects.some(r => mouse.x >= r.x && mouse.x <= r.x + r.w && mouse.y >= r.y && mouse.y <= r.y + r.h) ? 'pointer' : 'crosshair';
+  cv.style.cursor = hudHit(mouse.x, mouse.y) ? 'pointer' : 'crosshair';
 }
 const rankSort = (a, b) => b.level - a.level || b.score - a.score;
 // every tank in the arena (online you only receive nearby tanks in detail, so use the server's list)
@@ -977,7 +987,19 @@ function drawMinimap(g){
 }
 function drawStats(g){
   const pts = freePoints(player);
-  const pw = 250, rowH = 20, gap = 5, px = 16;
+  // phones: the bottom-left corner is for your thumb, so stats fold into a small button until you need them
+  if (touch.used) {
+    if (touch.statsOpen && (pts <= 0 || gameTime - touch.statsAt > 6)) touch.statsOpen = false;
+    if (!touch.statsOpen) {
+      if (pts <= 0) return;
+      const w = 158, h = 42, x = 14, y = 14;
+      rrect(g, x, y, w, h, 14); g.fillStyle = 'rgba(124,92,255,.92)'; g.fill(); g.lineWidth = 3; g.strokeStyle = COL.ol; g.stroke();
+      txt(g, `⬆ STATS  ×${pts}`, x + w / 2, y + h / 2 + 1, 17, '#fff');
+      hudRects.push({x, y, w, h, act:() => { touch.statsOpen = true; touch.statsAt = gameTime; }});
+      return;
+    }
+  }
+  const pw = 250, rowH = touch.used ? 30 : 20, gap = touch.used ? 6 : 5, px = 16;
   const py = H - 16 - STATS.length * (rowH + gap) + gap;
   g.globalAlpha = pts > 0 ? 1 : 0.6;
   STATS.forEach((s, i) => {
@@ -995,7 +1017,7 @@ function drawStats(g){
     g.beginPath(); g.arc(bx, by, 8, 0, TAU); g.fillStyle = can ? s.color : '#6b6f76'; g.fill();
     g.strokeStyle = COL.ol; g.lineWidth = 2.5;
     g.beginPath(); g.moveTo(bx - 4, by); g.lineTo(bx + 4, by); g.moveTo(bx, by - 4); g.lineTo(bx, by + 4); g.stroke();
-    if (can) hudRects.push({x:px, y, w:pw, h:rowH, act:() => doStat(s.key, false)});
+    if (can) hudRects.push({x:px, y, w:pw, h:rowH, act:() => { touch.statsAt = gameTime; doStat(s.key, false); }});
   });
   g.globalAlpha = 1;
   if (pts > 0) txt(g, '×' + pts, px + pw + 22, py + 6, 22, '#ffffff');
@@ -1003,12 +1025,14 @@ function drawStats(g){
 function drawUpgrades(g){
   const up = availableUpgrades(player);
   if (!up.length) return;
-  const S = 104, gap = 10, x0 = 14, y0 = 40;
-  txt(g, 'Choose an upgrade', x0, 22, 16, '#ffffff', 'left');
+  // phones: one row along the top centre (keeps the thumb areas clear); computer: two columns top-left
+  const S = touch.used ? 88 : 104, gap = 10, rowW = up.length * (S + gap) - gap;
+  const x0 = touch.used ? W / 2 - rowW / 2 : 14, y0 = touch.used ? 34 : 40;
+  txt(g, 'Choose an upgrade', touch.used ? W / 2 : x0, 20, 16, '#ffffff', touch.used ? 'center' : 'left');
   up.forEach((u, i) => {
-    const col = i % 2, row = Math.floor(i / 2);
+    const col = touch.used ? i : i % 2, row = touch.used ? 0 : Math.floor(i / 2);
     const x = x0 + col * (S + gap), y = y0 + row * (S + gap);
-    const hov = mouse.x >= x && mouse.x <= x + S && mouse.y >= y && mouse.y <= y + S;
+    const mx = mouse.x / UIS, my = mouse.y / UIS, hov = !IS_TOUCH && mx >= x && mx <= x + S && my >= y && my <= y + S;
     const cc = CARD_COLS[i % CARD_COLS.length];
     rrect(g, x, y, S, S, 6); g.fillStyle = hov ? dark(cc) : cc; g.fill();
     rrect(g, x, y, S, S * 0.5, 6); g.fillStyle = 'rgba(255,255,255,.18)'; g.fill();
@@ -1052,10 +1076,92 @@ function doUpgrade(u){
 //  INPUT
 // ======================================================================
 function hudHit(x, y){
+  x /= UIS; y /= UIS;   // the HUD is drawn scaled
   for (const r of hudRects) if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return r;
   return null;
 }
-cv.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+cv.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; touch.used = false; });
+// ---- touch: left thumb = move stick, right thumb = aim stick (shoots while held). Sticks appear where you touch.
+const touch = {move:null, aim:null, lastAim:null, used:IS_TOUCH};
+const STICK_R = 62;
+function stickVec(st){
+  const dx = st.x - st.sx, dy = st.y - st.sy, d = Math.hypot(dx, dy);
+  if (d < 6) return [0, 0, d];
+  const k = Math.min(1, d / STICK_R);
+  return [dx / d * k, dy / d * k, d];
+}
+function onTouch(e){
+  e.preventDefault();
+  touch.used = true;
+  for (const t of e.changedTouches) {
+    const x = t.clientX, y = t.clientY;
+    if (e.type === 'touchstart') {
+      const h = hudHit(x, y);
+      if (h) { h.act(); continue; }
+      if (!player || !player.alive) continue;
+      const st = {id:t.identifier, sx:x, sy:y, x, y};
+      if (x < W * 0.5 && !touch.move) touch.move = st;
+      else if (!touch.aim) touch.aim = st;
+    } else {
+      for (const k of ['move', 'aim']) {
+        const st = touch[k];
+        if (!st || st.id !== t.identifier) continue;
+        if (e.type === 'touchmove') {
+          st.x = x; st.y = y;
+          // the stick base follows your thumb if you drag past its edge
+          const dx = x - st.sx, dy = y - st.sy, d = Math.hypot(dx, dy);
+          if (d > STICK_R * 1.4) { st.sx = x - dx / d * STICK_R * 1.4; st.sy = y - dy / d * STICK_R * 1.4; }
+        } else touch[k] = null;
+      }
+    }
+  }
+}
+for (const ev of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) cv.addEventListener(ev, onTouch, {passive:false});
+// shared by online play and Sandbox: movement, aim and fire from keyboard/mouse or touch
+function readMove(){
+  let ix = 0, iy = 0;
+  if (keys.KeyW || keys.ArrowUp) iy -= 1;
+  if (keys.KeyS || keys.ArrowDown) iy += 1;
+  if (keys.KeyA || keys.ArrowLeft) ix -= 1;
+  if (keys.KeyD || keys.ArrowRight) ix += 1;
+  if (touch.move) { const v = stickVec(touch.move); ix += v[0]; iy += v[1]; }
+  const l = Math.hypot(ix, iy);
+  if (l > 1) { ix /= l; iy /= l; }
+  return [Math.round(ix * 100) / 100, Math.round(iy * 100) / 100];
+}
+function touchAim(){
+  if (touch.aim) { const v = stickVec(touch.aim); if (v[2] >= 12) touch.lastAim = Math.atan2(v[1], v[0]); }
+  return touch.lastAim;
+}
+function wantFire(){ return autoFire || (mouse.down && !mouse.onHud) || !!keys.Space || !!(touch.aim && stickVec(touch.aim)[2] >= 12); }
+// aim angle for your tank: touch stick if you're using touch, otherwise the mouse (relative to the screen centre)
+function aimAt(cur, sx, sy){
+  if (touch.used) { const a = touchAim(); return a === null ? cur : a; }
+  return Math.atan2(mouse.y - sy, mouse.x - sx);
+}
+// thumb sticks + phone buttons, drawn in HUD space
+function drawTouchUI(g){
+  if (!touch.used || !player || !player.alive) return;
+  const ring = (st, col) => {
+    const bx = st.sx / UIS, by = st.sy / UIS, v = stickVec(st), r = STICK_R / UIS;
+    g.beginPath(); g.arc(bx, by, r, 0, TAU); g.fillStyle = 'rgba(56,60,67,.22)'; g.fill(); g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.55)'; g.stroke();
+    g.beginPath(); g.arc(bx + v[0] * r, by + v[1] * r, r * 0.45, 0, TAU); g.fillStyle = col; g.fill(); g.strokeStyle = COL.ol; g.stroke();
+  };
+  if (touch.move) ring(touch.move, 'rgba(255,255,255,.75)');
+  if (touch.aim) ring(touch.aim, 'rgba(255,120,110,.8)');
+  // buttons at the top, left of the scoreboard (out of the way of both thumbs)
+  const btn = (label, y, on, act) => {
+    const w = 118, h = 40, x = W - 266 - 16 - w;
+    rrect(g, x, y, w, h, 14); g.fillStyle = on ? 'rgba(76,191,90,.92)' : 'rgba(56,60,67,.7)'; g.fill(); g.lineWidth = 3; g.strokeStyle = COL.ol; g.stroke();
+    txt(g, label, x + w / 2, y + h / 2 + 1, 15, '#fff');
+    hudRects.push({x, y, w, h, act});
+  };
+  btn('AUTO FIRE', 54, autoFire, () => { autoFire = !autoFire; });
+  btn('⏏ MENU', 102, false, () => leaveToMenu());
+  if (!touch.move && !touch.aim && gameTime - (touch.hintAt ?? (touch.hintAt = gameTime)) < 8)
+    txt(g, 'Left thumb: move  ·  Right thumb: aim & shoot', W / 2, H * 0.3, 18, '#fff');
+  if (H > W * 1.1) txt(g, '↻ Turn your phone sideways for a bigger view', W / 2, H * 0.36, 15, '#ffe27a');
+}
 cv.addEventListener('mousedown', e => {
   mouse.x = e.clientX; mouse.y = e.clientY;
   if (e.button !== 0) return;
@@ -1419,14 +1525,10 @@ function netInputStep(dt){
   let n = 0;
   while (NET.acc >= STEP && n < 8) {
     NET.acc -= STEP; n++;
-    let ix = 0, iy = 0;
-    if (keys.KeyW || keys.ArrowUp) iy -= 1;
-    if (keys.KeyS || keys.ArrowDown) iy += 1;
-    if (keys.KeyA || keys.ArrowLeft) ix -= 1;
-    if (keys.KeyD || keys.ArrowRight) ix += 1;
+    const [ix, iy] = readMove();
     if (autoSpin) player.angle += STEP * 1.4;
-    else player.angle = Math.atan2(mouse.y - H / 2, mouse.x - W / 2);
-    const fire = autoFire || (mouse.down && !mouse.onHud) || !!keys.Space;
+    else player.angle = aimAt(player.angle, W / 2, H / 2);
+    const fire = wantFire();
     moveStep(player, ix, iy, STEP);
     const [rvx, rvy, shots] = predictFire(fire);
     player.vx += rvx; player.vy += rvy;
@@ -1750,18 +1852,11 @@ setInterval(() => { if (account && NET.open && (!frEl.classList.contains('hidden
 // ---- Sandbox / Test drive: the whole arena runs here in the browser (offline practice)
 HOOKS.beforeUpdate = dt => {
   if (!player || !player.alive) return;
-  let ix = 0, iy = 0;
-  if (keys.KeyW || keys.ArrowUp) iy -= 1;
-  if (keys.KeyS || keys.ArrowDown) iy += 1;
-  if (keys.KeyA || keys.ArrowLeft) ix -= 1;
-  if (keys.KeyD || keys.ArrowRight) ix += 1;
+  const [ix, iy] = readMove();
   player.input.x = ix; player.input.y = iy;
   if (autoSpin) player.angle += dt * 1.4;
-  else {
-    const wx = cam.x + (mouse.x - W / 2) / cam.zoom, wy = cam.y + (mouse.y - H / 2) / cam.zoom;
-    player.angle = Math.atan2(wy - player.y, wx - player.x);
-  }
-  player.firing = autoFire || (mouse.down && !mouse.onHud) || !!keys.Space;
+  else player.angle = aimAt(player.angle, W / 2 + (player.x - cam.x) * cam.zoom, H / 2 + (player.y - cam.y) * cam.zoom);
+  player.firing = wantFire();
 };
 HOOKS.tankDeath = (v, k, killer) => {
   if (k && k === player) addFeed(`You destroyed ${v.name}!`, COL.player);
@@ -2658,7 +2753,7 @@ function frame(now){
   // aim follows the mouse every frame, not just every tick
   if (player && player.alive && !autoSpin) {
     savedAng = player.angle;
-    player.angle = Math.atan2(cam.y + (mouse.y - H / 2) / cam.zoom - player.y, cam.x + (mouse.x - W / 2) / cam.zoom - player.x);
+    player.angle = aimAt(player.angle, W / 2 + (player.x - cam.x) * cam.zoom, H / 2 + (player.y - cam.y) * cam.zoom);
   }
   try {
     if (!labEl.classList.contains('hidden')) { if (labTab === 'tanks') drawPreview(now); }
