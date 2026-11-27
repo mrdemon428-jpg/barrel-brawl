@@ -769,6 +769,7 @@ function drawShape(g, s, scale, alpha){
   g.translate(s.x, s.y);
   if (alpha !== undefined) g.globalAlpha *= alpha;
   const R = s.R * scale;
+  if (d.look) { drawFoodLook(g, d, R, s.rot, gameTime, s.flash); g.restore(); return; }
   const path = () => { if (d.sides >= 3) polyPath(g, d.sides, R, s.rot); else { g.beginPath(); g.arc(0, 0, R, 0, TAU); } };
   path();
   g.fillStyle = d.col; g.fill();
@@ -776,6 +777,44 @@ function drawShape(g, s, scale, alpha){
   g.strokeStyle = dark(d.col); g.stroke();
   if (s.flash > 0) { path(); g.fillStyle = `rgba(255,255,255,${s.flash * 0.45})`; g.fill(); }
   g.restore();
+}
+function starPath(g, n, R, inner, rot){
+  g.beginPath();
+  for (let i = 0; i < n * 2; i++) {
+    const a = rot + i * Math.PI / n, rr = i % 2 ? R * inner : R;
+    if (i) g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); else g.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+  }
+  g.closePath();
+}
+function lookPath(g, type, sides, inner, R, rot){
+  if (type === 'star') starPath(g, sides, R, inner, rot);
+  else if (type === 'poly') polyPath(g, sides, R, rot);
+  else { g.beginPath(); g.arc(0, 0, R, 0, TAU); }
+}
+// Lab food: body + outline + decoration layers (drawn around 0,0; t = time for spinning parts)
+function drawFoodLook(g, d, R, rot, t, flash){
+  const L = d.look, br = rot + L.spin * t;
+  g.lineJoin = 'round';
+  lookPath(g, L.body, Math.max(3, d.sides || 5), L.inner, R, br);
+  g.fillStyle = d.col; g.fill();
+  if (L.olw > 0) { g.lineWidth = L.olw * Math.max(0.6, R / 40); g.strokeStyle = L.ol || dark(d.col); g.stroke(); }
+  for (const l of L.layers) {
+    for (let c = 0; c < l.count; c++) {
+      const ca = br + c * TAU / l.count, cs = Math.cos(ca), sn = Math.sin(ca);
+      const lx = (l.x * cs - l.y * sn) * R, ly = (l.x * sn + l.y * cs) * R, lr = l.size * R;
+      g.save(); g.translate(lx, ly);
+      if (l.type === 'ring') {
+        g.beginPath(); g.arc(0, 0, lr, 0, TAU);
+        g.lineWidth = Math.max(2, lr * (1 - l.inner)); g.strokeStyle = l.color; g.stroke();
+      } else {
+        lookPath(g, l.type, l.sides, l.inner, lr, ca + l.rot + l.spin * t);
+        g.fillStyle = l.color; g.fill();
+        if (l.outline) { g.lineWidth = Math.max(1.5, Math.min(5, lr * 0.12)); g.strokeStyle = dark(l.color); g.stroke(); }
+      }
+      g.restore();
+    }
+  }
+  if (flash > 0) { lookPath(g, L.body, Math.max(3, d.sides || 5), L.inner, R, br); g.fillStyle = `rgba(255,255,255,${flash * 0.45})`; g.fill(); }
 }
 function drawMine(g, m, alpha){
   let a = alpha === undefined ? 1 : alpha;
@@ -2984,7 +3023,7 @@ $('trClose').addEventListener('click', closeTrade);
 // ======================================================================
 const labWSel = {food:null, boss:null};
 const FOOD_FIELDS = [
-  {key:'sides',   label:'Sides (0 = circle)',              min:0,   max:12,     step:1},
+  {key:'sides',   label:'Sides / star points (0 = circle)', min:0,  max:12,     step:1},
   {key:'size',    label:'Size',                            min:8,   max:400,    step:1},
   {key:'hp',      label:'Health',                          min:1,   max:100000, step:1},
   {key:'xp',      label:'XP (score) for killing it',       min:0,   max:100000, step:5},
@@ -3075,7 +3114,8 @@ function renderWorldEditor(kind){
   E.append(el('div', {class:'sec'}, 'LOOK'));
   const col = el('input', {type:'color', value:/^#[0-9a-f]{6}$/i.test(d.color) ? d.color : '#7ee08a'});
   col.addEventListener('input', () => { d.color = col.value; onWEdit(false); });
-  E.append(el('div', {class:'fld'}, el('label', null, 'Colour'), col, el('span')));
+  E.append(el('div', {class:'fld'}, el('label', null, kind === 'food' ? 'Main colour' : 'Colour'), col, el('span')));
+  if (kind === 'food') renderFoodLook(E, d);
   if (kind === 'boss') {
     const ts = el('select');
     for (const k of Object.keys(CLASSES).filter(k => k[0] !== '_').sort((a, b) => (CLASSES[a].tier || 1) - (CLASSES[b].tier || 1)))
@@ -3098,6 +3138,64 @@ function renderWorldEditor(kind){
   else for (const x of drops) E.append(el('div', {class:'dropRow'}, el('b', null, x.name), ` ${x.chance}% chance per kill`, x.live ? '' : ' (tank not published yet)'));
   refreshWStatus();
 }
+// ---------- food look: body shape, outline, and layers (circles, stars, polygons, rings) stacked on top
+const SHAPE_NAMES = {poly:'Polygon', star:'Star', circle:'Circle', ring:'Ring'};
+let foodLayer = 0;
+function renderFoodLook(E, d){
+  const body = el('select');
+  for (const k of ['poly', 'star', 'circle']) body.append(el('option', {value:k}, 'Body shape: ' + SHAPE_NAMES[k]));
+  body.value = d.shape || (+d.sides ? 'poly' : 'circle');
+  body.addEventListener('change', () => { d.shape = body.value; if (d.shape !== 'circle' && !(+d.sides >= 3)) d.sides = 5; onWEdit(true); });
+  E.append(body);
+  if (body.value === 'star') E.append(numField({label:'Star point depth (lower = spikier)', min:0.15, max:0.95, step:0.01}, () => d.inner ?? 0.5, v => { d.inner = v; onWEdit(false); }));
+  const autoOl = !/^#[0-9a-f]{6}$/i.test(d.outline || '');
+  const olCb = el('input', {type:'checkbox', checked:autoOl});
+  olCb.addEventListener('change', () => { d.outline = olCb.checked ? '' : '#383c43'; onWEdit(true); });
+  E.append(el('label', {class:'fld chkf'}, el('span', null, 'Outline colour: automatic (darker main colour)'), olCb));
+  if (!autoOl) { const oc = el('input', {type:'color', value:d.outline}); oc.addEventListener('input', () => { d.outline = oc.value; onWEdit(false); }); E.append(el('div', {class:'fld'}, el('label', null, 'Outline colour'), oc, el('span'))); }
+  E.append(numField({label:'Outline thickness (0 = none)', min:0, max:20, step:0.5}, () => d.olw ?? 4, v => { d.olw = v; onWEdit(false); }));
+  E.append(numField({label:'Spin (degrees / second)', min:-360, max:360, step:5}, () => d.spin ?? 0, v => { d.spin = v; onWEdit(false); }));
+  // layers
+  const layers = Array.isArray(d.layers) ? d.layers : [];   // only saved into the food once you add one
+  foodLayer = clamp(foodLayer, 0, Math.max(0, layers.length - 1));
+  E.append(el('div', {class:'sec'}, `DECORATION LAYERS (${layers.length}/${MAX_FOOD_LAYERS})`));
+  const add = el('select', null, el('option', {value:''}, '+ Add a layer…'));
+  for (const k of FOOD_LAYERS) add.append(el('option', {value:k}, SHAPE_NAMES[k]));
+  add.disabled = layers.length >= MAX_FOOD_LAYERS;
+  add.addEventListener('change', () => { if (!add.value) return; d.layers = layers; layers.push(defFoodLayer(add.value)); foodLayer = layers.length - 1; onWEdit(true); });
+  E.append(add);
+  if (!layers.length) { E.append(el('div', {class:'empty'}, 'Stack shapes on your food: eyes, spikes, gems, rings, a star in the middle… Each layer can be copied around in a circle and spin.')); return; }
+  const chips = el('div', {class:'chips'});
+  layers.forEach((l, i) => chips.append(el('span', {class:'chip' + (i === foodLayer ? ' on' : ''), style:`border-left:8px solid ${/^#[0-9a-f]{6}$/i.test(l.color) ? l.color : '#999'}`, onclick:() => { foodLayer = i; onWEdit(true); }}, `${i + 1}. ${SHAPE_NAMES[l.type] || '?'}`)));
+  E.append(chips);
+  const l = layers[foodLayer];
+  const ty = el('select');
+  for (const k of FOOD_LAYERS) ty.append(el('option', {value:k}, 'Layer shape: ' + SHAPE_NAMES[k]));
+  ty.value = l.type;
+  ty.addEventListener('change', () => { l.type = ty.value; onWEdit(true); });
+  E.append(ty);
+  const lc = el('input', {type:'color', value:/^#[0-9a-f]{6}$/i.test(l.color) ? l.color : '#ffffff'});
+  lc.addEventListener('input', () => { l.color = lc.value; onWEdit(false); });
+  E.append(el('div', {class:'fld'}, el('label', null, 'Layer colour'), lc, el('span')));
+  if (l.type !== 'ring') { const oc = el('input', {type:'checkbox', checked:l.outline !== false}); oc.addEventListener('change', () => { l.outline = oc.checked; onWEdit(false); }); E.append(el('label', {class:'fld chkf'}, el('span', null, 'Outline'), oc)); }
+  E.append(el('div', {class:'tools'},
+    el('button', {class:'grey', disabled:layers.length >= MAX_FOOD_LAYERS, onclick:() => { layers.splice(foodLayer + 1, 0, JSON.parse(JSON.stringify(l))); foodLayer++; onWEdit(true); }}, 'Duplicate'),
+    el('button', {class:'grey', onclick:() => { if (foodLayer > 0) { layers.splice(foodLayer - 1, 0, layers.splice(foodLayer, 1)[0]); foodLayer--; onWEdit(true); } }}, 'Move back'),
+    el('button', {class:'grey', onclick:() => { if (foodLayer < layers.length - 1) { layers.splice(foodLayer + 1, 0, layers.splice(foodLayer, 1)[0]); foodLayer++; onWEdit(true); } }}, 'Move forward'),
+    el('button', {class:'red', onclick:() => { layers.splice(foodLayer, 1); foodLayer = Math.max(0, foodLayer - 1); onWEdit(true); }}, 'Delete')));
+  const F = [
+    l.type === 'poly' || l.type === 'star' ? {key:'sides', label:l.type === 'star' ? 'Star points' : 'Sides', min:3, max:12, step:1} : null,
+    l.type === 'star' ? {key:'inner', label:'Star point depth', min:0.15, max:0.95, step:0.01} : null,
+    l.type === 'ring' ? {key:'inner', label:'Ring thinness', min:0.15, max:0.95, step:0.01} : null,
+    {key:'size', label:'Size (1 = as big as the food)', min:0.05, max:2, step:0.01},
+    {key:'x', label:'Move forward / back', min:-2, max:2, step:0.01},
+    {key:'y', label:'Move left / right', min:-2, max:2, step:0.01},
+    {key:'rot', label:'Turn (degrees)', min:-180, max:180, step:1},
+    {key:'count', label:'Copies around the middle', min:1, max:16, step:1},
+    {key:'spin', label:'Spin (degrees / second)', min:-720, max:720, step:5},
+  ].filter(Boolean);
+  for (const f of F) E.append(numField(f, () => l[f.key] ?? defFoodLayer(l.type)[f.key], v => { l[f.key] = v; onWEdit(false); }));
+}
 function renderWorldInfo(){
   const box = $('prevInfo'); box.textContent = '';
   const c = wEntry(); if (!c) return;
@@ -3116,10 +3214,9 @@ function drawWorldPreview(g, w, h, dt){
   const cx = w / 2, cy = h / 2;
   prev.ang += dt * 0.5;
   if (labTab === 'food') {
-    const f = compileFood(c.def), R = Math.min(w, h) * 0.32 * Math.min(1, Math.sqrt(f.R / 60));
+    const f = compileFood(c.def), R = Math.min(w, h) * 0.26 * Math.min(1, Math.sqrt(f.R / 60));
     g.save(); g.translate(cx, cy);
-    if (f.sides >= 3) polyPath(g, f.sides, R, prev.ang); else { g.beginPath(); g.arc(0, 0, R, 0, TAU); }
-    g.fillStyle = f.col; g.fill(); g.lineWidth = Math.max(4, R * 0.06); g.lineJoin = 'round'; g.strokeStyle = dark(f.col); g.stroke();
+    drawFoodLook(g, f, R, prev.ang * 0.3, performance.now() / 1000, 0);
     g.restore();
     txt(g, f.name, cx, 26, 22, '#fff');
     txt(g, `Real size: ${Math.round(f.R)} (a square is 22)`, cx, h - 16, 12, '#fff');

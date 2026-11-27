@@ -58,6 +58,9 @@ const RULE_DEFS = [
   {key:'shapeMul',    label:'Shape amount',                   min:0.25, max:2,   step:0.05, def:1},
   {key:'gemMul',      label:'Gems per kill multiplier',       min:0,    max:5,   step:0.25, def:1},
   {key:'alpha',       label:'Alpha Pentagon spawns',          type:'bool', def:true},
+  {sec:'BOSSES (made in the Bosses tab)'},
+  {key:'maxBosses',   label:'Max bosses alive at once (each arena)', min:0, max:5, step:1, def:1},
+  {key:'bossGap',     label:'Seconds between boss spawns',    min:30,   max:1800, step:10, def:240},
   // stat scaling: what ONE upgrade point in each stat gives (bots use the same numbers)
   {sec:'STAT SCALING (what 1 upgrade point gives)'},
   {key:'sRegen', label:'Health Regen: +% of max health healed per second', min:0, max:3,   step:0.05, def:0.6},
@@ -187,6 +190,7 @@ const SHAPE_TARGET = { out:{sq:720, tri:250, pent:45}, nest:{pent:70, tri:20} };
 const BOSSES = {};
 const bossTimers = {};   // boss id -> game time the next one may appear
 let ANY_UPG = [];        // tanks set to "upgrades from: any tank"
+let lastBossAt = -1e9;   // when the last boss appeared (World Rules: gap between bosses)
 function compileFood(d){
   const n = (v, lo, hi, def) => { v = +v; return isFinite(v) ? clamp(v, lo, hi) : def; };
   let sides = Math.round(n(d.sides, 0, 12, 4)); if (sides > 0 && sides < 3) sides = 3;
@@ -194,8 +198,23 @@ function compileFood(d){
   return {name:String(d.name || 'Food').slice(0, 20) || 'Food', sides, R, hp:n(d.hp, 1, 1e6, 60), contact:n(d.contact, 0, 100, 2.5),
     xp:n(d.xp, 0, 1e6, 60), gems:Math.round(n(d.gems, 0, 10000, 0)), col:/^#[0-9a-f]{6}$/i.test(d.color) ? d.color : '#7ee08a',
     mass:Math.max(1, Math.pow(R / 22, 2) * 1.3), cr:sides ? clamp(Math.cos(Math.PI / sides) * 1.15, 0.65, 0.95) : 1,
-    amount:Math.round(n(d.amount, 0, 400, 25)), area:['out', 'nest', 'any'].includes(d.area) ? d.area : 'out', custom:true};
+    amount:Math.round(n(d.amount, 0, 400, 25)), area:['out', 'nest', 'any'].includes(d.area) ? d.area : 'out', custom:true,
+    look:compileLook(d, sides)};
 }
+// how Lab food is drawn: body (polygon / star / circle) + outline + up to 12 decoration layers
+const FOOD_LAYERS = ['poly', 'star', 'circle', 'ring'];
+const MAX_FOOD_LAYERS = 12;
+function compileLook(d, sides){
+  const n = (v, lo, hi, def) => { v = +v; return isFinite(v) ? clamp(v, lo, hi) : def; };
+  const col = c => /^#[0-9a-f]{6}$/i.test(c) ? c : null;
+  const body = ['poly', 'star', 'circle'].includes(d.shape) ? d.shape : sides ? 'poly' : 'circle';
+  return {body, inner:n(d.inner, 0.15, 0.95, 0.5), ol:col(d.outline), olw:n(d.olw, 0, 20, 4), spin:n(d.spin, -360, 360, 0) * Math.PI / 180,
+    layers:(Array.isArray(d.layers) ? d.layers : []).slice(0, MAX_FOOD_LAYERS).filter(l => l && FOOD_LAYERS.includes(l.type)).map(l => ({
+      type:l.type, sides:Math.round(n(l.sides, 3, 12, 5)), inner:n(l.inner, 0.15, 0.95, 0.5), size:n(l.size, 0.05, 2, 0.4),
+      x:n(l.x, -2, 2, 0), y:n(l.y, -2, 2, 0), rot:n(l.rot, -360, 360, 0) * Math.PI / 180, count:Math.round(n(l.count, 1, 16, 1)),
+      spin:n(l.spin, -720, 720, 0) * Math.PI / 180, color:col(l.color) || '#ffffff', outline:l.outline !== false}))};
+}
+function defFoodLayer(type){ return {type:FOOD_LAYERS.includes(type) ? type : 'circle', sides:5, inner:0.5, size:0.4, x:0, y:0, rot:0, count:1, spin:0, color:'#ffffff', outline:true}; }
 function compileBoss(d){
   const n = (v, lo, hi, def) => { v = +v; return isFinite(v) ? clamp(v, lo, hi) : def; };
   return {name:String(d.name || 'Boss').slice(0, 20) || 'Boss', cls:typeof d.tank === 'string' && d.tank ? d.tank : 'default',
@@ -223,6 +242,7 @@ let botQueue = [];
 function resetWorld(){
   tanks = []; shapes = []; projs = []; flames = []; fx = []; botQueue = [];
   for (const k in bossTimers) delete bossTimers[k];
+  lastBossAt = -1e9;
   for (const k in PROF) delete PROF[k];
 }
 function initWorld(){
@@ -1052,12 +1072,18 @@ function spawnLoop(dt){
     const want = Math.round(d.amount * sm);
     for (let i = 0, n = cc[k] || 0; i < 3 && n < want; i++, n++) spawnShape(k, foodNest(d));
   }
+  // bosses: at most RULES.maxBosses alive at once, and at least RULES.bossGap seconds between any two appearing
+  let alive = 0; for (const t of tanks) if (t.boss && t.alive) alive++;
+  const ready = [];
   for (const id in BOSSES) {
     const B = BOSSES[id];
     let n = 0; for (const t of tanks) if (t.bossId === id && t.alive) n++;
-    if (n >= B.count) continue;
-    if (bossTimers[id] === undefined) bossTimers[id] = gameTime + Math.min(B.respawn, 20);   // the first one shows up soon
-    if (gameTime >= bossTimers[id]) { makeBoss(id); bossTimers[id] = gameTime + B.respawn; }
+    if (bossTimers[id] === undefined) bossTimers[id] = gameTime + Math.min(B.respawn, 90);   // the first one shows up after a while
+    if (n < B.count && gameTime >= bossTimers[id]) ready.push(id);
+  }
+  if (ready.length && alive < RULES.maxBosses && gameTime - lastBossAt >= RULES.bossGap) {
+    const id = ready[Math.floor(Math.random() * ready.length)];   // several boss types take turns
+    makeBoss(id); bossTimers[id] = gameTime + BOSSES[id].respawn; lastBossAt = gameTime;
   }
 }
 let botTrimT = 0;
@@ -1410,7 +1436,7 @@ function coreApi(){
     get gameTime(){ return gameTime; }, get humanSlots(){ return humanSlots; }, set humanSlots(v){ humanSlots = v; }, get noBots(){ return noBots; }, set noBots(v){ noBots = !!v; }, keptLevel,
     update, moveStep, initWorld, resetWorld, newTank, placeTank, setClass, refreshTank, addStat, freePoints, availableUpgrades, canUseClass,
     lvlScore, levelFor, viewRange, applyRules, cleanRules, setCustom, cleanCustom, publicCustom, rollCrate, pointsAt, effLvl,
-    BOSSES, makeBoss, sourceName, get CUSTOM(){ return CUSTOM; },
+    BOSSES, makeBoss, sourceName, compileFood, get CUSTOM(){ return CUSTOM; },
   };
 }
 
