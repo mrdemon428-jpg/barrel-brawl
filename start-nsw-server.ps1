@@ -13,6 +13,13 @@ function Stop-WithMessage($text) { Say $text 'Red'; Read-Host 'Press Enter to cl
 # pick up programs installed since this window opened
 $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
 
+# 0. Get the newest version of the game from GitHub (same code as the cloud servers)
+if ((Test-Path '.git') -and (Get-Command git -ErrorAction SilentlyContinue)) {
+  Say 'Checking for game updates...'
+  git pull --ff-only --quiet 2>$null
+  if ($LASTEXITCODE -ne 0) { Say 'Could not update (no internet, or files were changed here). Using this copy.' 'Yellow' }
+}
+
 # 1. Node.js
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
   Stop-WithMessage 'Node.js is not installed. Install it from https://nodejs.org (LTS), then run this again.'
