@@ -1,0 +1,2338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Barrel Brawl</title>
+<style>
+  :root{--ol:#383c43}
+  html,body{margin:0;height:100%;overflow:hidden;background:#b4b8bf;font-family:"Segoe UI",Arial,Helvetica,sans-serif;user-select:none;-webkit-user-select:none}
+  canvas{display:block;cursor:crosshair}
+  .overlay{position:fixed;inset:0;display:flex;align-items:flex-start;justify-content:center;background:rgba(40,44,52,.28);overflow-y:auto;padding:16px 0;box-sizing:border-box}
+  .overlay > .panel{margin:auto}
+  .hidden{display:none!important}
+  .ol,.panel h1,.panel h2,.sub,.row label,.chk,.help,#killedBy,.death .stats span,.death .stats b{color:#fff;text-shadow:-2px -2px 0 var(--ol),2px -2px 0 var(--ol),-2px 2px 0 var(--ol),2px 2px 0 var(--ol),0 -2px 0 var(--ol),0 2px 0 var(--ol),-2px 0 0 var(--ol),2px 0 0 var(--ol)}
+  .panel{width:min(440px,92vw);text-align:center;font-weight:700}
+  h1{margin:0;font-size:62px;line-height:1;font-weight:900;letter-spacing:1px;text-shadow:-4px -4px 0 var(--ol),4px -4px 0 var(--ol),-4px 4px 0 var(--ol),4px 4px 0 var(--ol),0 -4px 0 var(--ol),0 4px 0 var(--ol),-4px 0 0 var(--ol),4px 0 0 var(--ol),0 8px 0 var(--ol)!important}
+  .sub{margin:10px 0 20px;font-size:17px;letter-spacing:2px}
+  input[type=text]{width:100%;box-sizing:border-box;padding:12px 16px;font-size:24px;border-radius:4px;border:4px solid var(--ol);background:#fff;color:#222;outline:none;font-family:inherit;font-weight:700;text-align:center}
+  .row{display:flex;gap:12px;margin-top:14px}
+  .row label{flex:1;text-align:left;font-size:14px;letter-spacing:.5px}
+  select{width:100%;margin-top:5px;padding:8px 10px;border-radius:4px;border:3px solid var(--ol);background:#fff;color:#222;font-size:16px;font-family:inherit;font-weight:700;text-shadow:none}
+  .chk{display:flex;align-items:center;gap:8px;margin-top:16px;font-size:15px;cursor:pointer;justify-content:center}
+  .chk input{width:18px;height:18px;accent-color:#2ea8e6}
+  button{margin-top:18px;width:100%;padding:12px;font-size:26px;font-weight:900;border:4px solid var(--ol);border-radius:6px;cursor:pointer;color:#fff;background:#6fd36a;box-shadow:inset 0 -6px 0 rgba(0,0,0,.18);font-family:inherit;letter-spacing:1px;text-shadow:-2px -2px 0 var(--ol),2px -2px 0 var(--ol),-2px 2px 0 var(--ol),2px 2px 0 var(--ol),0 -2px 0 var(--ol),0 2px 0 var(--ol),-2px 0 0 var(--ol),2px 0 0 var(--ol)}
+  button:hover{background:#82e07c}
+  button:active{box-shadow:inset 0 4px 0 rgba(0,0,0,.18)}
+  button.alt{background:#7c97e8}
+  button.alt:hover{background:#90a8f0}
+  .help{margin-top:18px;font-size:14px;line-height:1.75}
+  .death h2{margin:0 0 8px;font-size:52px}
+  #killedBy{font-size:20px}
+  #killedBy b{color:#ff8f8f}
+  .death .stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px 16px;margin:20px 0 4px}
+  .death .stats span{display:block;font-size:14px;opacity:.9}
+  .death .stats b{display:block;font-size:24px}
+  .btns{display:flex;gap:12px}
+  input[type=password]{width:100%;box-sizing:border-box;padding:12px 16px;font-size:24px;border-radius:4px;border:4px solid var(--ol);background:#fff;color:#222;outline:none;font-family:inherit;font-weight:700;text-align:center}
+  #auth input{margin-top:10px}
+  .tabs{display:flex;gap:8px;margin-bottom:4px}
+  .tabs .tab{margin:0;font-size:16px;padding:8px;background:#9aa0a8;border-width:3px}
+  .tabs .tab.on{background:#2ea8e6}
+  .msg{min-height:20px;margin-top:10px;font-size:15px;color:#ffd0d0;text-shadow:-2px -2px 0 var(--ol),2px -2px 0 var(--ol),-2px 2px 0 var(--ol),2px 2px 0 var(--ol)}
+  .msg.ok{color:#c8ffc0}
+  .note{margin-top:12px;font-size:13px;color:#fff;opacity:.9;text-shadow:-1px -1px 0 var(--ol),1px -1px 0 var(--ol),-1px 1px 0 var(--ol),1px 1px 0 var(--ol)}
+  .who{font-size:20px;color:#fff;text-shadow:-2px -2px 0 var(--ol),2px -2px 0 var(--ol),-2px 2px 0 var(--ol),2px 2px 0 var(--ol),0 -2px 0 var(--ol),0 2px 0 var(--ol),-2px 0 0 var(--ol),2px 0 0 var(--ol)}
+  .who b{color:#8fd8ff}
+  .badge{display:inline-block;background:#ffcf4a;color:#383c43;text-shadow:none;font-size:12px;font-weight:900;padding:2px 8px;border-radius:4px;border:2px solid var(--ol);vertical-align:middle}
+  .acct{margin-top:6px;font-size:15px;color:#fff;text-shadow:-2px -2px 0 var(--ol),2px -2px 0 var(--ol),-2px 2px 0 var(--ol),2px 2px 0 var(--ol)}
+  button.dev{background:#f5b342;margin-top:12px;font-size:20px}
+  button.dev:hover{background:#ffc35a}
+  button.small{font-size:16px;padding:7px;margin-top:12px;width:auto;padding-left:22px;padding-right:22px}
+
+  /* ---------- gems / menu card ---------- */
+  .gemIco{display:inline-block;width:22px;height:22px;vertical-align:middle;flex:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M2.5 7 6 2.8h8L17.5 7 10 17.5z' fill='%235fe3ff' stroke='%23383c43' stroke-width='1.6' stroke-linejoin='round'/%3E%3Cpath d='M2.5 7h15M8 7l2 10.5M12 7l-2 10.5' stroke='%23383c43' stroke-opacity='.45' stroke-width='1'/%3E%3Cpath d='M6 2.8h3L7.6 7H2.5z' fill='%23fff' fill-opacity='.75'/%3E%3C/svg%3E") center/contain no-repeat}
+  .gemPill{display:inline-flex;align-items:center;gap:6px;background:#2c3440;border:3px solid var(--ol);border-radius:20px;padding:3px 14px 3px 8px;color:#fff;text-shadow:none;font-weight:900;font-size:17px}
+  .gemPill.big{margin-top:8px;font-size:20px}
+  .gemPill .gemLbl{font-size:13px;opacity:.75;font-weight:700}
+  .menuCard{display:flex;gap:14px;align-items:center;text-align:left;margin:4px auto 0;width:fit-content;max-width:100%}
+  #menuSkinCv{width:92px;height:92px;flex:none;filter:drop-shadow(0 3px 0 rgba(0,0,0,.25))}
+  .menuInfo .acct{margin-top:2px}
+  .shopBtn{position:relative;overflow:hidden;margin-top:16px;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;background:linear-gradient(135deg,#9b5cff,#ff5fa8 55%,#ffb347);font-size:24px}
+  .shopBtn:hover{filter:brightness(1.08);transform:translateY(-1px)}
+  .shopBtn .gemIco{width:30px;height:30px}
+  .shopBtn small{flex-basis:100%;font-size:13px;margin-top:-4px;opacity:.95}
+  .shine{position:absolute;inset:0;background:linear-gradient(110deg,transparent 35%,rgba(255,255,255,.45) 50%,transparent 65%);transform:translateX(-100%);animation:shine 2.8s ease-in-out infinite;pointer-events:none}
+  @keyframes shine{0%,40%{transform:translateX(-100%)}80%,100%{transform:translateX(100%)}}
+  .runBox{margin-top:12px;background:rgba(44,52,64,.85);border:3px solid var(--ol);border-radius:6px;padding:8px 10px;color:#fff;font-size:15px;text-shadow:none}
+  .runBox b{color:#8ff08a}
+
+  /* ---------- Skins shop ---------- */
+  #shop{position:fixed;inset:0;display:flex;flex-direction:column;background:radial-gradient(ellipse at 50% 20%,#3d4660,#1d2130 70%);color:#fff;font-weight:700;overflow:hidden}
+  #shop button{width:auto;margin:0;font-size:16px;padding:8px 16px;border-width:3px}
+  .shopTop{display:flex;align-items:center;gap:16px;padding:12px 18px;background:rgba(0,0,0,.25);flex-wrap:wrap}
+  .shopTitle{font-size:28px;font-weight:900;display:flex;align-items:center;gap:8px;text-shadow:-2px -2px 0 #111,2px -2px 0 #111,-2px 2px 0 #111,2px 2px 0 #111}
+  .shopTitle .gemIco{width:32px;height:32px}
+  .shopTabs{display:flex;gap:6px}
+  #shop .shopTabs button{background:#5b6478}
+  #shop .shopTabs button.on{background:#9b5cff}
+  .crateRow{flex:1;display:flex;gap:28px;justify-content:center;align-items:center;flex-wrap:wrap;padding:24px;overflow:auto}
+  .crate{--c:#6fc3ff;width:250px;background:linear-gradient(180deg,rgba(255,255,255,.08),rgba(255,255,255,.02));border:3px solid rgba(255,255,255,.12);border-radius:16px;padding:18px 16px;text-align:center;transition:transform .2s,border-color .2s,box-shadow .2s;cursor:pointer}
+  .crate:hover{transform:translateY(-6px);border-color:var(--c);box-shadow:0 0 40px -6px var(--c)}
+  .crateArt{position:relative;width:150px;height:130px;margin:6px auto 12px;animation:bob 3s ease-in-out infinite}
+  .crate:hover .crateArt{animation:shake .5s ease-in-out infinite}
+  .crateArt::before{content:'';position:absolute;left:50%;top:55%;width:180px;height:180px;transform:translate(-50%,-50%);background:radial-gradient(circle,var(--c),transparent 65%);opacity:.45;filter:blur(6px)}
+  .crateArt .box{position:absolute;left:10px;right:10px;bottom:6px;height:78px;background:linear-gradient(180deg,var(--c),color-mix(in srgb,var(--c) 55%,#000));border:4px solid #1c1f26;border-radius:8px}
+  .crateArt .lid{position:absolute;left:4px;right:4px;top:24px;height:36px;background:linear-gradient(180deg,color-mix(in srgb,var(--c) 70%,#fff),var(--c));border:4px solid #1c1f26;border-radius:8px}
+  .crateArt .band{position:absolute;left:50%;top:24px;bottom:6px;width:26px;transform:translateX(-50%);background:linear-gradient(90deg,#c9ced6,#f4f6f8,#aab0ba);border-left:4px solid #1c1f26;border-right:4px solid #1c1f26}
+  .crateArt .lock{position:absolute;left:50%;top:48px;width:30px;height:28px;transform:translateX(-50%);background:#ffd24a;border:4px solid #1c1f26;border-radius:6px}
+  .crateArt .lock::after{content:'';position:absolute;left:50%;top:7px;width:5px;height:8px;background:#1c1f26;transform:translateX(-50%);border-radius:2px}
+  @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+  @keyframes shake{0%,100%{transform:rotate(0)}25%{transform:rotate(-3deg)}75%{transform:rotate(3deg)}}
+  .crateName{font-size:22px;font-weight:900;text-shadow:-2px -2px 0 #111,2px -2px 0 #111,-2px 2px 0 #111,2px 2px 0 #111}
+  .odds{margin:10px 0 14px;font-size:13px;display:grid;gap:3px}
+  .odds div{display:flex;justify-content:space-between;background:rgba(0,0,0,.25);border-radius:6px;padding:3px 8px}
+  #shop .buy{display:inline-flex;align-items:center;gap:6px;font-size:20px;padding:8px 22px;background:#6fd36a}
+  #shop .buy.cant{background:#6b7180}
+  .shopMsg{text-align:center;min-height:22px;padding:0 0 14px;color:#ffd0d0}
+  .skinWrap{flex:1;overflow:auto;padding:20px}
+  .skinGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;max-width:1100px;margin:0 auto}
+  .skinCard{--rc:#b0b8c4;position:relative;background:linear-gradient(180deg,rgba(255,255,255,.08),rgba(0,0,0,.15));border:3px solid var(--rc);border-radius:12px;padding:10px;text-align:center;cursor:pointer;transition:transform .15s,box-shadow .15s}
+  .skinCard:hover{transform:translateY(-3px);box-shadow:0 0 24px -4px var(--rc)}
+  .skinCard canvas{width:110px;height:110px;display:block;margin:0 auto}
+  .skinCard .sn{font-size:15px;margin-top:4px}
+  .skinCard .sr{font-size:11px;letter-spacing:1px;color:var(--rc);font-weight:900}
+  .skinCard.locked canvas{filter:brightness(0) opacity(.35)}
+  .skinCard.locked .sn{opacity:.6}
+  .skinCard .eq{position:absolute;top:6px;right:6px;background:#6fd36a;color:#fff;border:2px solid #111;border-radius:8px;font-size:11px;padding:1px 6px}
+  .opener{position:fixed;inset:0;background:rgba(8,10,16,.88);display:flex;align-items:center;justify-content:center;flex-direction:column}
+  .reelBox{width:min(900px,96vw)}
+  .reelTitle{text-align:center;font-size:26px;font-weight:900;margin-bottom:14px}
+  .reelWrap{position:relative;height:160px;overflow:hidden;border:4px solid #fff3;border-radius:12px;background:#11141c;mask-image:linear-gradient(90deg,transparent,#000 15%,#000 85%,transparent)}
+  .reel{position:absolute;left:0;top:10px;display:flex;gap:8px;will-change:transform}
+  .rtile{--rc:#b0b8c4;width:132px;height:136px;flex:none;border-radius:10px;background:linear-gradient(180deg,#262b38,#1a1e28);border-bottom:6px solid var(--rc);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px}
+  .rtile canvas{width:96px;height:96px}
+  .reelMarker{position:absolute;left:50%;top:0;bottom:0;width:4px;margin-left:-2px;background:#ffd24a;box-shadow:0 0 14px #ffd24a}
+  .reveal{position:relative;text-align:center;animation:pop .45s cubic-bezier(.2,1.6,.4,1)}
+  @keyframes pop{0%{transform:scale(.3);opacity:0}100%{transform:scale(1);opacity:1}}
+  .rays{position:absolute;left:50%;top:120px;width:520px;height:520px;margin:-260px 0 0 -260px;background:repeating-conic-gradient(var(--rc,#fff) 0 8deg,transparent 8deg 22deg);opacity:.22;border-radius:50%;mask-image:radial-gradient(circle,#000 20%,transparent 65%);animation:spin 9s linear infinite;pointer-events:none}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  #revealCv{position:relative;width:240px;height:240px}
+  .revealRarity{position:relative;font-size:18px;letter-spacing:3px;font-weight:900}
+  .revealName{position:relative;font-size:40px;font-weight:900;text-shadow:-3px -3px 0 #111,3px -3px 0 #111,-3px 3px 0 #111,3px 3px 0 #111}
+  .revealNote{position:relative;margin-top:6px;font-size:16px;min-height:22px}
+  .revealBtns{position:relative;display:flex;gap:10px;justify-content:center;margin-top:16px}
+
+  /* ---------- Tank Lab ---------- */
+  #lab{position:fixed;inset:0;display:flex;flex-direction:column;background:#e3e6ea;color:#2c3037;font-weight:600;font-size:14px}
+  #lab button{width:auto;margin:0;font-size:14px;padding:6px 12px;border-width:3px;border-radius:5px;letter-spacing:0;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18);text-shadow:-1px -1px 0 var(--ol),1px -1px 0 var(--ol),-1px 1px 0 var(--ol),1px 1px 0 var(--ol)}
+  #lab button:disabled{opacity:.45;cursor:default}
+  #lab button.red{background:#ee6b6e}
+  #lab button.gold{background:#f5b342}
+  #lab button.grey{background:#9aa0a8}
+  .labTop{display:flex;align-items:center;gap:14px;padding:10px 16px;background:#4a4e55;color:#fff;flex-wrap:wrap}
+  .labTitle{font-size:24px;font-weight:900;text-shadow:-2px -2px 0 #222,2px -2px 0 #222,-2px 2px 0 #222,2px 2px 0 #222}
+  .labTabs{display:flex;gap:6px}
+  #lab .labTabs button{background:#7c8189}
+  #lab .labTabs button.on{background:#2ea8e6}
+  .grow{flex:1}
+  .labBody{flex:1;display:grid;grid-template-columns:240px minmax(0,1fr) 410px;min-height:0}
+  .labList,.labEdit{overflow:auto;padding:12px;background:#eef0f3}
+  .labList{border-right:3px solid #c5c9d0}
+  .labEdit{border-left:3px solid #c5c9d0}
+  .labList > button{width:100%!important;background:#6fd36a}
+  .labList select,.labEdit select,.labEdit input[type=text]{width:100%;box-sizing:border-box;margin-top:8px;padding:6px 8px;border:3px solid var(--ol);border-radius:5px;background:#fff;color:#222;font:inherit;font-weight:700}
+  .lh{margin:16px 0 6px;font-size:12px;letter-spacing:1px;color:#6b7078}
+  .empty{color:#7b8088;font-size:13px}
+  .item{background:#fff;border:3px solid #c5c9d0;border-radius:6px;padding:8px 10px;margin-bottom:8px;cursor:pointer;display:grid;grid-template-columns:1fr auto;gap:2px 6px}
+  .item:hover{border-color:#8f949c}
+  .item.on{border-color:#2ea8e6;background:#e8f5fd}
+  .item b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .item small{grid-column:1/3;color:#6b7078;font-size:12px}
+  .pill{font-size:11px;font-weight:900;padding:1px 7px;border-radius:9px;color:#fff;align-self:center}
+  .pill.pub{background:#4cbf5a}.pill.draft{background:#9aa0a8}.pill.chg{background:#f0a030}.pill.orig{background:#c4c8ce;color:#4a4e55}
+  .labPrev{display:flex;flex-direction:column;min-width:0;min-height:0}
+  #prevCv{flex:1;min-height:0;width:100%;display:block;cursor:crosshair}
+  .prevBar{display:flex;align-items:center;gap:10px;padding:8px 12px;background:#d5d9df;border-top:3px solid #c5c9d0}
+  .hint{color:#6b7078;font-size:12px}
+  .prevInfo{padding:10px 14px;background:#eef0f3;border-top:3px solid #c5c9d0;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px 14px;font-size:13px}
+  .prevInfo div span{display:block;color:#6b7078;font-size:11px;letter-spacing:.5px}
+  .sec{margin:14px 0 6px;padding-bottom:4px;border-bottom:2px solid #c5c9d0;font-size:13px;font-weight:900;letter-spacing:1px;color:#4a4e55;display:flex;align-items:center;gap:8px}
+  .sec:first-child{margin-top:0}
+  .fld{display:grid;grid-template-columns:minmax(0,1fr) 110px 62px;align-items:center;gap:8px;margin:5px 0}
+  .fld label{font-size:13px;line-height:1.2}
+  .fld input[type=range]{width:100%;accent-color:#2ea8e6}
+  .fld input[type=number]{width:100%;box-sizing:border-box;padding:3px 4px;border:2px solid #9aa0a8;border-radius:4px;font:inherit;font-size:13px}
+  .fld.chkf{grid-template-columns:minmax(0,1fr) auto}
+  .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .status{margin-top:8px;font-size:13px}
+  .status.ok{color:#2f8f3a}.status.warn{color:#b86e00}.status.err{color:#c03636}
+  .chips{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
+  .chip{border:3px solid #c5c9d0;background:#fff;border-radius:14px;padding:3px 10px;font-size:12px;cursor:pointer}
+  .chip.on{border-color:#ffb02e;background:#fff3d6}
+  .chip.g{color:#2b6fa8}.chip.f{color:#c0531f}.chip.m{color:#6a4fc0}
+  .tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}
+  .tools input[type=number]{width:52px;padding:4px;border:2px solid #9aa0a8;border-radius:4px;font:inherit}
+  .visRow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  #lab .visBtn{background:#fff;color:#4a4e55;text-shadow:none;border-color:#c5c9d0;display:flex;flex-direction:column;align-items:flex-start;padding:8px 10px;box-shadow:none}
+  #lab .visBtn b{font-size:14px}#lab .visBtn span{font-size:11px;font-weight:600;opacity:.8}
+  #lab .visBtn.on{border-color:#2ea8e6;background:#e8f5fd;color:#1f6f9e}
+  .addRow{display:flex;gap:6px;margin-top:8px;align-items:center}
+  .addRow input{margin:0!important}
+  .uchip{display:inline-flex;align-items:center;gap:6px;background:#fff;border:2px solid #9aa0a8;border-radius:14px;padding:2px 4px 2px 10px;font-size:12px}
+  .uchip.admin{border-color:#f5b342;background:#fff6e0;padding-right:10px}
+  .uchip.unknown{border-style:dashed;color:#8a6d2a}
+  .uchip i{font-style:normal;cursor:pointer;background:#ee6b6e;color:#fff;border-radius:50%;width:18px;height:18px;display:inline-flex;align-items:center;justify-content:center;font-weight:900}
+  .rules{display:block;overflow:auto;background:#eef0f3}
+  .rulesBox{max-width:620px;margin:24px auto;padding:0 16px}
+  .rulesBox p{color:#5b6068;font-size:13px;line-height:1.5}
+  .modal{position:fixed;inset:0;background:rgba(40,44,52,.5);display:flex;align-items:center;justify-content:center}
+  .modalBox{background:#eef0f3;border:4px solid var(--ol);border-radius:8px;padding:16px;width:min(620px,92vw)}
+  .mt{font-size:18px;font-weight:900;margin-bottom:8px}
+  .modalBox textarea{width:100%;box-sizing:border-box;height:300px;font:12px Consolas,monospace;border:2px solid #9aa0a8;border-radius:4px;padding:8px}
+  .modalBox .msg{color:#c03636;text-shadow:none}
+  .mrow{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
+  .netBar{position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:100;background:#e0533a;color:#fff;font-weight:900;font-size:14px;padding:6px 18px;border:3px solid var(--ol);border-top:none;border-radius:0 0 12px 12px;white-space:nowrap}
+  .netBar.ok{background:#4cbf5a}
+  @media (max-width:980px){ .labBody{grid-template-columns:1fr;grid-auto-rows:auto;overflow:auto} #prevCv{height:300px;flex:none} .labList,.labEdit{border:none;overflow:visible} }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="auth" class="overlay">
+  <div class="panel">
+    <h1>BARREL BRAWL</h1>
+    <div class="sub">ARENA TANK BATTLER</div>
+    <div class="tabs"><button id="tabLogin" class="tab on" type="button">LOG IN</button><button id="tabSignup" class="tab" type="button">CREATE ACCOUNT</button></div>
+    <input id="authUser" type="text" maxlength="17" placeholder="Username" autocomplete="off" spellcheck="false">
+    <input id="authPass" type="password" maxlength="32" placeholder="Passcode" autocomplete="off">
+    <input id="authPass2" type="password" maxlength="32" placeholder="Repeat passcode" autocomplete="off" class="hidden">
+    <div id="authMsg" class="msg"></div>
+    <button id="authBtn" type="button">LOG IN</button>
+    <div class="note">Your account is saved on the game server, so you can play from any device.</div>
+  </div>
+</div>
+
+<div id="menu" class="overlay hidden">
+  <div class="panel">
+    <h1>BARREL BRAWL</h1>
+    <div class="sub">ARENA TANK BATTLER</div>
+    <div class="menuCard">
+      <canvas id="menuSkinCv" width="92" height="92"></canvas>
+      <div class="menuInfo">
+        <div class="who">Logged in as <b id="whoName"></b> <span id="adminBadge" class="badge hidden">ADMIN</span></div>
+        <div id="acctStats" class="acct"></div>
+        <div class="gemPill big"><span class="gemIco"></span><b id="menuGems">0</b><span class="gemLbl">gems</span></div>
+      </div>
+    </div>
+    <button id="shopBtn" class="shopBtn"><span class="shine"></span><span class="gemIco"></span> SKINS SHOP <small>Open crates · unlock skins</small></button>
+    <label class="chk"><input id="sandboxChk" type="checkbox"> Sandbox mode (offline practice vs bots, press <b>&nbsp;K&nbsp;</b> to level up, no gems)</label>
+    <div id="onlineNote" class="acct"></div>
+    <div id="runBox" class="runBox hidden"><b>Saved run:</b> <span id="runInfo"></span></div>
+    <button id="playBtn">PLAY</button>
+    <button id="newRunBtn" class="alt small hidden">Start a new run instead</button>
+    <button id="devBtn" class="dev hidden">TANK DEVELOPER</button>
+    <div id="customNote" class="acct"></div>
+    <button id="logoutBtn" class="alt small">LOG OUT</button>
+    <div class="help">
+      <b>WASD / Arrows</b> move &nbsp;·&nbsp; <b>Mouse</b> aim &nbsp;·&nbsp; <b>Click / Space</b> shoot<br>
+      <b>E</b> auto fire &nbsp;·&nbsp; <b>C</b> auto spin &nbsp;·&nbsp; <b>1-8</b> upgrade stats (<b>Shift</b> = max)<br>
+      <b>R</b> save &amp; return to menu (only when out of combat)<br>
+      Upgrade your tank at <b>Lvl 15 / 30 / 45 / 55 / 60</b> by clicking the cards (top-left).
+    </div>
+  </div>
+</div>
+
+<div id="death" class="overlay hidden">
+  <div class="panel death">
+    <h2>DESTROYED</h2>
+    <div id="killedBy"></div>
+    <div class="stats">
+      <div><span>SCORE</span><b id="dScore">0</b></div>
+      <div><span>LEVEL</span><b id="dLevel">1</b></div>
+      <div><span>TANK</span><b id="dTank">Default</b></div>
+      <div><span>KILLS</span><b id="dKills">0</b></div>
+      <div><span>TIME ALIVE</span><b id="dTime">0s</b></div>
+      <div><span>BEST SCORE</span><b id="dBest">0</b></div>
+    </div>
+    <div class="btns"><button id="respawnBtn">RESPAWN</button><button id="menuBtn" class="alt">MENU</button></div>
+  </div>
+</div>
+
+<div id="shop" class="hidden">
+  <div class="shopTop">
+    <div class="shopTitle"><span class="gemIco"></span> SKINS SHOP</div>
+    <div class="shopTabs"><button id="shopTabCrates" class="on">Crates</button><button id="shopTabSkins">My Skins <span id="skinCount"></span></button></div>
+    <div class="grow"></div>
+    <div class="gemPill"><span class="gemIco"></span><b id="shopGems">0</b></div>
+    <button id="shopClose" class="alt">Back</button>
+  </div>
+  <div id="shopCrates" class="crateRow"></div>
+  <div id="shopSkins" class="skinWrap hidden"><div id="skinGrid" class="skinGrid"></div></div>
+  <div id="shopMsg" class="shopMsg"></div>
+  <div id="opener" class="opener hidden">
+    <div id="reelBox" class="reelBox">
+      <div class="reelTitle" id="reelTitle">Opening…</div>
+      <div class="reelWrap"><div id="reel" class="reel"></div><div class="reelMarker"></div></div>
+    </div>
+    <div id="reveal" class="reveal hidden">
+      <div class="rays"></div>
+      <canvas id="revealCv" width="240" height="240"></canvas>
+      <div id="revealRarity" class="revealRarity"></div>
+      <div id="revealName" class="revealName"></div>
+      <div id="revealNote" class="revealNote"></div>
+      <div class="revealBtns"><button id="revealEquip">EQUIP</button><button id="revealAgain" class="alt">OPEN ANOTHER</button><button id="revealClose" class="alt">DONE</button></div>
+    </div>
+  </div>
+</div>
+
+<div id="lab" class="hidden">
+  <div class="labTop">
+    <div class="labTitle">TANK LAB</div>
+    <div class="labTabs"><button id="labTabTanks" class="on">Tanks</button><button id="labTabRules">World Rules</button></div>
+    <div class="grow"></div>
+    <div id="labUser"></div>
+    <button id="labClose" class="alt">Back to menu</button>
+  </div>
+  <div id="labTanks" class="labBody">
+    <div id="labList" class="labList"></div>
+    <div class="labPrev">
+      <canvas id="prevCv"></canvas>
+      <div class="prevBar"><button id="prevFire">Firing: ON</button><span class="hint">Move the mouse over the preview to aim</span></div>
+      <div id="prevInfo" class="prevInfo"></div>
+    </div>
+    <div id="labEdit" class="labEdit"></div>
+  </div>
+  <div id="labRules" class="labBody rules hidden"><div id="rulesBox" class="rulesBox"></div></div>
+  <div id="labModal" class="modal hidden">
+    <div class="modalBox">
+      <div id="modalTitle" class="mt">Export</div>
+      <textarea id="modalText" spellcheck="false"></textarea>
+      <div id="modalMsg" class="msg"></div>
+      <div class="mrow"><button id="modalCopy">Copy</button><button id="modalImport">Import as new tank</button><button id="modalClose" class="alt">Close</button></div>
+    </div>
+  </div>
+</div>
+
+<div id="netBar" class="netBar hidden"></div>
+
+<script src="core.js"></script>
+<script>
+(()=>{
+'use strict';
+// ======================================================================
+//  CONSTANTS & HELPERS   (the game rules / simulation live in core.js)
+// ======================================================================
+const FONT = '"Segoe UI",Arial,Helvetica,sans-serif';
+const shadeCache = {};
+function dark(hex){
+  if (shadeCache[hex]) return shadeCache[hex];
+  const n = parseInt(hex.slice(1), 16);
+  const f = 0.74;
+  return shadeCache[hex] = `rgb(${Math.round(((n>>16)&255)*f)},${Math.round(((n>>8)&255)*f)},${Math.round((n&255)*f)})`;
+}
+const fmt = n => n >= 1e6 ? (n/1e6).toFixed(1)+'m' : n >= 1000 ? (n/1000).toFixed(1)+'k' : String(Math.floor(n));
+
+// ======================================================================
+//  STATE
+// ======================================================================
+let gemBalance = 0;
+let player = null, playing = false, sandbox = false;
+let autoFire = false, autoSpin = false;
+let deathInfo = null, bestScore = 0;
+let spectate = null, spectateT = 0;
+let playerName = 'You';
+let feed = [], gemFx = [];
+// localMode: Sandbox / Test drive run right here in the browser; otherwise you play on the server
+let localMode = false;
+const cam = { x:CX, y:CY, zoom:1 };
+const mouse = { x:0, y:0, down:false };
+const keys = {};
+function addFeed(msg, col){ feed.push({msg, col, t:gameTime}); if (feed.length > 6) feed.shift(); }
+
+// ======================================================================
+//  RENDERING
+// ======================================================================
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+function resize(){
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  cv.width = Math.floor(W * DPR); cv.height = Math.floor(H * DPR);
+  cv.style.width = W + 'px'; cv.style.height = H + 'px';
+}
+window.addEventListener('resize', resize);
+resize();
+
+function rrect(g, x, y, w, h, r){
+  r = Math.max(0, Math.min(r, w / 2, h / 2));
+  g.beginPath();
+  g.moveTo(x + r, y);
+  g.arcTo(x + w, y, x + w, y + h, r);
+  g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r);
+  g.arcTo(x, y, x + w, y, r);
+  g.closePath();
+}
+function txt(g, s, x, y, size, color, align){
+  g.font = `bold ${size}px ${FONT}`;
+  g.textAlign = align || 'center';
+  g.textBaseline = 'middle';
+  g.lineJoin = 'round';
+  g.lineWidth = Math.max(3, size * 0.28);
+  g.strokeStyle = COL.ol;
+  g.strokeText(s, x, y);
+  g.fillStyle = color;
+  g.fillText(s, x, y);
+}
+function polyPath(g, n, R, rot){
+  g.beginPath();
+  for (let i = 0; i < n; i++) {
+    const a = rot + i * TAU / n;
+    if (i) g.lineTo(Math.cos(a) * R, Math.sin(a) * R); else g.moveTo(Math.cos(a) * R, Math.sin(a) * R);
+  }
+  g.closePath();
+}
+function drawBarrel(g, b, r, L, hi){
+  const y = b.y * r, w = b.w * r;
+  g.fillStyle = hi ? '#ffd85a' : COL.barrel; g.strokeStyle = hi ? '#b8902a' : COL.barrelS;
+  if (b.kind === 'mine') {
+    const L1 = L * 0.72;
+    g.beginPath(); g.rect(0, y - w / 2, L1, w); g.fill(); g.stroke();
+    rrect(g, L1 - w * 0.05, y - w * 0.72, L - L1 + w * 0.05, w * 1.44, w * 0.18); g.fill(); g.stroke();
+    g.beginPath(); g.arc(L1 + (L - L1) * 0.45, y, w * 0.22, 0, TAU); g.fillStyle = COL.barrelS; g.fill();
+  } else if (b.w2) {
+    const w2 = b.w2 * r;
+    g.beginPath(); g.moveTo(0, y - w / 2); g.lineTo(L, y - w2 / 2); g.lineTo(L, y + w2 / 2); g.lineTo(0, y + w / 2); g.closePath();
+    g.fill(); g.stroke();
+    if (b.kind === 'flame') {
+      g.save(); g.strokeStyle = '#ff8c32'; g.lineWidth *= 1.4;
+      g.beginPath(); g.moveTo(L, y - w2 / 2 + 2); g.lineTo(L, y + w2 / 2 - 2); g.stroke(); g.restore();
+    }
+  } else {
+    g.beginPath(); g.rect(0, y - w / 2, L, w); g.fill(); g.stroke();
+    if (b.split) { g.beginPath(); g.rect(L * 0.62, y - w * 0.62, L * 0.12, w * 1.24); g.fill(); g.stroke(); }
+    if (b.count > 1) { g.beginPath(); g.rect(L - w * 0.35, y - w * 0.6, w * 0.35, w * 1.2); g.fill(); g.stroke(); }
+  }
+}
+function drawTankShape(g, x, y, r, ang, cn, color, kick, lw, flash, alpha, hi, skin){
+  const c = CLASSES[cn] || CLASSES.default;
+  g.save();
+  g.translate(x, y); g.rotate(ang);
+  if (alpha !== undefined) g.globalAlpha *= alpha;
+  g.lineWidth = lw; g.lineJoin = 'round';
+  if (c.acc && c.acc.length) drawAccessories(g, c.acc, r, 'under', lw);
+  g.lineWidth = lw;
+  for (let i = 0; i < c.barrels.length; i++) {
+    const b = c.barrels[i], k = kick ? (kick[i] || 0) : 0;
+    g.save(); if (b.x) g.translate(b.x * r, 0); g.rotate(b.a); drawBarrel(g, b, r, b.len * r * (1 - 0.1 * k), hi === i); g.restore();
+  }
+  g.lineWidth = lw;
+  g.beginPath(); g.arc(0, 0, r, 0, TAU);
+  if (skin && skin.paint) {
+    g.fillStyle = skin.base; g.fill();
+    g.save(); g.clip(); skin.paint(g, r, performance.now() / 1000); g.restore();
+    g.beginPath(); g.arc(0, 0, r, 0, TAU);
+    g.lineWidth = lw; g.strokeStyle = skin.outline || dark(skin.base); g.stroke();
+  } else {
+    const col = skin ? skin.base : color;
+    g.fillStyle = col; g.fill(); g.strokeStyle = dark(col); g.stroke();
+  }
+  if (c.acc && c.acc.length) drawAccessories(g, c.acc, r, 'top', lw);
+  if (flash > 0) { g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fillStyle = `rgba(255,255,255,${flash * 0.5})`; g.fill(); }
+  g.restore();
+}
+
+// ======================================================================
+//  ACCESSORIES  (cosmetic parts for custom tanks; drawn in the tank's rotated frame, +x = forward)
+// ======================================================================
+function drawAccessories(g, list, r, layer, lw){
+  const t = performance.now() / 1000;
+  for (const a of list) {
+    if (a.layer !== layer) continue;
+    const d = a.dist * r, s = a.size * r;
+    g.save();
+    g.rotate(a.a + a.spin * t);
+    g.fillStyle = a.color; g.strokeStyle = dark(a.color); g.lineWidth = lw; g.lineJoin = 'round'; g.lineCap = 'round';
+    const fs = () => { g.fill(); g.stroke(); };
+    switch (a.type) {
+      case 'spikes':
+        for (let k = 0; k < a.count; k++) {
+          g.save(); g.rotate(k * TAU / a.count);
+          g.beginPath(); g.moveTo(d - s * 0.15, -s * 0.28); g.lineTo(d + s * 0.6, 0); g.lineTo(d - s * 0.15, s * 0.28); g.closePath(); fs();
+          g.restore();
+        }
+        break;
+      case 'orb':
+        for (let k = 0; k < a.count; k++) { const an = k * TAU / a.count; g.beginPath(); g.arc(Math.cos(an) * d, Math.sin(an) * d, s * 0.35, 0, TAU); fs(); }
+        break;
+      case 'horn':
+        g.translate(d, 0); g.beginPath(); g.moveTo(-s * 0.15, -s * 0.28);
+        g.quadraticCurveTo(s * 0.5, -s * 0.38, s * 0.9, -s * 0.6); g.quadraticCurveTo(s * 0.45, -s * 0.02, -s * 0.15, s * 0.28); g.closePath(); fs();
+        break;
+      case 'wing':
+        g.translate(d, 0); g.beginPath(); g.moveTo(-s * 0.1, -s * 0.22); g.lineTo(s * 0.75, -s * 0.55); g.lineTo(s * 1.0, -s * 0.1);
+        g.lineTo(s * 0.75, s * 0.05); g.lineTo(s * 0.85, s * 0.3); g.lineTo(-s * 0.1, s * 0.22); g.closePath(); fs();
+        break;
+      case 'fin':
+        g.translate(d, 0); g.beginPath(); g.moveTo(-s * 0.2, -s * 0.2); g.lineTo(s * 0.55, -s * 0.42); g.lineTo(s * 0.55, s * 0.42); g.lineTo(-s * 0.2, s * 0.2); g.closePath(); fs();
+        break;
+      case 'plate':
+        g.translate(d, 0); rrect(g, -s * 0.16, -s * 0.5, s * 0.32, s, s * 0.08); fs();
+        break;
+      case 'exhaust': {
+        g.translate(d, 0);
+        const fl = 0.7 + 0.3 * Math.sin(t * 25 + a.a * 7);
+        g.save(); g.fillStyle = '#ff9a3c'; g.strokeStyle = '#e0533a'; g.beginPath(); g.arc(s * 0.62, 0, s * 0.2 * fl, 0, TAU); fs(); g.restore();
+        g.beginPath(); g.rect(-s * 0.1, -s * 0.18, s * 0.6, s * 0.36); fs();
+        break;
+      }
+      case 'ring':
+        g.strokeStyle = dark(a.color); g.lineWidth = s * 0.22 + lw * 2; g.beginPath(); g.arc(0, 0, d, 0, TAU); g.stroke();
+        g.strokeStyle = a.color; g.lineWidth = s * 0.22; g.stroke();
+        break;
+      case 'antenna':
+        g.translate(d, 0); g.lineWidth = Math.max(2, lw * 0.9); g.beginPath(); g.moveTo(0, 0); g.lineTo(s * 0.9, 0); g.stroke();
+        g.beginPath(); g.arc(s * 0.95, 0, s * 0.14, 0, TAU); g.lineWidth = lw; fs();
+        break;
+      case 'eye':
+        g.translate(d, 0); g.beginPath(); g.arc(0, 0, s * 0.3, 0, TAU); g.fillStyle = a.color; g.strokeStyle = COL.ol; fs();
+        g.fillStyle = '#1d2026'; g.beginPath(); g.arc(s * 0.1, 0, s * 0.14, 0, TAU); g.fill();
+        g.fillStyle = '#fff'; g.beginPath(); g.arc(s * 0.06, -s * 0.06, s * 0.05, 0, TAU); g.fill();
+        break;
+      case 'visor': {
+        const w = clamp(s * 0.55 / Math.max(r, 1), 0.2, 1.4);
+        g.beginPath(); g.arc(0, 0, d, -w, w); g.arc(0, 0, Math.max(0, d - s * 0.32), w, -w, true); g.closePath(); fs();
+        g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = Math.max(1, s * 0.06); g.beginPath(); g.arc(0, 0, d - s * 0.12, -w * 0.7, -w * 0.15); g.stroke();
+        break;
+      }
+      case 'dome':
+        g.translate(d, 0); g.globalAlpha *= 0.85; g.beginPath(); g.arc(0, 0, s * 0.5, 0, TAU); fs();
+        g.fillStyle = 'rgba(255,255,255,.6)'; g.beginPath(); g.arc(-s * 0.15, -s * 0.15, s * 0.15, 0, TAU); g.fill();
+        break;
+      case 'star':
+        g.translate(d, 0); g.beginPath();
+        for (let k = 0; k < 10; k++) { const rr = k % 2 ? s * 0.22 : s * 0.5, an = k * Math.PI / 5 - Math.PI / 2; k ? g.lineTo(Math.cos(an) * rr, Math.sin(an) * rr) : g.moveTo(Math.cos(an) * rr, Math.sin(an) * rr); }
+        g.closePath(); fs();
+        break;
+      case 'crown':
+        g.translate(d, 0); g.beginPath();
+        g.moveTo(0, -s * 0.5); g.lineTo(s * 0.65, -s * 0.5); g.lineTo(s * 0.35, -s * 0.25); g.lineTo(s * 0.75, 0); g.lineTo(s * 0.35, s * 0.25); g.lineTo(s * 0.65, s * 0.5); g.lineTo(0, s * 0.5); g.closePath(); fs();
+        g.fillStyle = '#ff5a7a'; g.beginPath(); g.arc(s * 0.12, 0, s * 0.1, 0, TAU); g.fill();
+        break;
+    }
+    g.restore();
+  }
+}
+
+// ======================================================================
+//  SKINS  (painted inside the tank body, clipped to the circle)
+// ======================================================================
+const fillCircle = (g, x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); };
+const SK = {
+  stripes:(a, b) => (g, r) => { g.fillStyle = b; g.rotate(Math.PI / 4); for (let x = -r * 1.5; x < r * 1.5; x += r * 0.46) g.fillRect(x, -r * 1.5, r * 0.2, r * 3); },
+  dots:(a, b) => (g, r) => { for (let x = -r; x <= r; x += r * 0.5) for (let y = -r; y <= r; y += r * 0.5) fillCircle(g, x + ((Math.round(y / (r * 0.5)) & 1) ? r * 0.25 : 0), y, r * 0.11, b); },
+  camo:(g, r) => { const B = [[-.4,-.3,.38,'#4d6b33'],[.35,.2,.42,'#8fae5e'],[-.1,.55,.3,'#3e5229'],[.45,-.5,.3,'#3e5229'],[-.6,.4,.25,'#8fae5e'],[.05,-.05,.22,'#a9c47a']]; for (const [x, y, s, c] of B) { g.fillStyle = c; g.beginPath(); g.ellipse(x * r, y * r, s * r, s * r * 0.7, x * 3, 0, TAU); g.fill(); } },
+  swirl:(a, b) => (g, r, t) => { g.strokeStyle = b; g.lineWidth = r * 0.16; g.lineCap = 'round'; g.beginPath(); for (let k = 0; k <= 60; k++) { const q = k / 60, an = q * TAU * 2 + t * 0.6, rr = q * r * 1.05; k ? g.lineTo(Math.cos(an) * rr, Math.sin(an) * rr) : g.moveTo(0, 0); } g.stroke(); },
+  checker:(g, r) => { g.fillStyle = '#f2f2f2'; g.fillRect(-r, -r, 2 * r, 2 * r); g.fillStyle = '#2b2f36'; const s = r * 0.4; for (let i = -3; i < 3; i++) for (let j = -3; j < 3; j++) if ((i + j) & 1) g.fillRect(i * s, j * s, s, s); },
+  galaxy:(g, r, t) => {
+    const gr = g.createRadialGradient(-r * 0.2, -r * 0.2, 0, 0, 0, r); gr.addColorStop(0, '#8a6bff'); gr.addColorStop(0.55, '#3b2390'); gr.addColorStop(1, '#140b33');
+    g.fillStyle = gr; g.fillRect(-r, -r, 2 * r, 2 * r);
+    for (let i = 0; i < 11; i++) { const a = i * 2.39, d = r * (0.15 + (i * 0.37 % 0.8)); g.globalAlpha *= 1; const tw = 0.4 + 0.6 * Math.abs(Math.sin(t * 2.5 + i)); fillCircle(g, Math.cos(a) * d, Math.sin(a) * d, r * (i % 3 ? 0.04 : 0.07) * tw + 0.5, `rgba(255,255,255,${tw})`); }
+  },
+  lava:(g, r, t) => {
+    const p = 0.5 + 0.5 * Math.sin(t * 2.2);
+    const gr = g.createRadialGradient(0, 0, 0, 0, 0, r); gr.addColorStop(0, '#fff07a'); gr.addColorStop(0.35 + p * 0.15, '#ff9a2a'); gr.addColorStop(1, '#b3201a');
+    g.fillStyle = gr; g.fillRect(-r, -r, 2 * r, 2 * r);
+    g.strokeStyle = 'rgba(60,10,5,.75)'; g.lineWidth = r * 0.07; g.lineJoin = 'round'; g.beginPath();
+    for (const [a, b2, c, d] of [[-.9,-.2,-.3,.1],[-.3,.1,.1,-.5],[.1,-.5,.6,-.7],[-.3,.1,.2,.6],[.2,.6,.8,.4],[.1,-.5,.9,.1]]) { g.moveTo(a * r, b2 * r); g.lineTo(c * r, d * r); }
+    g.stroke();
+  },
+  frost:(g, r, t) => {
+    const gr = g.createLinearGradient(-r, -r, r, r); gr.addColorStop(0, '#f2fcff'); gr.addColorStop(0.5, '#a9e4ff'); gr.addColorStop(1, '#4fb3ea');
+    g.fillStyle = gr; g.fillRect(-r, -r, 2 * r, 2 * r);
+    g.rotate(t * 0.3); g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = r * 0.07; g.lineCap = 'round'; g.beginPath();
+    for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3, c = Math.cos(a), s = Math.sin(a); g.moveTo(0, 0); g.lineTo(c * r * 0.75, s * r * 0.75);
+      for (const q of [0.35, 0.55]) { const bx = c * r * q, by = s * r * q; g.moveTo(bx, by); g.lineTo(bx + Math.cos(a + 0.7) * r * 0.16, by + Math.sin(a + 0.7) * r * 0.16); g.moveTo(bx, by); g.lineTo(bx + Math.cos(a - 0.7) * r * 0.16, by + Math.sin(a - 0.7) * r * 0.16); } }
+    g.stroke();
+  },
+  toxic:(g, r, t) => {
+    const gr = g.createRadialGradient(0, 0, 0, 0, 0, r); gr.addColorStop(0, '#c8ff6a'); gr.addColorStop(1, '#3f9a1f');
+    g.fillStyle = gr; g.fillRect(-r, -r, 2 * r, 2 * r);
+    for (let i = 0; i < 9; i++) { const ph = (t * 0.35 + i * 0.137) % 1, x = Math.sin(i * 7.1) * r * 0.65, y = r * (0.9 - ph * 1.9); g.strokeStyle = `rgba(240,255,200,${0.9 * (1 - ph)})`; g.lineWidth = r * 0.05; g.beginPath(); g.arc(x, y, r * (0.07 + (i % 3) * 0.04), 0, TAU); g.stroke(); }
+  },
+  rainbow:(g, r, t) => {
+    const h = (t * 80) % 360;
+    if (g.createConicGradient) { const gr = g.createConicGradient(t * 1.5, 0, 0); for (let k = 0; k <= 6; k++) gr.addColorStop(k / 6, `hsl(${(h + k * 60) % 360},90%,62%)`); g.fillStyle = gr; }
+    else g.fillStyle = `hsl(${h},90%,62%)`;
+    g.fillRect(-r, -r, 2 * r, 2 * r);
+    const gr2 = g.createRadialGradient(0, 0, 0, 0, 0, r); gr2.addColorStop(0, 'rgba(255,255,255,.75)'); gr2.addColorStop(0.6, 'rgba(255,255,255,0)'); g.fillStyle = gr2; g.fillRect(-r, -r, 2 * r, 2 * r);
+  },
+  gold:(g, r, t) => {
+    const gr = g.createLinearGradient(-r, -r, r, r); gr.addColorStop(0, '#fff3b0'); gr.addColorStop(0.35, '#f0c23a'); gr.addColorStop(0.65, '#a8740c'); gr.addColorStop(1, '#ffe27a');
+    g.fillStyle = gr; g.fillRect(-r, -r, 2 * r, 2 * r);
+    const sx = ((t * 0.6) % 1.6 - 0.3) * 2 * r - r;
+    const sh = g.createLinearGradient(sx - r * 0.3, 0, sx + r * 0.3, 0); sh.addColorStop(0, 'rgba(255,255,255,0)'); sh.addColorStop(0.5, 'rgba(255,255,255,.85)'); sh.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = sh; g.fillRect(-r, -r, 2 * r, 2 * r);
+    g.strokeStyle = 'rgba(120,80,0,.45)'; g.lineWidth = r * 0.06; g.beginPath(); g.arc(0, 0, r * 0.62, 0, TAU); g.stroke();
+  },
+  neon:(g, r, t) => {
+    g.fillStyle = '#0d1624'; g.fillRect(-r, -r, 2 * r, 2 * r);
+    const p = 0.6 + 0.4 * Math.sin(t * 4);
+    g.shadowColor = '#22e0ff'; g.shadowBlur = r * 0.5 * p;
+    g.strokeStyle = '#7ff3ff'; g.lineWidth = r * 0.13; g.beginPath(); g.arc(0, 0, r * 0.7, 0, TAU); g.stroke();
+    g.strokeStyle = '#ff4fd8'; g.shadowColor = '#ff4fd8'; g.lineWidth = r * 0.08; g.beginPath(); g.arc(0, 0, r * 0.36, 0, TAU); g.stroke();
+    g.shadowBlur = 0;
+  },
+  void:(g, r, t) => {
+    const gr = g.createRadialGradient(0, 0, 0, 0, 0, r); gr.addColorStop(0, '#000'); gr.addColorStop(0.6, '#12052b'); gr.addColorStop(1, '#3b1280');
+    g.fillStyle = gr; g.fillRect(-r, -r, 2 * r, 2 * r);
+    g.shadowColor = '#a64dff'; g.shadowBlur = r * 0.4; g.lineCap = 'round';
+    for (let k = 0; k < 3; k++) { g.strokeStyle = k === 1 ? '#e2b6ff' : '#9b4dff'; g.lineWidth = r * (0.1 - k * 0.02); g.beginPath(); g.arc(0, 0, r * (0.75 - k * 0.2), t * (1.5 + k) + k * 2, t * (1.5 + k) + k * 2 + 2.4); g.stroke(); }
+    g.shadowBlur = 0;
+    for (let i = 0; i < 8; i++) { const ph = (t * 0.5 + i / 8) % 1, a = i * 2.4 + t * 0.3, d = r * (1 - ph) * 0.9; fillCircle(g, Math.cos(a) * d, Math.sin(a) * d, r * 0.04, `rgba(226,182,255,${ph})`); }
+  },
+  prism:(g, r, t) => {
+    if (g.createConicGradient) { const gr = g.createConicGradient(-t * 2, 0, 0); ['#ff4fd8','#4fd8ff','#ffe04f','#7dff6a','#ff4fd8'].forEach((c, k) => gr.addColorStop(k / 4, c)); g.fillStyle = gr; }
+    else g.fillStyle = '#ff4fd8';
+    g.fillRect(-r, -r, 2 * r, 2 * r);
+    g.fillStyle = 'rgba(255,255,255,.35)';
+    for (let k = 0; k < 6; k++) { g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, r, k * TAU / 6 + t, k * TAU / 6 + t + 0.35); g.closePath(); g.fill(); }
+    fillCircle(g, 0, 0, r * 0.28, 'rgba(255,255,255,.9)');
+  },
+};
+// give each skin from core.js its painter
+for (const s of SKINS) if (s.art && SK[s.art[0]]) s.paint = s.art.length > 1 ? SK[s.art[0]](s.art[1], s.art[2]) : SK[s.art[0]];
+function drawGem(g, x, y, s){
+  g.save(); g.translate(x, y); g.lineJoin = 'round';
+  g.beginPath(); g.moveTo(-s * 0.5, -s * 0.18); g.lineTo(-s * 0.25, -s * 0.45); g.lineTo(s * 0.25, -s * 0.45); g.lineTo(s * 0.5, -s * 0.18); g.lineTo(0, s * 0.5); g.closePath();
+  g.fillStyle = '#5fe3ff'; g.fill(); g.lineWidth = Math.max(1.5, s * 0.1); g.strokeStyle = COL.ol; g.stroke();
+  g.beginPath(); g.moveTo(-s * 0.5, -s * 0.18); g.lineTo(s * 0.5, -s * 0.18); g.moveTo(-s * 0.12, -s * 0.18); g.lineTo(0, s * 0.5); g.moveTo(s * 0.12, -s * 0.18); g.lineTo(0, s * 0.5);
+  g.strokeStyle = 'rgba(56,60,67,.45)'; g.lineWidth = Math.max(1, s * 0.05); g.stroke();
+  g.fillStyle = 'rgba(255,255,255,.75)'; g.beginPath(); g.moveTo(-s * 0.25, -s * 0.45); g.lineTo(-s * 0.05, -s * 0.45); g.lineTo(-s * 0.2, -s * 0.18); g.lineTo(-s * 0.4, -s * 0.18); g.closePath(); g.fill();
+  g.restore();
+}
+// draw a skin preview (default tank) into a small canvas
+function drawSkinPreview(cv, skin, ang){
+  const w = cv.width, h = cv.height, g = cv.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h);
+  const r = Math.min(w, h) * 0.24, a = ang === undefined ? -0.35 : ang;
+  // shift away from the barrel so the whole tank stays inside the canvas
+  drawTankShape(g, w / 2 - Math.cos(a) * r * 0.45, h / 2 - Math.sin(a) * r * 0.45, r, a, 'default', skin.base, null, Math.max(2, r * 0.13), 0, undefined, undefined, skin);
+}
+function drawShape(g, s, scale, alpha){
+  const d = SHAPE[s.shapeKind || s.kind];
+  g.save();
+  g.translate(s.x, s.y);
+  if (alpha !== undefined) g.globalAlpha *= alpha;
+  const R = s.R * scale;
+  polyPath(g, d.sides, R, s.rot);
+  g.fillStyle = d.col; g.fill();
+  g.lineWidth = s.kind === 'alpha' || s.shapeKind === 'alpha' ? 7 : 4; g.lineJoin = 'round';
+  g.strokeStyle = dark(d.col); g.stroke();
+  if (s.flash > 0) { polyPath(g, d.sides, R, s.rot); g.fillStyle = `rgba(255,255,255,${s.flash * 0.45})`; g.fill(); }
+  g.restore();
+}
+function drawMine(g, m, alpha){
+  let a = alpha === undefined ? 1 : alpha;
+  if (m.life !== undefined && m.life - m.age < 2.5 && Math.sin(m.age * 18) > 0) a *= 0.45;
+  g.save();
+  g.translate(m.x, m.y); g.rotate(m.rot); g.globalAlpha *= a;
+  const n = 8, R = m.r, Ri = m.r * 0.74;
+  g.beginPath();
+  for (let i = 0; i < n * 2; i++) {
+    const rr = i % 2 ? Ri : R, an = i * Math.PI / n;
+    if (i) g.lineTo(Math.cos(an) * rr, Math.sin(an) * rr); else g.moveTo(rr, 0);
+  }
+  g.closePath();
+  g.fillStyle = m.color; g.fill();
+  g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = dark(m.color); g.stroke();
+  g.beginPath(); g.arc(0, 0, R * 0.42, 0, TAU); g.fillStyle = dark(m.color); g.fill();
+  if (Math.sin(gameTime * 6 + (m.uid || 0)) > 0) { g.beginPath(); g.arc(0, 0, R * 0.17, 0, TAU); g.fillStyle = '#fff'; g.fill(); }
+  g.restore();
+}
+function drawBullet(g, p, scale, alpha){
+  let a = alpha === undefined ? 1 : alpha;
+  if (p.life !== undefined) { const rem = p.life - p.age; if (rem < 0.15) a *= rem / 0.15; }
+  g.globalAlpha = a;
+  g.beginPath(); g.arc(p.x, p.y, p.r * scale, 0, TAU);
+  g.fillStyle = p.color; g.fill();
+  g.lineWidth = Math.min(4, Math.max(2, p.r * 0.3)); g.strokeStyle = dark(p.color); g.stroke();
+  g.globalAlpha = 1;
+}
+function hpBar(g, x, y, w, f){
+  rrect(g, x - w / 2, y, w, 9, 4.5); g.fillStyle = '#55595f'; g.fill();
+  rrect(g, x - w / 2 + 2, y + 2, Math.max(5, (w - 4) * clamp(f, 0, 1)), 5, 2.5); g.fillStyle = '#86e27a'; g.fill();
+}
+
+function updateCamera(dt){
+  let tx = cam.x, ty = cam.y, fov = 1.15;
+  if (player && player.alive) {
+    tx = player.x; ty = player.y;
+    fov = (CLASSES[player.cls].fov || 1) * (1 + 0.0045 * (player.level - 1));
+  } else if (deathInfo && playing) {
+    tx = deathInfo.x; ty = deathInfo.y;
+  } else if (!localMode) {
+    // online: the server tells us who to watch
+    tx = NET.camX; ty = NET.camY; fov = 1.3;
+  } else {
+    spectateT -= dt;
+    if (!spectate || !spectate.alive || spectateT <= 0) {
+      const sorted = tanks.slice().sort((a, b) => b.score - a.score);
+      spectate = sorted[Math.floor(Math.random() * Math.min(3, sorted.length))] || null;
+      spectateT = 12;
+    }
+    if (spectate) { tx = spectate.x; ty = spectate.y; fov = 1.3; }
+  }
+  const z = Math.max(W / 1920, H / 1080) / fov;
+  cam.zoom += (z - cam.zoom) * Math.min(1, dt * 3);
+  // stay locked on your own tank (a trailing camera made you look dragged back); glide only for big jumps
+  if (player && player.alive && Math.hypot(tx - cam.x, ty - cam.y) < 400) { cam.x = tx; cam.y = ty; }
+  else { cam.x += (tx - cam.x) * Math.min(1, dt * 9); cam.y += (ty - cam.y) * Math.min(1, dt * 9); }
+}
+
+function draw(){
+  const g = ctx;
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  g.fillStyle = COL.out; g.fillRect(0, 0, W, H);
+  const z = cam.zoom;
+  const vx0 = cam.x - W / 2 / z, vy0 = cam.y - H / 2 / z, vx1 = cam.x + W / 2 / z, vy1 = cam.y + H / 2 / z;
+  const vis = (x, y, pad) => x + pad > vx0 && x - pad < vx1 && y + pad > vy0 && y - pad < vy1;
+  g.setTransform(DPR * z, 0, 0, DPR * z, DPR * (W / 2 - cam.x * z), DPR * (H / 2 - cam.y * z));
+  g.fillStyle = COL.bg; g.fillRect(0, 0, WORLD, WORLD);
+  g.fillStyle = COL.nest; g.beginPath(); g.arc(CX, CY, NEST_R, 0, TAU); g.fill();
+  // grid
+  g.strokeStyle = COL.grid; g.lineWidth = 1.6;
+  g.beginPath();
+  const gs = 26;
+  const gx0 = Math.max(0, Math.floor(vx0 / gs) * gs), gx1 = Math.min(WORLD, vx1);
+  const gy0 = Math.max(0, Math.floor(vy0 / gs) * gs), gy1 = Math.min(WORLD, vy1);
+  for (let x = gx0; x <= gx1; x += gs) { g.moveTo(x, Math.max(0, vy0)); g.lineTo(x, Math.min(WORLD, vy1)); }
+  for (let y = gy0; y <= gy1; y += gs) { g.moveTo(Math.max(0, vx0), y); g.lineTo(Math.min(WORLD, vx1), y); }
+  g.stroke();
+  g.strokeStyle = COL.nestEdge; g.lineWidth = 4;
+  g.beginPath(); g.arc(CX, CY, NEST_R, 0, TAU); g.stroke();
+
+  // mines (on the ground)
+  for (const p of projs) if (p.type === 'mine' && vis(p.x, p.y, p.r + 4)) drawMine(g, p);
+  // shapes
+  for (const s of shapes) if (vis(s.x, s.y, s.R + 6)) drawShape(g, s, Math.min(1, (gameTime - s.born) / 0.3 + 0.2));
+  // bullets
+  for (const p of projs) if (p.type === 'bullet' && vis(p.x, p.y, p.r + 4)) drawBullet(g, p, 1);
+  // tanks
+  for (const t of tanks) {
+    if (!vis(t.x, t.y, t.r * 4)) continue;
+    const a = t.shield > 0 ? 0.55 + 0.25 * Math.sin(gameTime * 14) : 1;
+    drawTankShape(g, t.x, t.y, t.r, t.angle, t.cls, t.color, t.kick, 4, t.flash, a, undefined, t.skin);
+  }
+  // flames: outlined puffs (red rim, orange body, yellow core)
+  for (let pass = 0; pass < 3; pass++) {
+    for (const f of flames) {
+      if (!vis(f.x, f.y, f.r)) continue;
+      const k = f.age / f.maxLife, al = Math.min(1, 1.6 * (1 - k));
+      g.globalAlpha = al * (pass === 0 ? 0.55 : 0.9);
+      g.fillStyle = pass === 0 ? '#e0533a' : pass === 1 ? '#ff9a3c' : '#ffe27a';
+      const rr = f.r * (pass === 0 ? 1 : pass === 1 ? 0.78 : 0.45 * (1 - k));
+      if (rr <= 0.5) continue;
+      g.beginPath(); g.arc(f.x, f.y, rr, 0, TAU); g.fill();
+    }
+  }
+  g.globalAlpha = 1;
+  // afterburn: little flames licking up from anything on fire
+  for (const list of [shapes, tanks]) for (const e of list) {
+    if (!e.afterburn || gameTime > e.afterburn.until) continue;
+    const R = e.R || e.r;
+    if (!vis(e.x, e.y, R + 20)) continue;
+    for (let i = 0; i < 5; i++) {
+      const ph = (gameTime * 1.6 + i * 0.2 + e.uid * 0.37) % 1;
+      const ox = Math.cos(i * 1.9 + e.uid) * R * 0.55, oy = Math.sin(i * 2.3 + e.uid) * R * 0.4 - ph * R * 0.9;
+      const rr = R * 0.3 * (1 - ph * 0.7);
+      g.globalAlpha = 0.9 * (1 - ph);
+      g.fillStyle = '#ff7a2a'; g.beginPath(); g.arc(e.x + ox, e.y + oy, rr, 0, TAU); g.fill();
+      g.fillStyle = '#ffe07a'; g.beginPath(); g.arc(e.x + ox, e.y + oy + rr * 0.2, rr * 0.5, 0, TAU); g.fill();
+    }
+  }
+  g.globalAlpha = 1;
+  // death fx
+  for (const e of fx) {
+    const k = e.t / e.dur, sc = 1 + 0.5 * k, al = 1 - k;
+    if (!vis(e.x, e.y, (e.R || e.r) * 2 + 10)) continue;
+    if (e.kind === 'tank') drawTankShape(g, e.x, e.y, e.r * sc, e.angle, e.cls, e.color, null, 4, 0, al, undefined, e.skin);
+    else if (e.kind === 'shape') drawShape(g, e, sc, al);
+    else if (e.kind === 'bullet') drawBullet(g, e, sc, al);
+    else if (e.kind === 'mine') drawMine(g, e, al);
+    else if (e.kind === 'ring') {
+      g.globalAlpha = al; g.strokeStyle = e.color; g.lineWidth = 4;
+      g.beginPath(); g.arc(e.x, e.y, e.r * (1 + 2.5 * k), 0, TAU); g.stroke(); g.globalAlpha = 1;
+    }
+  }
+  // bars & names
+  for (const s of shapes) if (s.hp < s.maxHp - 0.01 && vis(s.x, s.y, s.R + 20)) hpBar(g, s.x, s.y + s.R + 8, Math.max(40, s.R * 1.6), s.hp / s.maxHp);
+  for (const t of tanks) {
+    if (!vis(t.x, t.y, t.r * 3)) continue;
+    if (t.hp < t.maxHp - 0.01) hpBar(g, t.x, t.y + t.r + 12, t.r * 2.2, t.hp / t.maxHp);
+    if (t !== player) txt(g, t.name, t.x, t.y - t.r - 26, 20, '#ffffff');
+    if (t !== player) txt(g, 'Lvl ' + t.level + ' ' + CLASSES[t.cls].name, t.x, t.y - t.r - 8, 12, '#ffffff');
+  }
+
+  // gem pickups float up from kills
+  gemFx = gemFx.filter(e => gameTime - e.t < 1.8);
+  for (const e of gemFx) {
+    const k = (gameTime - e.t) / 1.8, y = e.y - 40 - k * 90;
+    g.globalAlpha = Math.min(1, (1 - k) * 2.5);
+    const s = 34 * (1 + 0.4 * Math.max(0, 0.2 - k) * 5);
+    drawGem(g, e.x - 26, y, s);
+    txt(g, '+' + e.n, e.x + 4, y, 30, '#5fe3ff', 'left');
+  }
+  g.globalAlpha = 1;
+
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  drawHUD(g);
+}
+
+// ======================================================================
+//  HUD
+// ======================================================================
+let hudRects = [];
+const CARD_COLS = ['#8fe8a0', '#f7e27a', '#f59a9a', '#f5bf7a', '#9fb4f5', '#8fe0f0'];
+function drawHUD(g){
+  hudRects = [];
+  // top labels
+  let ty = 14;
+  if (player && player.alive) {
+    const labels = [];
+    if (autoFire) labels.push('Auto Fire: ON');
+    if (autoSpin) labels.push('Auto Spin: ON');
+    if (sandbox) labels.push('Sandbox · K = level up');
+    for (const l of labels) {
+      g.font = `bold 15px ${FONT}`;
+      const w = g.measureText(l).width + 22;
+      rrect(g, W / 2 - w / 2, ty, w, 26, 13); g.fillStyle = 'rgba(56,60,67,.55)'; g.fill();
+      txt(g, l, W / 2, ty + 13.5, 15, '#fff');
+      ty += 32;
+    }
+  }
+  // feed
+  for (let i = 0; i < feed.length; i++) {
+    const f = feed[i], age = gameTime - f.t;
+    if (age > 5) continue;
+    g.globalAlpha = clamp(5 - age, 0, 1);
+    txt(g, f.msg, W / 2, ty + 14 + i * 24, 17, f.col);
+    g.globalAlpha = 1;
+  }
+  drawLeaderboard(g);
+  drawMinimap(g);
+  if (player && player.alive && account) {
+    // gem balance, left of the scoreboard
+    const label = gemBalance.toLocaleString();
+    g.font = `bold 18px ${FONT}`;
+    const w = g.measureText(label).width + 50, x = W - 266 - 16 - w, y = 14;
+    rrect(g, x, y, w, 30, 15); g.fillStyle = 'rgba(44,52,64,.85)'; g.fill(); g.strokeStyle = COL.ol; g.lineWidth = 3; g.stroke();
+    drawGem(g, x + 18, y + 15, 20);
+    txt(g, label, x + 32, y + 15.5, 18, '#ffffff', 'left');
+    // combat timer
+    if (!sandbox && !testDrive) {
+      const left = Math.max(0, player.combatUntil - gameTime);
+      const msg = left > 0 ? `IN COMBAT ${Math.ceil(left)}s · leaving now loses this run` : 'SAFE · press R to save & go to menu';
+      g.font = `bold 15px ${FONT}`;
+      const cw = g.measureText(msg).width + 30, cx = W / 2 - cw / 2, cy = H - 146;
+      rrect(g, cx, cy, cw, 26, 13); g.fillStyle = left > 0 ? 'rgba(220,60,60,.85)' : 'rgba(70,170,80,.8)'; g.fill();
+      if (left > 0) { rrect(g, cx + 3, cy + 3, (cw - 6) * left / 30, 20, 10); g.fillStyle = 'rgba(255,255,255,.22)'; g.fill(); }
+      txt(g, msg, W / 2, cy + 13.5, 15, '#fff');
+    }
+  }
+  if (player && player.alive) { drawStats(g); drawUpgrades(g); drawBars(g); }
+  cv.style.cursor = hudRects.some(r => mouse.x >= r.x && mouse.x <= r.x + r.w && mouse.y >= r.y && mouse.y <= r.y + r.h) ? 'pointer' : 'crosshair';
+}
+const rankSort = (a, b) => b.level - a.level || b.score - a.score;
+// every tank in the arena (online you only receive nearby tanks in detail, so use the server's list)
+const boardList = () => localMode ? tanks : NET.board;
+const isMe = t => !!player && (t === player || t.uid === player.uid);
+// small tank picture that fits inside a circle of radius R (barrels and all)
+function drawTankIcon(g, x, y, R, t){
+  const cn = CLASSES[t.cls] ? t.cls : 'default', c = CLASSES[cn];
+  let ext = classExtent(cn);
+  for (const a of c.acc || []) ext = Math.max(ext, a.dist + a.size * 0.7);
+  const r = R / Math.max(1.15, (ext + 1) / 2 + 0.1), ang = -Math.PI / 4, back = (ext - 1) / 2 * r;
+  drawTankShape(g, x - Math.cos(ang) * back, y - Math.sin(ang) * back, r, ang, cn, t.color, null, Math.max(1.2, r * 0.22), 0, 1, -1, t.skin);
+}
+function drawLeaderboard(g){
+  const lw = 250, lx = W - lw - 16, ly = 14, rh = 30, gap = 4;
+  txt(g, 'Scoreboard', lx + lw / 2, ly + 14, 24, '#ffffff');
+  const top = boardList().filter(t => t.alive !== false).sort(rankSort).slice(0, 10);
+  const maxL = top.length ? Math.max(1, top[0].level) : 1;
+  const MEDAL = ['#ffcf4a', '#d4dae3', '#e09a5a'];
+  top.forEach((t, i) => {
+    const y = ly + 34 + i * (rh + gap), me = isMe(t);
+    // row + level bar
+    rrect(g, lx, y, lw, rh, rh / 2); g.fillStyle = 'rgba(56,60,67,.82)'; g.fill();
+    rrect(g, lx + 2, y + 2, Math.max(rh - 4, (lw - 4) * t.level / maxL), rh - 4, (rh - 4) / 2);
+    g.fillStyle = me ? COL.player : COL.enemy; g.globalAlpha = 0.85; g.fill(); g.globalAlpha = 1;
+    if (me) { rrect(g, lx, y, lw, rh, rh / 2); g.strokeStyle = '#ffffff'; g.lineWidth = 2; g.stroke(); }
+    // rank badge
+    const bx = lx + 15, by = y + rh / 2;
+    g.beginPath(); g.arc(bx, by, 10, 0, TAU); g.fillStyle = MEDAL[i] || 'rgba(255,255,255,.2)'; g.fill();
+    if (i < 3) { g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 1.5; g.stroke(); }
+    g.font = `bold 12px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = i < 3 ? '#3a3320' : '#ffffff'; g.fillText(String(i + 1), bx, by + 0.5);
+    // tank icon on a light disc
+    const ix = lx + 43, IR = 13;
+    g.beginPath(); g.arc(ix, by, IR, 0, TAU); g.fillStyle = '#e4e7ec'; g.fill(); g.strokeStyle = COL.ol; g.lineWidth = 2; g.stroke();
+    g.save(); g.beginPath(); g.arc(ix, by, IR - 1, 0, TAU); g.clip(); drawTankIcon(g, ix, by, IR - 1.5, t); g.restore();
+    // name (cut to fit) and level
+    const lvTxt = 'Lvl ' + t.level;
+    g.font = `bold 14px ${FONT}`;
+    const lvW = g.measureText(lvTxt).width, room = lw - (ix - lx) - IR - 8 - lvW - 18;
+    let name = t.name;
+    while (name.length > 1 && g.measureText(name).width > room) name = name.slice(0, -1);
+    if (name !== t.name) name = name.slice(0, -1) + '…';
+    txt(g, name, ix + IR + 7, by + 0.5, 14, '#ffffff', 'left');
+    txt(g, lvTxt, lx + lw - 11, by + 0.5, 14, '#ffffff', 'right');
+  });
+}
+function drawMinimap(g){
+  const S = 150, x = W - S - 18, y = H - S - 18;
+  g.fillStyle = 'rgba(205,209,215,.92)'; g.fillRect(x, y, S, S);
+  g.strokeStyle = '#7d8189'; g.lineWidth = 4; g.strokeRect(x, y, S, S);
+  const k = S / WORLD;
+  g.fillStyle = 'rgba(150,140,205,.35)'; g.beginPath(); g.arc(x + CX * k, y + CY * k, NEST_R * k, 0, TAU); g.fill();
+  // big map: show every other player (bots track everyone too)
+  const all = boardList();
+  const leader = all.slice().sort(rankSort)[0];
+  for (const t of all) {
+    if (isMe(t)) continue;
+    g.fillStyle = t === leader ? '#ffcf4a' : COL.enemy;
+    g.beginPath(); g.arc(x + t.x * k, y + t.y * k, t === leader ? 3.5 : 2.6, 0, TAU); g.fill();
+  }
+  if (player && player.alive) {
+    const px = x + player.x * k, py = y + player.y * k;
+    g.save(); g.translate(px, py); g.rotate(player.angle);
+    g.fillStyle = COL.ol; g.beginPath(); g.moveTo(7, 0); g.lineTo(-4, -4.5); g.lineTo(-4, 4.5); g.closePath(); g.fill();
+    g.restore();
+  }
+  const humans = localMode ? 1 : all.filter(t => !t.isBot).length;
+  txt(g, localMode ? `${all.length}/${MAX_PLAYERS} tanks · offline` : `${humans} online · ${all.length}/${MAX_PLAYERS} tanks`, x + S / 2, y - 14, 13, '#ffffff');
+}
+function drawStats(g){
+  const pts = freePoints(player);
+  const pw = 250, rowH = 20, gap = 5, px = 16;
+  const py = H - 16 - STATS.length * (rowH + gap) + gap;
+  g.globalAlpha = pts > 0 ? 1 : 0.6;
+  STATS.forEach((s, i) => {
+    const y = py + i * (rowH + gap), lvl = player.stats[s.key];
+    rrect(g, px, y, pw, rowH, rowH / 2); g.fillStyle = '#4a4e55'; g.fill();
+    const segX = px + 3, segW = (pw - 30) / MAXSTAT;
+    if (lvl > 0) { rrect(g, segX, y + 3, segW * lvl, rowH - 6, (rowH - 6) / 2); g.fillStyle = s.color; g.fill(); }
+    g.strokeStyle = '#4a4e55'; g.lineWidth = 2.5; g.beginPath();
+    for (let k = 1; k < MAXSTAT; k++) { g.moveTo(segX + k * segW, y + 2); g.lineTo(segX + k * segW, y + rowH - 2); }
+    g.stroke();
+    txt(g, s.name, segX + segW * MAXSTAT / 2, y + rowH / 2 + 0.5, 12, '#fff');
+    txt(g, `[${i + 1}]`, segX + segW * MAXSTAT - 4, y + rowH / 2 + 0.5, 10, '#fff', 'right');
+    const can = pts > 0 && lvl < MAXSTAT;
+    const bx = px + pw - 13, by = y + rowH / 2;
+    g.beginPath(); g.arc(bx, by, 8, 0, TAU); g.fillStyle = can ? s.color : '#6b6f76'; g.fill();
+    g.strokeStyle = COL.ol; g.lineWidth = 2.5;
+    g.beginPath(); g.moveTo(bx - 4, by); g.lineTo(bx + 4, by); g.moveTo(bx, by - 4); g.lineTo(bx, by + 4); g.stroke();
+    if (can) hudRects.push({x:px, y, w:pw, h:rowH, act:() => doStat(s.key, false)});
+  });
+  g.globalAlpha = 1;
+  if (pts > 0) txt(g, '×' + pts, px + pw + 22, py + 6, 22, '#ffffff');
+}
+function drawUpgrades(g){
+  const up = availableUpgrades(player);
+  if (!up.length) return;
+  const S = 104, gap = 10, x0 = 14, y0 = 40;
+  txt(g, 'Choose an upgrade', x0, 22, 16, '#ffffff', 'left');
+  up.forEach((u, i) => {
+    const col = i % 2, row = Math.floor(i / 2);
+    const x = x0 + col * (S + gap), y = y0 + row * (S + gap);
+    const hov = mouse.x >= x && mouse.x <= x + S && mouse.y >= y && mouse.y <= y + S;
+    const cc = CARD_COLS[i % CARD_COLS.length];
+    rrect(g, x, y, S, S, 6); g.fillStyle = hov ? dark(cc) : cc; g.fill();
+    rrect(g, x, y, S, S * 0.5, 6); g.fillStyle = 'rgba(255,255,255,.18)'; g.fill();
+    rrect(g, x, y, S, S, 6); g.strokeStyle = COL.ol; g.lineWidth = 4; g.stroke();
+    const rr = Math.min(S * 0.17, S * 0.36 / classExtent(u));
+    g.save();
+    rrect(g, x + 2, y + 2, S - 4, S - 26, 10); g.clip();
+    drawTankShape(g, x + S / 2, y + S / 2 - 10, rr, -Math.PI / 4 + gameTime * 0.6, u, player.color, null, Math.max(1.5, rr * 0.12), 0, undefined, undefined, player.skin);
+    g.restore();
+    txt(g, CLASSES[u].name, x + S / 2, y + S - 13, CLASSES[u].name.length > 12 ? 12 : 14, '#fff');
+    hudRects.push({x, y, w:S, h:S, act:() => doUpgrade(u)});
+  });
+}
+function drawBars(g){
+  const bw = Math.min(440, W * 0.46), bx = W / 2 - bw / 2, by = H - 64;
+  txt(g, player.name, W / 2, by - 24, 32, '#ffffff');
+  const top = boardList().reduce((m, t) => Math.max(m, t.score), Math.max(1, player.score));
+  rrect(g, bx + 50, by, bw - 100, 18, 9); g.fillStyle = '#4a4e55'; g.fill();
+  rrect(g, bx + 52, by + 2, Math.max(14, (bw - 104) * player.score / top), 14, 7); g.fillStyle = '#6fe08a'; g.fill();
+  txt(g, 'Score: ' + Math.floor(player.score).toLocaleString(), W / 2, by + 9.5, 13, '#fff');
+  const L = player.level;
+  const prog = (player.score - lvlScore(L)) / (lvlScore(L + 1) - lvlScore(L));
+  rrect(g, bx, by + 24, bw, 24, 12); g.fillStyle = '#4a4e55'; g.fill();
+  rrect(g, bx + 2, by + 26, Math.max(20, (bw - 4) * clamp(prog, 0, 1)), 20, 10); g.fillStyle = '#f2d75e'; g.fill();
+  txt(g, `Lvl ${L} ${CLASSES[player.cls].name}`, W / 2, by + 36.5, 15, '#fff');
+}
+
+// stat points and tank upgrades: online they go to the server (it owns your tank)
+function doStat(k, max){
+  if (!player || !player.alive) return;
+  if (localMode) { if (max) { while (addStat(player, k)); } else addStat(player, k); return; }
+  if (freePoints(player) > 0 && player.stats[k] < MAXSTAT) send({t:'stat', k, max:!!max});
+}
+function doUpgrade(u){
+  if (!player || !player.alive) return;
+  if (localMode) { setClass(player, u); addFeed(`You upgraded to ${CLASSES[u].name}!`, '#ffd166'); return; }
+  send({t:'upg', c:u});
+}
+
+// ======================================================================
+//  INPUT
+// ======================================================================
+function hudHit(x, y){
+  for (const r of hudRects) if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return r;
+  return null;
+}
+cv.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+cv.addEventListener('mousedown', e => {
+  mouse.x = e.clientX; mouse.y = e.clientY;
+  if (e.button !== 0) return;
+  const h = hudHit(e.clientX, e.clientY);
+  if (h) { h.act(); mouse.onHud = true; return; }
+  mouse.onHud = false;
+  mouse.down = true;
+});
+window.addEventListener('mouseup', e => { if (e.button === 0) { mouse.down = false; mouse.onHud = false; } });
+cv.addEventListener('contextmenu', e => e.preventDefault());
+window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.down = false; });
+window.addEventListener('keydown', e => {
+  const tag = document.activeElement ? document.activeElement.tagName : '';
+  if (!authEl.classList.contains('hidden')) { if (e.code === 'Enter' || e.code === 'NumpadEnter') authSubmit(); return; }
+  if (!labEl.classList.contains('hidden')) return;
+  if (!shopEl.classList.contains('hidden')) { if (e.code === 'Escape') closeShop(); return; }
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+  keys[e.code] = true;
+  if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
+  if (!menuEl.classList.contains('hidden') && e.code === 'Enter') { startGame(false); return; }
+  if (testDrive && localMode && e.code === 'Escape') { endLocal(); deathEl.classList.add('hidden'); openLab(); return; }
+  if (!player || !player.alive) return;
+  if (e.code === 'KeyR' && !e.repeat) { leaveToMenu(); return; }
+  if (e.code === 'KeyE' && !e.repeat) { autoFire = !autoFire; addFeed('Auto Fire: ' + (autoFire ? 'ON' : 'OFF'), '#b7adff'); }
+  if (e.code === 'KeyC' && !e.repeat) { autoSpin = !autoSpin; addFeed('Auto Spin: ' + (autoSpin ? 'ON' : 'OFF'), '#b7adff'); }
+  if (e.code === 'KeyK' && sandbox && localMode) { player.score = Math.max(player.score, lvlScore(player.level + 1)); refreshTank(player); }
+  const m = /^Digit([1-8])$/.exec(e.code) || /^Numpad([1-8])$/.exec(e.code);
+  if (m) doStat(STATS[+m[1] - 1].key, e.shiftKey);
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+// ======================================================================
+//  MENUS
+// ======================================================================
+const $ = id => document.getElementById(id);
+const authEl = $('auth'), menuEl = $('menu'), deathEl = $('death'), labEl = $('lab'), shopEl = $('shop');
+let testDrive = false;
+
+function lsGet(k, d){ try { const v = localStorage.getItem(k); return v === null ? d : (JSON.parse(v) ?? d); } catch (e) { return d; } }
+function lsSet(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+function el(tag, props, ...kids){
+  const e = document.createElement(tag);
+  if (props) for (const k in props) {
+    const v = props[k];
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on') && typeof v === 'function') e.addEventListener(k.slice(2), v);
+    else if (k in e) e[k] = v;
+    else e.setAttribute(k, v);
+  }
+  for (const c of kids) if (c !== null && c !== undefined && c !== false) e.append(c);
+  return e;
+}
+
+// ======================================================================
+//  ACCOUNTS  (kept on the game server; passcodes are hashed there)
+// ======================================================================
+let account = null, authMode = 'login';
+let ACCT = null;   // my account from the server: gems, skins, best score, saved run...
+const isAdmin = () => !!account && account.key === ADMIN_KEY;
+const cleanName = s => String(s || '').trim().replace(/^@+/, '');
+function setAuthMode(m){
+  authMode = m;
+  $('tabLogin').classList.toggle('on', m === 'login');
+  $('tabSignup').classList.toggle('on', m === 'signup');
+  $('authPass2').classList.toggle('hidden', m !== 'signup');
+  $('authBtn').textContent = m === 'login' ? 'LOG IN' : 'CREATE ACCOUNT';
+  $('authMsg').textContent = '';
+}
+function authSubmit(){
+  const name = cleanName($('authUser').value), pass = $('authPass').value;
+  const msg = t => { $('authMsg').textContent = t; };
+  if (!NET.open) return msg('Not connected to the game server yet. Please wait…');
+  if (authMode === 'signup') {
+    if (!/^[A-Za-z0-9_]{3,16}$/.test(name)) return msg('Username must be 3-16 letters, numbers or _');
+    if (pass.length < 4) return msg('Passcode must be at least 4 characters');
+    if (pass !== $('authPass2').value) return msg('Passcodes do not match');
+  } else if (!name || !pass) return msg('Enter your username and passcode');
+  msg('…');
+  send({t:authMode, name, pass});
+}
+function login(m){
+  account = {key:m.key, name:m.name};
+  ACCT = m.acct;
+  playerName = m.name;
+  gemBalance = ACCT.gems;
+  lsSet('bb_token', m.token);
+  $('authPass').value = ''; $('authPass2').value = ''; $('authMsg').textContent = '';
+  if (!playing) showMenu();
+}
+const getAcct = () => ACCT;
+const currentSkin = () => SKIN_BY_ID[ACCT && ACCT.skin] || SKIN_BY_ID.sky;
+function showAuth(){
+  menuEl.classList.add('hidden'); labEl.classList.add('hidden'); shopEl.classList.add('hidden'); deathEl.classList.add('hidden');
+  authEl.classList.remove('hidden');
+}
+function logout(){
+  if (localMode) endLocal();
+  if (playing) endNetGame();
+  send({t:'logout', token:lsGet('bb_token', null)});
+  account = null; ACCT = null; lsSet('bb_token', null);
+  setAuthMode('login'); showAuth();
+}
+function showMenu(){
+  if (!account) { showAuth(); return; }
+  authEl.classList.add('hidden'); labEl.classList.add('hidden'); deathEl.classList.add('hidden'); shopEl.classList.add('hidden');
+  const a = getAcct() || {};
+  $('whoName').textContent = '@' + account.name;
+  $('adminBadge').classList.toggle('hidden', !isAdmin());
+  $('devBtn').classList.toggle('hidden', !isAdmin());
+  $('acctStats').textContent = `Best score ${Math.floor(a.best || 0).toLocaleString()} · ${a.games || 0} games · ${a.kills || 0} kills`;
+  $('menuGems').textContent = gemBalance.toLocaleString();
+  const n = Object.values(CUSTOM).filter(c => c.live && !c.base && c.vis !== 'private').length;
+  const e = Object.values(CUSTOM).filter(c => c.live && c.base).length;
+  $('customNote').textContent = [n ? `${n} custom tank${n > 1 ? 's' : ''} published to the game` : '', e ? `${e} game tank${e > 1 ? 's' : ''} edited` : ''].filter(Boolean).join(' · ');
+  const humans = NET.board.filter(t => !t.isBot).length;
+  $('onlineNote').textContent = NET.open ? (humans ? `🟢 ${humans} player${humans > 1 ? 's' : ''} in the arena right now` : '🟢 Online · the arena is open') : '🔴 Not connected · reconnecting…';
+  const run = a.run;
+  $('runBox').classList.toggle('hidden', !run);
+  $('newRunBtn').classList.toggle('hidden', !run);
+  if (run) {
+    const L = levelFor(+run.score || 0);
+    $('runInfo').textContent = `Lvl ${L} · ${Math.floor(run.score).toLocaleString()} score · ${run.kills || 0} kills · pick a new tank & build`;
+  }
+  $('playBtn').textContent = run ? 'CONTINUE' : 'PLAY';
+  menuEl.classList.remove('hidden');
+}
+$('tabLogin').addEventListener('click', () => setAuthMode('login'));
+$('tabSignup').addEventListener('click', () => setAuthMode('signup'));
+$('authBtn').addEventListener('click', authSubmit);
+$('logoutBtn').addEventListener('click', logout);
+$('devBtn').addEventListener('click', () => openLab());
+
+// ======================================================================
+//  ONLINE  (connection to the game server)
+//  - other tanks/shapes/bullets are drawn slightly in the past (INTERP) and blended
+//    between server updates, so they move smoothly
+//  - YOUR tank moves instantly (prediction) and is quietly corrected by the server
+// ======================================================================
+const INTERP = 0.1;
+const NET = {ws:null, open:false, tries:0, offset:null, snaps:[], board:[], boardObj:new Map(), ents:new Map(),
+  myUid:0, joined:false, seq:0, pending:[], acc:0, errX:0, errY:0, camX:CX, camY:CY};
+function netStatus(text, ok){ const b = $('netBar'); b.textContent = text; b.classList.toggle('hidden', !text); b.classList.toggle('ok', !!ok); }
+function connect(){
+  netStatus(NET.tries ? 'Connection lost · reconnecting…' : 'Connecting to the game server…');
+  let ws;
+  try { ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws'); }
+  catch (e) { NET.tries++; setTimeout(connect, 2000); return; }
+  NET.ws = ws;
+  ws.onopen = () => {
+    NET.open = true; NET.tries = 0; netStatus('');
+    const tok = lsGet('bb_token', null);
+    if (tok) send({t:'resume', token:tok});
+    if (localMode) send({t:'local', on:true});
+    if (!menuEl.classList.contains('hidden')) showMenu();
+  };
+  ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (err) { return; } onNet(m); };
+  ws.onclose = () => {
+    const was = NET.open;
+    NET.open = false; NET.ws = null;
+    if (was) onDisconnect();
+    NET.tries++;
+    netStatus('Connection lost · reconnecting…');
+    setTimeout(connect, Math.min(6000, 600 * NET.tries));
+  };
+}
+function send(m){ if (NET.open && NET.ws && NET.ws.readyState === 1) NET.ws.send(JSON.stringify(m)); }
+function onDisconnect(){
+  NET.snaps = []; NET.offset = null; NET.ents.clear();
+  if (playing && !localMode) { endNetGame(); if (account) showMenu(); addFeed('Disconnected from the server', '#ff8f8f'); }
+  if (opening && opening.waiting) { opening = null; $('opener').classList.add('hidden'); shopMsg('Connection lost. No gems were spent.'); }
+  if (!menuEl.classList.contains('hidden')) showMenu();
+}
+function onNet(m){
+  switch (m.t) {
+    case 'hello':
+      applyRules(m.rules);
+      if (!isAdmin()) setCustom(m.custom, false);
+      break;
+    case 'auth':
+      if (m.ok) login(m);
+      else {
+        lsSet('bb_token', null);
+        if (!m.silent) $('authMsg').textContent = m.msg;
+        if (!account) showAuth();
+      }
+      break;
+    case 'acct':
+      ACCT = m.a; gemBalance = ACCT.gems;
+      if (!menuEl.classList.contains('hidden')) showMenu();
+      if (!shopEl.classList.contains('hidden')) { refreshGems(); if (shopTab === 'skins' && !opening) renderSkins(); }
+      break;
+    case 'custom':
+      if (m.full && !isAdmin()) break;
+      setCustom(m.data, !!m.full);
+      if (!labEl.classList.contains('hidden') && isAdmin()) selectTank(labSel && CUSTOM[labSel] ? labSel : null);
+      break;
+    case 'rules':
+      applyRules(m.data);
+      if (!labEl.classList.contains('hidden') && labTab === 'rules') renderRules();
+      break;
+    case 'joined':
+      NET.myUid = m.uid; NET.joined = true; NET.pending = []; NET.errX = NET.errY = 0; player = null;
+      if (m.welcome) addFeed(m.welcome, '#8ff08a');
+      break;
+    case 's': onSnap(m); break;
+    case 'feed': addFeed(m.m, m.c); break;
+    case 'gem': gemFx.push({x:m.x, y:m.y, n:m.n, t:gameTime}); break;
+    case 'dead': if (playing && !localMode) showNetDeath(m.info); break;
+    case 'left':
+      if (m.ok) { endNetGame(); showMenu(); } else addFeed(m.msg, '#ff8f8f');
+      break;
+    case 'crate': onCrateResult(m); break;
+    case 'kicked':
+      if (localMode) endLocal();
+      endNetGame(); account = null; ACCT = null; lsSet('bb_token', null);
+      showAuth(); $('authMsg').textContent = m.msg;
+      break;
+    case 'backup': downloadBackup(m.data); break;
+    case 'restored': { const f = $('fileMsg'); if (f) { f.textContent = 'Backup loaded on the server. It is live now.'; f.className = 'status ok'; } break; }
+  }
+}
+function myColor(){ return player ? player.color : currentSkin().base; }
+// how another tank looks to me: bots and plain skins are red; fancy skins show
+function tankLook(o, skinId){
+  if (o.uid === NET.myUid && player) { o.color = player.color; o.skin = player.skin; return; }
+  const sk = !o.isBot && SKIN_BY_ID[skinId];
+  if (sk && sk.paint) { o.color = sk.base; o.skin = sk; } else { o.color = COL.enemy; o.skin = null; }
+}
+function onSnap(m){
+  if (localMode) return;
+  const nowS = performance.now() / 1000, off = m.st - nowS;
+  if (NET.offset === null || off > NET.offset || Math.abs(off - NET.offset) > 1) NET.offset = off;
+  else NET.offset += (off - NET.offset) * 0.02;
+  m.mT = new Map(); for (const a of m.T) m.mT.set(a[0], a);
+  m.mS = new Map(); for (const a of m.S) m.mS.set(a[0], a);
+  m.mP = new Map(); for (const a of m.P) m.mP.set(a[0], a);
+  m.mF = new Map(); for (const a of m.F) m.mF.set(a[0], a);
+  const snaps = NET.snaps;
+  if (snaps.length && m.st <= snaps[snaps.length - 1].st) snaps.length = 0;   // server restarted: start over
+  snaps.push(m); if (snaps.length > 30) snaps.shift();
+  // scoreboard + minimap: every tank in the arena
+  const keep = new Set();
+  NET.board = m.L.map(a => {
+    let o = NET.boardObj.get(a[0]);
+    if (!o) NET.boardObj.set(a[0], o = {uid:a[0], type:'tank'});
+    keep.add(a[0]);
+    o.name = a[1]; o.level = a[2]; o.score = a[3]; o.cls = CLASSES[a[4]] ? a[4] : 'default'; o.isBot = !!a[6]; o.x = a[7]; o.y = a[8]; o.alive = true;
+    tankLook(o, a[5]);
+    return o;
+  });
+  for (const k of NET.boardObj.keys()) if (!keep.has(k)) NET.boardObj.delete(k);
+  if (m.me) applyMe(m);
+  else if (player && player.alive && NET.joined) myTankGone();
+}
+function applyMe(m){
+  const me = m.me;
+  if (!NET.joined || localMode) return;
+  if (!player || player.uid !== me.u) {
+    const skin = currentSkin();
+    player = newTank(playerName, false, skin.base);
+    player.uid = me.u; player.skin = skin; player.acctKey = account ? account.key : null; player.shield = 0; player.hpFrac = 1;
+    player.x = me.x; player.y = me.y; player.vx = me.vx; player.vy = me.vy;
+    NET.pending = []; NET.errX = NET.errY = 0;
+    cam.x = me.x; cam.y = me.y;
+    playing = true; deathInfo = null;
+  }
+  const p = player;
+  p.score = me.sc; p.stats = me.st; p.spent = me.sp; p.kills = me.k;
+  if (p.cls !== me.cls && CLASSES[me.cls]) setClass(p, me.cls);
+  refreshTank(p);   // level, size and max health from score + stats (same maths as the server)
+  p.combatUntil = gameTime + me.cb;
+  const ta = m.mT.get(me.u);
+  if (ta) {
+    const hp = ta[5] / 1000;
+    if (hp < p.hpFrac - 0.001) p.flash = 1;
+    p.hpFrac = hp; p.hp = hp * p.maxHp;
+    p.shield = ta[7] & 1 ? 1 : 0;
+    p.afterburn = ta[7] & 2 ? {until:gameTime + 0.25} : null;
+    const kb = ta[8] || 0;
+    for (let i = 0; i < 30; i++) if ((kb >> i & 1) && !((p.kickBits || 0) >> i & 1)) p.kick[i] = 1;
+    p.kickBits = kb;
+  }
+  // start from where the server says you are, then replay the moves it hasn't seen yet
+  const ox = p.x, oy = p.y;
+  p.x = me.x; p.y = me.y; p.vx = me.vx; p.vy = me.vy;
+  NET.pending = NET.pending.filter(q => q[0] > me.ack);
+  for (const q of NET.pending) moveStep(p, q[1], q[2], STEP);
+  const ex = ox - p.x, ey = oy - p.y;
+  if (ex * ex + ey * ey < 250 * 250) { NET.errX += ex; NET.errY += ey; } else { NET.errX = 0; NET.errY = 0; }
+}
+function myTankGone(){
+  player.alive = false;
+  pushFx(player, 0.35);
+  deathInfo = {x:player.x, y:player.y};
+}
+// one step of your own controls: move right away and tell the server
+function netInputStep(dt){
+  if (!player || !player.alive || !NET.joined || localMode) { NET.acc = 0; return; }
+  NET.acc += dt;
+  let n = 0;
+  while (NET.acc >= STEP && n < 8) {
+    NET.acc -= STEP; n++;
+    let ix = 0, iy = 0;
+    if (keys.KeyW || keys.ArrowUp) iy -= 1;
+    if (keys.KeyS || keys.ArrowDown) iy += 1;
+    if (keys.KeyA || keys.ArrowLeft) ix -= 1;
+    if (keys.KeyD || keys.ArrowRight) ix += 1;
+    if (autoSpin) player.angle += STEP * 1.4;
+    else player.angle = Math.atan2(mouse.y - H / 2, mouse.x - W / 2);
+    const fire = autoFire || (mouse.down && !mouse.onHud) || !!keys.Space;
+    moveStep(player, ix, iy, STEP);
+    NET.pending.push([++NET.seq, ix, iy]);
+    if (NET.pending.length > 240) NET.pending.shift();
+    send([NET.seq, ix, iy, Math.round(player.angle * 1000) / 1000, fire ? 1 : 0]);
+  }
+  if (n >= 8) NET.acc = 0;
+}
+// build what to draw this frame from the two server updates around "now - INTERP"
+function netBuild(dt){
+  const snaps = NET.snaps;
+  if (!snaps.length || NET.offset === null) { tanks = player && player.alive ? [player] : []; return; }
+  const rt = performance.now() / 1000 + NET.offset - INTERP;
+  let s0 = snaps[0], s1 = snaps[0];
+  if (rt >= snaps[snaps.length - 1].st) s0 = s1 = snaps[snaps.length - 1];
+  else for (let i = snaps.length - 2; i >= 0; i--) if (snaps[i].st <= rt) { s0 = snaps[i]; s1 = snaps[i + 1]; break; }
+  const a = s1 === s0 ? 1 : clamp((rt - s0.st) / (s1.st - s0.st), 0, 1);
+  gameTime = Math.max(gameTime, rt);
+  const L = (p, q) => p + (q - p) * a, LA = (p, q) => p + wrapA(q - p) * a;
+  const ents = NET.ents, seen = new Set(), newSnap = NET.lastS1 !== s1;
+  NET.lastS1 = s1;
+  const get = (uid, make) => { let e = ents.get(uid); if (!e) { e = make(); ents.set(uid, e); } seen.add(uid); return e; };
+  const T = [];
+  for (const c of s1.T) {
+    const uid = c[0];
+    if (uid === NET.myUid && player && player.alive) continue;
+    const b = s0.mT.get(uid) || c;
+    const e = get(uid, () => ({type:'tank', uid, kick:[], kickBits:0, flash:0, hpFrac:1, maxHp:1, mines:[]}));
+    e.x = L(b[1], c[1]); e.y = L(b[2], c[2]); e.angle = LA(b[3], c[3]); e.r = L(b[4], c[4]);
+    const hp = c[5] / 1000;
+    if (hp < e.hpFrac - 0.001) e.flash = 1;
+    e.hpFrac = hp; e.hp = hp;
+    const cls = CLASSES[c[6]] ? c[6] : 'default';
+    if (e.cls !== cls) { e.cls = cls; e.kick = []; }
+    e.shield = c[7] & 1 ? 1 : 0;
+    e.afterburn = c[7] & 2 ? {until:gameTime + 0.25} : null;
+    if (newSnap) { const kb = c[8] || 0; for (let i = 0; i < 30; i++) if ((kb >> i & 1) && !(e.kickBits >> i & 1)) e.kick[i] = 1; e.kickBits = kb; }
+    const bo = NET.boardObj.get(uid);
+    if (bo) { e.name = bo.name; e.level = bo.level; e.score = bo.score; e.color = bo.color; e.skin = bo.skin; e.isBot = bo.isBot; }
+    else { e.name = e.name || ''; e.level = e.level || 1; e.color = e.color || COL.enemy; }
+    e.alive = true;
+    T.push(e);
+  }
+  const S = [];
+  for (const c of s1.S) {
+    const uid = c[0], b = s0.mS.get(uid) || c, d = SHAPE[c[1]];
+    if (!d) continue;
+    const e = get(uid, () => ({type:'shape', uid, kind:c[1], R:d.R, r:d.R * d.cr, flash:0, hpFrac:1, maxHp:1, born:-99}));
+    e.x = L(b[2], c[2]); e.y = L(b[3], c[3]); e.rot = LA(b[4], c[4]);
+    const hp = c[5] / 1000;
+    if (hp < e.hpFrac - 0.001) e.flash = 1;
+    e.hpFrac = hp; e.hp = hp;
+    e.afterburn = c[6] ? {until:gameTime + 0.25} : null;
+    S.push(e);
+  }
+  const P = [];
+  for (const c of s1.P) {
+    const uid = c[0], b = s0.mP.get(uid), mine = c[1] === 1;
+    if (!b && !mine) continue;   // brand-new bullet: wait one update so it never stands still
+    const bb = b || c;
+    const e = get(uid, () => ({type:mine ? 'mine' : 'bullet', uid, age:0}));
+    e.x = L(bb[2], c[2]); e.y = L(bb[3], c[3]); e.r = c[4]; e.team = c[5];
+    e.color = c[5] === NET.myUid ? myColor() : COL.enemy;
+    e.life = L(bb[6], c[6]); e.age = 0;
+    if (mine) e.rot = LA(bb[7], c[7]);
+    P.push(e);
+  }
+  const F = [];
+  for (const c of s1.F) {
+    const uid = c[0], b = s0.mF.get(uid);
+    if (!b) continue;
+    const e = get(uid, () => ({type:'flame', uid, maxLife:1}));
+    e.x = L(b[1], c[1]); e.y = L(b[2], c[2]); e.r = L(b[3], c[3]); e.age = L(b[4], c[4]);
+    F.push(e);
+  }
+  // anything that vanished: little pop (it died, or left your view far off-screen)
+  for (const [uid, e] of ents) {
+    if (seen.has(uid)) continue;
+    if (e.type === 'tank') pushFx(e, 0.35);
+    else if (e.type === 'shape') pushFx(e, 0.25);
+    else if (e.type === 'bullet') pushFx(e, 0.15);
+    else if (e.type === 'mine') pushFx(e, 0.2);
+    ents.delete(uid);
+  }
+  for (const e of T) { for (let i = 0; i < e.kick.length; i++) e.kick[i] = Math.max(0, (e.kick[i] || 0) - dt * 7); e.flash = Math.max(0, e.flash - dt * 6); }
+  for (const e of S) e.flash = Math.max(0, e.flash - dt * 6);
+  if (player && player.alive) {
+    for (let i = 0; i < player.kick.length; i++) player.kick[i] = Math.max(0, (player.kick[i] || 0) - dt * 7);
+    player.flash = Math.max(0, player.flash - dt * 6);
+    T.push(player);
+  }
+  tanks = T; shapes = S; projs = P; flames = F;
+  NET.camX = L(s0.cx, s1.cx); NET.camY = L(s0.cy, s1.cy);
+  for (const f of fx) f.t += dt;
+  fx = fx.filter(f => f.t < f.dur);
+}
+
+// ======================================================================
+//  GAME FLOW
+// ======================================================================
+// ---- Sandbox / Test drive: the whole arena runs here in the browser (offline practice)
+HOOKS.beforeUpdate = dt => {
+  if (!player || !player.alive) return;
+  let ix = 0, iy = 0;
+  if (keys.KeyW || keys.ArrowUp) iy -= 1;
+  if (keys.KeyS || keys.ArrowDown) iy += 1;
+  if (keys.KeyA || keys.ArrowLeft) ix -= 1;
+  if (keys.KeyD || keys.ArrowRight) ix += 1;
+  player.input.x = ix; player.input.y = iy;
+  if (autoSpin) player.angle += dt * 1.4;
+  else {
+    const wx = cam.x + (mouse.x - W / 2) / cam.zoom, wy = cam.y + (mouse.y - H / 2) / cam.zoom;
+    player.angle = Math.atan2(wy - player.y, wx - player.x);
+  }
+  player.firing = autoFire || (mouse.down && !mouse.onHud) || !!keys.Space;
+};
+HOOKS.tankDeath = (v, k, killer) => {
+  if (k && k === player) addFeed(`You destroyed ${v.name}!`, COL.player);
+  if (v === player) {
+    bestScore = Math.max(bestScore, v.score);
+    deathInfo = {killer, score:v.score, level:v.level, cls:CLASSES[v.cls].name, kills:v.kills, time:gameTime - v.born, at:gameTime + 0.9, shown:false, x:v.x, y:v.y};
+  } else if (player && player.alive && k && k !== player && v.isBot && v.level >= 30) addFeed(`${k.name} destroyed ${v.name}`, '#9aa4bf');
+};
+HOOKS.afterUpdate = () => {
+  if (deathInfo && deathInfo.at && !deathInfo.shown && gameTime >= deathInfo.at) {
+    deathInfo.shown = true;
+    fillDeath({killer:deathInfo.killer, score:deathInfo.score, level:deathInfo.level, cls:deathInfo.cls, kills:deathInfo.kills, time:deathInfo.time, best:bestScore});
+  }
+};
+function startLocal(){
+  send({t:'local', on:true});
+  localMode = true; playing = true;
+  resetWorld(); humanSlots = 1; initWorld();
+  spawnPlayer();
+}
+function endLocal(){
+  localMode = false; playing = false; player = null; deathInfo = null;
+  resetWorld(); feed.length = 0; NET.ents.clear();
+  send({t:'local', on:false});
+}
+function spawnPlayer(){
+  const keep = deathInfo && deathInfo.score ? Math.floor(deathInfo.score * RULES.keepScore / 100) : 0;
+  const skin = currentSkin();
+  player = newTank(playerName, false, skin.base);
+  player.skin = skin;
+  player.acctKey = account ? account.key : null;
+  player.score = Math.max(keep, lvlScore(clamp(Math.round(RULES.startLevel), 1, MAXLVL)));
+  if (testDrive && CLASSES.__test) {
+    player.score = Math.max(player.score, lvlScore(CLASSES.__test.tier));
+    setClass(player, '__test');
+  }
+  refreshTank(player); player.hp = player.maxHp;
+  placeTank(player);
+  tanks.push(player);
+  cam.x = player.x; cam.y = player.y;
+  deathInfo = null;
+  if (testDrive) addFeed('Test drive: ' + CLASSES.__test.name + '  ·  Esc = back to Tank Lab', '#ffd85a');
+  else addFeed('Sandbox: offline practice, nothing is saved', '#ffd85a');
+}
+function startGame(test, fresh){
+  if (!account) return;
+  testDrive = !!test;
+  sandbox = testDrive || $('sandboxChk').checked;
+  if (localMode) endLocal();
+  authEl.classList.add('hidden'); menuEl.classList.add('hidden'); deathEl.classList.add('hidden'); labEl.classList.add('hidden'); shopEl.classList.add('hidden');
+  autoFire = false; autoSpin = false;
+  deathInfo = null; feed.length = 0;
+  if (sandbox) { startLocal(); cv.focus(); return; }
+  if (!NET.open) { showMenu(); return; }
+  playing = true; NET.joined = false; player = null;
+  send({t:'play', fresh:!!fresh});
+  cv.focus();
+}
+function endNetGame(){
+  playing = false; NET.joined = false; player = null; deathInfo = null; NET.pending = [];
+  deathEl.classList.add('hidden');
+}
+function leaveToMenu(){
+  if (!player || !player.alive) return;
+  if (localMode) { endLocal(); if (testDrive && isAdmin()) openLab(); else showMenu(); return; }
+  send({t:'leave'});   // the server checks the combat timer and saves your level
+}
+$('newRunBtn').addEventListener('click', () => {
+  if (confirm('Start a new run? Your saved run will be deleted.')) startGame(false, true);
+});
+
+// ======================================================================
+//  SKINS SHOP
+// ======================================================================
+let shopTab = 'crates', opening = null, shopCanvases = [], shopMsgTimer = 0;
+$('menuSkinCv').width = 184; $('menuSkinCv').height = 184;
+$('revealCv').width = 480; $('revealCv').height = 480;
+function shopMsg(t){ const m = $('shopMsg'); m.textContent = t; clearTimeout(shopMsgTimer); shopMsgTimer = setTimeout(() => { m.textContent = ''; }, 3500); }
+function openShop(){
+  if (!account) return;
+  menuEl.classList.add('hidden'); shopEl.classList.remove('hidden');
+  setShopTab(shopTab);
+}
+function closeShop(){
+  if (opening && !$('reveal').classList.contains('hidden')) closeOpener();
+  if (opening) return;   // still spinning
+  showMenu();
+}
+function refreshGems(){
+  $('shopGems').textContent = gemBalance.toLocaleString();
+  $('menuGems').textContent = gemBalance.toLocaleString();
+  const a = getAcct();
+  $('skinCount').textContent = a ? `(${a.skins.length}/${SKINS.length})` : '';
+  document.querySelectorAll('#shopCrates .buy').forEach(b => b.classList.toggle('cant', gemBalance < +b.dataset.cost));
+}
+function setShopTab(t){
+  shopTab = t;
+  $('shopTabCrates').classList.toggle('on', t === 'crates');
+  $('shopTabSkins').classList.toggle('on', t === 'skins');
+  $('shopCrates').classList.toggle('hidden', t !== 'crates');
+  $('shopSkins').classList.toggle('hidden', t !== 'skins');
+  if (t === 'crates') renderCrates(); else renderSkins();
+  refreshGems();
+}
+function renderCrates(){
+  const box = $('shopCrates'); box.textContent = '';
+  for (const cr of CRATES) {
+    const odds = el('div', {class:'odds'});
+    for (const k in cr.odds) odds.append(el('div', null, el('span', {style:`color:${RARITY[k].color}`}, RARITY[k].name), el('b', null, cr.odds[k] + '%')));
+    const buy = el('button', {class:'buy'}, el('span', {class:'gemIco'}), String(cr.cost));
+    buy.dataset.cost = cr.cost;
+    const card = el('div', {class:'crate', style:`--c:${cr.color}`},
+      el('div', {class:'crateArt'}, el('div', {class:'box'}), el('div', {class:'lid'}), el('div', {class:'band'}), el('div', {class:'lock'})),
+      el('div', {class:'crateName'}, cr.name), odds, buy);
+    card.addEventListener('click', () => buyCrate(cr));
+    box.append(card);
+  }
+}
+function renderSkins(){
+  const grid = $('skinGrid'); grid.textContent = ''; shopCanvases = [];
+  const a = getAcct(); if (!a) return;
+  for (const s of SKINS) {
+    const owned = a.skins.includes(s.id), R = RARITY[s.rarity];
+    const cv2 = el('canvas', {width:220, height:220});
+    drawSkinPreview(cv2, s);
+    if (owned) shopCanvases.push({cv:cv2, skin:s});
+    const card = el('div', {class:'skinCard' + (owned ? '' : ' locked'), style:`--rc:${R.color}`},
+      a.skin === s.id ? el('span', {class:'eq'}, 'EQUIPPED') : null,
+      cv2, el('div', {class:'sn'}, owned ? s.name : '???'), el('div', {class:'sr'}, R.name));
+    card.addEventListener('click', () => {
+      if (!owned) { shopMsg(`Locked. ${R.name.toLowerCase()} skins come from crates.`); return; }
+      equipSkin(s.id); shopMsg(`Equipped ${s.name}!`);
+    });
+    grid.append(card);
+  }
+}
+function equipSkin(id){
+  if (!ACCT || !ACCT.skins.includes(id)) return;
+  ACCT.skin = id;   // show it right away; the server confirms
+  send({t:'equip', id});
+  if (shopTab === 'skins') renderSkins();
+}
+// the server rolls the crate and takes the gems; the reel just shows the result
+function buyCrate(cr){
+  if (opening) return;
+  const a = getAcct(); if (!a) return;
+  if ((a.gems || 0) < cr.cost) { shopMsg(`You need ${cr.cost - (a.gems || 0)} more gems. Destroy tanks to earn gems (higher level = more gems)!`); return; }
+  if (!NET.open) { shopMsg('Not connected to the server.'); return; }
+  opening = {cr, waiting:true};
+  send({t:'crate', id:cr.id});
+}
+function onCrateResult(m){
+  if (!opening || !opening.waiting) return;
+  const cr = opening.cr;
+  opening = null;
+  if (!m.ok) { shopMsg(m.msg); return; }
+  const prize = SKIN_BY_ID[m.prize];
+  if (!prize) return;
+  startReel(cr, prize, m.isNew);
+}
+function startReel(cr, prize, isNew){
+  opening = {cr, prize, isNew};
+  $('opener').classList.remove('hidden'); $('reelBox').classList.remove('hidden'); $('reveal').classList.add('hidden');
+  $('reelTitle').textContent = 'Opening ' + cr.name + '…';
+  const reel = $('reel'); reel.textContent = '';
+  reel.style.transition = 'none'; reel.style.transform = 'translateX(0px)';
+  const N = 52, WIN = 44, TW = 140;
+  for (let i = 0; i < N; i++) {
+    const s = i === WIN ? prize : rollCrate(cr);
+    const c = el('canvas', {width:192, height:192});
+    drawSkinPreview(c, s);
+    reel.append(el('div', {class:'rtile', style:`--rc:${RARITY[s.rarity].color}`}, c, el('div', null, s.name)));
+  }
+  const wrapW = $('reelBox').querySelector('.reelWrap').clientWidth || 800;
+  const target = WIN * TW + 66 - wrapW / 2 + (Math.random() - 0.5) * 100;
+  reel.offsetWidth;   // apply the reset before animating
+  requestAnimationFrame(() => {
+    reel.style.transition = 'transform 5.2s cubic-bezier(.1,.72,.12,1)';
+    reel.style.transform = `translateX(${-target}px)`;
+  });
+  opening.timer = setTimeout(showReveal, 5500);
+}
+function showReveal(){
+  if (!opening) return;
+  const {prize, isNew} = opening, R = RARITY[prize.rarity];
+  $('reelBox').classList.add('hidden');
+  const rv = $('reveal');
+  rv.classList.remove('hidden'); rv.style.setProperty('--rc', R.color);
+  rv.style.animation = 'none'; rv.offsetWidth; rv.style.animation = '';
+  $('revealRarity').textContent = R.name; $('revealRarity').style.color = R.color;
+  $('revealName').textContent = prize.name;
+  $('revealNote').textContent = isNew ? '★ NEW SKIN UNLOCKED! ★' : `You already had this one: +${R.refund} gems back`;
+  $('revealNote').style.color = isNew ? '#8ff08a' : '#5fe3ff';
+  $('revealEquip').classList.toggle('hidden', currentSkin().id === prize.id);
+  opening.revealed = true;
+}
+function closeOpener(){
+  if (opening) clearTimeout(opening.timer);
+  opening = null;
+  $('opener').classList.add('hidden');
+  if (shopTab === 'skins') renderSkins();
+  refreshGems();
+}
+$('shopBtn').addEventListener('click', openShop);
+$('shopClose').addEventListener('click', closeShop);
+$('shopTabCrates').addEventListener('click', () => { if (!opening) setShopTab('crates'); });
+$('shopTabSkins').addEventListener('click', () => { if (!opening) setShopTab('skins'); });
+$('revealEquip').addEventListener('click', () => { const p = opening && opening.prize; closeOpener(); if (p) { equipSkin(p.id); shopMsg(`Equipped ${p.name}!`); } });
+$('revealAgain').addEventListener('click', () => { const cr = opening && opening.cr; closeOpener(); if (cr) buyCrate(cr); });
+$('revealClose').addEventListener('click', closeOpener);
+// animated previews (menu tank, owned skins, prize reveal)
+function animateUi(now){
+  const t = now / 1000;
+  if (!menuEl.classList.contains('hidden') && account) drawSkinPreview($('menuSkinCv'), currentSkin(), -0.35 + Math.sin(t * 0.8) * 0.5);
+  if (!shopEl.classList.contains('hidden')) {
+    if (shopTab === 'skins' && !opening) for (const s of shopCanvases) drawSkinPreview(s.cv, s.skin, -0.35 + Math.sin(t * 0.8) * 0.3);
+    if (opening && opening.revealed) drawSkinPreview($('revealCv'), opening.prize, t * 0.9);
+  }
+}
+// death screen: info = {killer, score, level, cls, kills, time, best}
+function fillDeath(info){
+  bestScore = Math.max(bestScore, info.best || 0);
+  $('killedBy').innerHTML = 'You were destroyed by <b></b>';
+  document.querySelector('#killedBy b').textContent = info.killer;
+  $('dScore').textContent = Math.floor(info.score).toLocaleString();
+  $('dLevel').textContent = info.level;
+  $('dTank').textContent = info.cls;
+  $('dKills').textContent = info.kills;
+  const s = Math.floor(info.time);
+  $('dTime').textContent = s >= 60 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${s}s`;
+  $('dBest').textContent = Math.floor(sandbox ? bestScore : info.best || 0).toLocaleString();
+  deathEl.classList.remove('hidden');
+}
+function showNetDeath(info){
+  deathInfo = deathInfo || {};
+  fillDeath(info);
+}
+$('playBtn').addEventListener('click', () => startGame(false));
+$('respawnBtn').addEventListener('click', () => {
+  deathEl.classList.add('hidden'); autoFire = false; autoSpin = false;
+  if (localMode) {
+    tanks = tanks.filter(t => t !== player);
+    spawnPlayer();
+    return;
+  }
+  if (!NET.open) { endNetGame(); showMenu(); return; }
+  playing = true; NET.joined = false; player = null; deathInfo = null; feed.length = 0;
+  send({t:'play'});
+});
+$('menuBtn').addEventListener('click', () => {
+  deathEl.classList.add('hidden');
+  if (localMode) { endLocal(); if (testDrive && isAdmin()) openLab(); else showMenu(); return; }
+  send({t:'menu'});
+  endNetGame();
+  showMenu();
+});
+
+// ======================================================================
+//  TANK LAB  (admin only: @Ur_Fries)
+// ======================================================================
+let labSel = null, labBarrel = 0, labAcc = 0, labTab = 'tanks', ringN = 4;
+const prev = {bt:[], kick:[], parts:[], fire:true, mx:null, my:null, ang:0, last:0};
+const TANK_FIELDS = [
+  {key:'reload',    label:'Reload time (seconds)',        min:0.05, max:8,    step:0.05},
+  {key:'flameRate', label:'Flame puff spacing (seconds)', min:0.02, max:0.3,  step:0.005},
+  {key:'maxMines',  label:'Max mines on the ground',      min:1,    max:60,   step:1},
+  {key:'fov',       label:'Field of view',                min:0.6,  max:2,    step:0.05},
+  {key:'spd',       label:'Movement speed ×',             min:0.3,  max:2.5,  step:0.05},
+  {key:'size',      label:'Body size ×',                  min:0.5,  max:2.5,  step:0.05},
+  {key:'hpMul',     label:'Max health ×',                 min:0.25, max:5,    step:0.05},
+  {key:'bodyMul',   label:'Body damage ×',                min:0,    max:10,   step:0.1},
+];
+const BF = (key, label, min, max, step, kinds) => ({key, label, min, max, step, kinds});
+const BARREL_FIELDS = [
+  {key:'fire', label:'Shoots (off = looks only, never fires)', type:'bool', kinds:'gfm'},
+  BF('a', 'Angle (degrees)', -180, 180, 1, 'gfm'),
+  BF('y', 'Side offset', -2, 2, 0.02, 'gfm'),
+  BF('x', 'Base distance out from the middle (for bent barrels)', 0, 4, 0.05, 'gfm'),
+  BF('len', 'Barrel length', 0.5, 4, 0.05, 'gfm'),
+  BF('w', 'Barrel width', 0.15, 2.5, 0.02, 'gfm'),
+  BF('w2', 'Muzzle width (0 = straight)', 0, 3, 0.05, 'g'),
+  BF('w2', 'Nozzle width', 0.2, 3, 0.05, 'f'),
+  BF('delay', 'Fire delay (part of reload)', 0, 1, 0.05, 'gfm'),
+  BF('dmg', 'Damage ×', 0.05, 20, 0.05, 'gfm'),
+  BF('pen', 'Bullet penetration ×', 0.1, 30, 0.1, 'g'),
+  BF('pen', 'Mine toughness ×', 0.1, 30, 0.1, 'm'),
+  BF('spd', 'Projectile speed ×', 0.1, 4, 0.05, 'gfm'),
+  BF('size', 'Projectile size ×', 0.2, 4, 0.05, 'gfm'),
+  BF('life', 'Bullet range ×', 0.1, 5, 0.05, 'g'),
+  BF('life', 'Flame length ×', 0.2, 4, 0.05, 'f'),
+  BF('mlife', 'Mine lifetime (seconds)', 2, 60, 1, 'm'),
+  BF('fric', 'Mine glide (higher = slides further)', 0.85, 0.99, 0.005, 'm'),
+  BF('spread', 'Spread (degrees)', 0, 90, 0.5, 'gf'),
+  BF('count', 'Bullets per shot', 1, 30, 1, 'g'),
+  BF('spdVar', 'Bullet speed randomness', 0, 0.6, 0.02, 'g'),
+  {key:'anim', label:'Recoil when firing (barrel kicks back + pushes tank)', type:'bool', kinds:'gfm'},
+  BF('recoil', 'Recoil strength', 0, 15, 0.1, 'gfm'),
+  BF('knock', 'Knockback ×', 0, 8, 0.1, 'g'),
+  BF('splitN', 'Splits into pieces (0 = off)', 0, 16, 1, 'g'),
+  BF('splitDmg', 'Split piece damage ×', 0.05, 5, 0.05, 'g'),
+];
+const KIND_CH = {gun:'g', flame:'f', mine:'m'}, KIND_NAME = {gun:'Gun', flame:'Flame', mine:'Mine'};
+
+function numField(f, get, set){
+  const v = get();
+  const range = el('input', {type:'range', min:f.min, max:f.max, step:f.step});
+  const num = el('input', {type:'number', min:f.min, max:f.max, step:f.step});
+  range.value = v; num.value = v;
+  range.addEventListener('input', () => { num.value = range.value; set(+range.value); });
+  num.addEventListener('change', () => { const x = clamp(+num.value || 0, f.min, f.max); num.value = x; range.value = x; set(x); });
+  return el('div', {class:'fld'}, el('label', null, f.label), range, num);
+}
+const curEntry = () => labSel && CUSTOM[labSel] ? CUSTOM[labSel] : null;
+function labStatus(text, kind){ const s = $('labStatusLine'); if (s) { s.textContent = text; s.className = 'status ' + (kind || ''); } }
+// Lab tanks are stored on the server: every change is sent there (and published ones go live for everyone)
+let saveTimer = 0;
+function saveCustom(){
+  clearTimeout(saveTimer); saveTimer = 0;
+  if (!NET.open) { labStatus('Not connected to the server: this change is not saved yet. It will be sent when you change something after reconnecting.', 'err'); return; }
+  send({t:'custom', data:CUSTOM});
+}
+function saveCustomSoon(){ clearTimeout(saveTimer); saveTimer = setTimeout(saveCustom, 400); }
+function liveState(c){ return !c.live ? 'draft' : JSON.stringify(c.live) === JSON.stringify(c.def) ? 'live' : 'changed'; }
+function onEdit(structural){
+  const c = curEntry(); if (!c) return;
+  c.updated = Date.now();
+  delete c.fresh;   // a built-in you opened only gets kept once you change something
+  CLASSES.__preview = compileDef(c.def);
+  if (prev.bt.length !== CLASSES.__preview.barrels.length) prev.bt = [];
+  saveCustomSoon();
+  renderInfo();
+  if (structural) renderEditor(); else refreshStatus();
+  renderList();
+}
+function refreshStatus(){
+  const c = curEntry(); if (!c) return;
+  const st = liveState(c), pb = $('pubBtn'), ub = $('unpubBtn');
+  if (pb) { pb.textContent = st === 'draft' ? 'Publish to game' : 'Publish changes'; pb.disabled = st === 'live'; }
+  if (ub) ub.disabled = st === 'draft';
+  if (isBuiltinEdit(c)) {
+    const orig = BASE_CLASS[c.base].name;
+    if (st === 'draft') labStatus(`Built-in tank: the game still uses the original ${orig}. Publish to replace it for everyone (bots too).`, '');
+    else if (st === 'changed') labStatus(`Your edit of ${orig} is live, but you have changes that are not published yet.`, 'warn');
+    else labStatus(`Live: your version replaces the original ${orig} everywhere, bots too. "Unpublish" puts the original back.`, 'ok');
+    return;
+  }
+  const parentOk = CLASSES[c.def.parent] && c.def.parent[0] !== '_';
+  if (!parentOk) labStatus(`"${tankName(c.def.parent)}" is not published yet, so this tank can't be reached in the upgrade tree.`, 'warn');
+  else if (st === 'draft') labStatus('Draft: only you can see it. Publish to add it to the game.', '');
+  else if (st === 'changed') labStatus('Live in the game, but you have changes that are not published yet.', 'warn');
+  else if (c.vis === 'private') labStatus(`Live (private): unlocks at Lvl ${CLASSES[labSel].tier} from ${tankName(c.def.parent)} for @Ur_Fries + ${(c.allow || []).filter(k => k !== ADMIN_KEY).length} listed player(s). Bots can't use it.`, 'ok');
+  else labStatus(`Live (public): unlocks at Lvl ${CLASSES[labSel].tier} from ${tankName(c.def.parent)}. Bots can pick it too.`, 'ok');
+}
+
+function openLab(){
+  if (!isAdmin()) return;
+  authEl.classList.add('hidden'); menuEl.classList.add('hidden'); deathEl.classList.add('hidden');
+  labEl.classList.remove('hidden');
+  $('labUser').textContent = '@' + account.name;
+  if (!curEntry()) {
+    const ids = Object.keys(CUSTOM).sort((a, b) => CUSTOM[b].updated - CUSTOM[a].updated);
+    labSel = ids[0] || null;
+  }
+  selectTank(labSel);
+  setLabTab(labTab);
+}
+function setLabTab(t){
+  labTab = t;
+  $('labTabTanks').classList.toggle('on', t === 'tanks');
+  $('labTabRules').classList.toggle('on', t === 'rules');
+  $('labTanks').classList.toggle('hidden', t !== 'tanks');
+  $('labRules').classList.toggle('hidden', t !== 'rules');
+  if (t === 'rules') renderRules();
+}
+// built-ins opened but never changed are not kept
+function pruneFresh(keep){
+  let n = 0;
+  for (const id in CUSTOM) if (CUSTOM[id].fresh && id !== keep) { delete CUSTOM[id]; n++; }
+  if (n) saveCustom();
+}
+function editBuiltin(k){
+  let id = overrideOf(k);
+  if (!id) {
+    id = 'c_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    CUSTOM[id] = {base:k, def:classToRaw(k, BASE_CLASS[k], false), live:null, vis:'public', allow:[], author:account ? account.name : '', updated:Date.now(), fresh:true};
+  }
+  selectTank(id);
+}
+function selectTank(id){
+  pruneFresh(id);
+  labSel = id && CUSTOM[id] ? id : null;
+  labBarrel = 0; prev.bt = []; prev.parts = [];
+  if (labSel) CLASSES.__preview = compileDef(CUSTOM[labSel].def); else delete CLASSES.__preview;
+  renderList(); renderEditor(); renderInfo();
+}
+function labNewTank(def){
+  const id = 'c_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  CUSTOM[id] = {def:def || blankDef(), live:null, author:account ? account.name : '', updated:Date.now()};
+  saveCustom();
+  selectTank(id);
+}
+function renderList(){
+  const L = $('labList'); L.textContent = '';
+  L.append(el('button', {onclick:() => labNewTank()}, '+ New tank'));
+  const sel = el('select', null, el('option', {value:''}, 'Start from a built-in tank…'));
+  for (const k of BASE_KEYS) sel.append(el('option', {value:k}, CLASSES[k].name + ' (Lvl ' + CLASSES[k].tier + ')'));
+  sel.addEventListener('change', () => { if (sel.value) labNewTank(classToRaw(sel.value)); });
+  L.append(sel);
+  L.append(el('div', {class:'lh'}, 'YOUR TANKS'));
+  const ids = Object.keys(CUSTOM).filter(id => !CUSTOM[id].base).sort((a, b) => CUSTOM[b].updated - CUSTOM[a].updated);
+  if (!ids.length) L.append(el('div', {class:'empty'}, 'No custom tanks yet. Make one, or start from a built-in tank.'));
+  for (const id of ids) {
+    const c = CUSTOM[id], st = liveState(c);
+    L.append(el('div', {class:'item' + (id === labSel ? ' on' : ''), onclick:() => selectTank(id)},
+      el('b', null, (c.vis === 'private' ? '🔒 ' : '') + (c.def.name || 'Untitled')),
+      el('span', {class:'pill ' + (st === 'live' ? 'pub' : st === 'changed' ? 'chg' : 'draft')}, st === 'live' ? (c.vis === 'private' ? 'PRIVATE' : 'LIVE') : st === 'changed' ? 'EDITED' : 'DRAFT'),
+      el('small', null, `Lvl ${c.def.tier} · from ${tankName(c.def.parent)} · ${(c.def.barrels || []).length} barrels`)));
+  }
+  // every tank already in the game: click to edit it directly
+  L.append(el('div', {class:'lh'}, 'GAME TANKS (click to edit)'));
+  const order = BASE_KEYS.slice().sort((a, b) => (BASE_CLASS[a].tier || 1) - (BASE_CLASS[b].tier || 1));
+  for (const k of order) {
+    const id = overrideOf(k), c = id ? CUSTOM[id] : null, st = c && !c.fresh ? liveState(c) : null;
+    const pill = !st ? el('span', {class:'pill orig'}, 'ORIGINAL')
+      : el('span', {class:'pill ' + (st === 'live' ? 'pub' : st === 'changed' ? 'chg' : 'draft')}, st === 'live' ? 'EDITED' : st === 'changed' ? 'UNPUBLISHED' : 'DRAFT');
+    const src = c && !c.fresh ? c.def : null;
+    L.append(el('div', {class:'item' + (id && id === labSel ? ' on' : ''), onclick:() => editBuiltin(k)},
+      el('b', null, src ? src.name : BASE_CLASS[k].name), pill,
+      el('small', null, `Lvl ${src ? src.tier : BASE_CLASS[k].tier || 1}${PARENT[k] ? ' · from ' + tankName(PARENT[k]) : ''} · ${src ? (src.barrels || []).length : BASE_CLASS[k].barrels.length} barrels`)));
+  }
+}
+function renderEditor(){
+  const E = $('labEdit'); E.textContent = '';
+  const c = curEntry();
+  if (!c) { E.append(el('div', {class:'empty'}, 'Pick a tank on the left, or make a new one.')); return; }
+  const d = c.def;
+  if (!Array.isArray(d.barrels)) d.barrels = [];
+  labBarrel = clamp(labBarrel, 0, Math.max(0, d.barrels.length - 1));
+
+  const builtin = isBuiltinEdit(c);
+  // name + actions
+  E.append(el('div', {class:'sec'}, builtin ? 'GAME TANK: ' + BASE_CLASS[c.base].name.toUpperCase() : 'TANK'));
+  const nm = el('input', {type:'text', maxLength:20, value:d.name || ''});
+  nm.addEventListener('input', () => { d.name = nm.value.slice(0, 20); onEdit(false); });
+  E.append(nm);
+  E.append(el('div', {class:'acts'},
+    el('button', {id:'pubBtn', onclick:publishTank}, 'Publish'),
+    el('button', {id:'unpubBtn', class:'grey', onclick:unpublishTank}, builtin ? 'Unpublish (use original)' : 'Unpublish'),
+    el('button', {class:'gold', onclick:() => { CLASSES.__test = compileDef(d); startGame(true); }}, 'Test drive'),
+    el('button', {class:'grey', onclick:() => openModal('export')}, 'Export'),
+    el('button', {class:'grey', onclick:() => openModal('import')}, 'Import'),
+    el('button', {class:'grey', onclick:() => labNewTank(JSON.parse(JSON.stringify(Object.assign({}, d, {name:(d.name + (builtin ? ' Copy' : ' 2')).slice(0, 20)}))))}, builtin ? 'Copy as new tank' : 'Duplicate'),
+    builtin
+      ? el('button', {class:'red', onclick:restoreBuiltin}, 'Restore original')
+      : el('button', {class:'red', onclick:deleteTank}, 'Delete')));
+  E.append(el('div', {id:'labStatusLine', class:'status'}));
+
+  // who can use it (built-in tanks are always for everyone)
+  if (!builtin) {
+  E.append(el('div', {class:'sec'}, 'WHO CAN USE IT'));
+  const priv = c.vis === 'private';
+  const setVis = v => { c.vis = v; if (!Array.isArray(c.allow)) c.allow = []; saveCustom(); if (c.live) rebuildTree(); renderEditor(); renderList(); };
+  E.append(el('div', {class:'visRow'},
+    el('button', {class:'visBtn' + (!priv ? ' on' : ''), onclick:() => setVis('public')}, el('b', null, 'PUBLIC'), el('span', null, 'Everyone + bots')),
+    el('button', {class:'visBtn' + (priv ? ' on' : ''), onclick:() => setVis('private')}, el('b', null, 'PRIVATE'), el('span', null, 'Only players you list'))));
+  if (priv) {
+    const allow = Array.isArray(c.allow) ? c.allow : (c.allow = []);
+    const inp = el('input', {type:'text', maxLength:17, placeholder:'Type a username, then Add'});
+    const msg = el('div', {class:'status'});
+    const add = () => {
+      const k = cleanName(inp.value).toLowerCase();
+      if (!/^[a-z0-9_]{3,16}$/.test(k)) { msg.textContent = 'Usernames are 3-16 letters, numbers or _'; msg.className = 'status err'; return; }
+      if (!allow.includes(k)) allow.push(k);
+      saveCustom(); if (c.live) rebuildTree(); renderEditor();
+    };
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') add(); });
+    E.append(el('div', {class:'addRow'}, inp, el('button', {onclick:add}, 'Add')));
+    const list = el('div', {class:'chips'});
+    list.append(el('span', {class:'uchip admin'}, '@Ur_Fries (admin, always)'));
+    for (const k of allow) {
+      if (k === ADMIN_KEY) continue;
+      list.append(el('span', {class:'uchip'}, '@' + k,
+        el('i', {onclick:() => { allow.splice(allow.indexOf(k), 1); saveCustom(); if (c.live) rebuildTree(); renderEditor(); }}, '×')));
+    }
+    E.append(list, msg);
+  }
+  }
+
+  // upgrade path
+  E.append(el('div', {class:'sec'}, 'UPGRADE PATH'));
+  if (builtin) {
+    const p = PARENT[c.base];
+    E.append(el('p', {class:'hint'}, p ? `Upgrades from ${tankName(p)}. Game tanks keep their place in the upgrade tree; you can change the level it unlocks at.` : 'This is the starting tank everyone spawns as.'));
+    if (p) E.append(numField({label:'Unlock level', min:1, max:60, step:1}, () => d.tier, v => { d.tier = v; onEdit(false); }));
+  } else {
+    const ps = el('select');
+    const opts = BASE_KEYS.concat(Object.keys(CUSTOM).filter(id => !CUSTOM[id].base));
+    for (const k of opts) {
+      if (k === labSel || chainHas(k, labSel)) continue;
+      const draft = CUSTOM[k] && !CUSTOM[k].live;
+      ps.append(el('option', {value:k}, 'Upgrades from: ' + tankName(k) + (CUSTOM[k] ? ' (custom' + (draft ? ', draft)' : ')') : '')));
+    }
+    ps.value = d.parent;
+    if (ps.value !== d.parent) { d.parent = 'default'; ps.value = 'default'; }
+    ps.addEventListener('change', () => { d.parent = ps.value; onEdit(false); });
+    E.append(ps);
+    E.append(numField({label:'Unlock level', min:1, max:60, step:1}, () => d.tier, v => { d.tier = v; onEdit(false); }));
+  }
+
+  // body
+  E.append(el('div', {class:'sec'}, 'BODY & WEAPON TIMING'));
+  for (const f of TANK_FIELDS) E.append(numField(f, () => d[f.key] ?? blankDef()[f.key], v => { d[f.key] = v; onEdit(false); }));
+
+  // stat scaling for THIS tank only
+  E.append(el('div', {class:'sec'}, 'STAT SCALING (this tank only)'));
+  E.append(el('p', {class:'hint'}, '1 = normal. 2 = every upgrade point in that stat counts double on this tank. 0 = that stat does nothing. (The base amount one point gives is in World Rules.)'));
+  if (!d.statMul || typeof d.statMul !== 'object') d.statMul = Object.assign({}, NO_STATMUL);
+  for (const s of STATS) E.append(numField({label:s.name + ' scaling ×', min:0, max:5, step:0.05},
+    () => d.statMul[s.key] ?? 1, v => { d.statMul[s.key] = v; onEdit(false); }));
+  E.append(el('div', {class:'tools'}, el('button', {class:'grey', onclick:() => { d.statMul = Object.assign({}, NO_STATMUL); onEdit(true); }}, 'Reset stat scaling to 1')));
+
+  // barrels
+  E.append(el('div', {class:'sec'}, `BARRELS (${d.barrels.length}/24)`));
+  const full = d.barrels.length >= 24;
+  E.append(el('div', {class:'tools'},
+    el('button', {disabled:full, onclick:() => addBarrel('gun')}, '+ Gun'),
+    el('button', {disabled:full, onclick:() => addBarrel('flame')}, '+ Flame'),
+    el('button', {disabled:full, onclick:() => addBarrel('mine')}, '+ Mine')));
+  const chips = el('div', {class:'chips'});
+  d.barrels.forEach((b, i) => chips.append(el('span', {class:'chip ' + KIND_CH[b.kind] + (i === labBarrel ? ' on' : ''), onclick:() => { labBarrel = i; renderEditor(); }}, `${i + 1}. ${KIND_NAME[b.kind] || 'Gun'}`)));
+  E.append(chips);
+  const b = d.barrels[labBarrel];
+  if (!b) E.append(el('div', {class:'empty'}, 'No barrels: this tank has no guns at all and fights by ramming. Turn up "Body damage ×" to make it hit hard.'));
+  else renderBarrelEditor(E, d, b, full);
+  renderAccEditor(E, d);
+  refreshStatus();
+}
+function renderBarrelEditor(E, d, b, full){
+  const kindSel = el('select');
+  for (const k of ['gun', 'flame', 'mine']) kindSel.append(el('option', {value:k}, 'Barrel type: ' + KIND_NAME[k]));
+  kindSel.value = b.kind;
+  kindSel.addEventListener('change', () => {
+    const nb = defBarrel(kindSel.value);
+    for (const k of ['a', 'y', 'x', 'fire', 'delay']) if (b[k] !== undefined) nb[k] = b[k];
+    d.barrels[labBarrel] = nb; onEdit(true);
+  });
+  E.append(kindSel);
+  const ringIn = el('input', {type:'number', min:2, max:24, step:1, value:ringN});
+  ringIn.addEventListener('change', () => { ringN = clamp(Math.round(+ringIn.value || 2), 2, 24); ringIn.value = ringN; });
+  E.append(el('div', {class:'tools'},
+    el('button', {class:'grey', disabled:full, onclick:() => { d.barrels.splice(labBarrel + 1, 0, JSON.parse(JSON.stringify(b))); labBarrel++; onEdit(true); }}, 'Duplicate'),
+    el('button', {class:'grey', disabled:full, onclick:() => { const m = JSON.parse(JSON.stringify(b)); m.a = -b.a; m.y = -b.y; d.barrels.splice(labBarrel + 1, 0, m); labBarrel++; onEdit(true); }}, 'Mirror copy'),
+    el('button', {class:'grey', onclick:() => ringCopy(d, b)}, 'Ring copies ×'), ringIn,
+    el('button', {class:'red', onclick:() => { d.barrels.splice(labBarrel, 1); labBarrel = Math.max(0, labBarrel - 1); onEdit(true); }}, 'Delete barrel')));
+  const ch = KIND_CH[b.kind] || 'g';
+  for (const f of BARREL_FIELDS) {
+    if (!f.kinds.includes(ch)) continue;
+    if (f.type === 'bool') {
+      const on = b[f.key] === undefined ? defBarrel(b.kind)[f.key] : !!b[f.key];
+      const cb = el('input', {type:'checkbox', checked:on});
+      cb.addEventListener('change', () => { b[f.key] = cb.checked; onEdit(false); });
+      E.append(el('label', {class:'fld chkf'}, el('span', null, f.label), cb));
+    } else E.append(numField(f, () => b[f.key] ?? defBarrel(b.kind)[f.key], v => { b[f.key] = v; onEdit(false); }));
+  }
+}
+// ---------- accessories (cosmetic parts) ----------
+function renderAccEditor(E, d){
+  if (!Array.isArray(d.acc)) d.acc = [];
+  labAcc = clamp(labAcc, 0, Math.max(0, d.acc.length - 1));
+  E.append(el('div', {class:'sec'}, `ACCESSORIES (${d.acc.length}/${MAX_ACC})`));
+  const addSel = el('select', null, el('option', {value:''}, '+ Add an accessory…'));
+  for (const k in ACC_TYPES) addSel.append(el('option', {value:k}, ACC_TYPES[k].name));
+  addSel.disabled = d.acc.length >= MAX_ACC;
+  addSel.addEventListener('change', () => { if (!addSel.value) return; d.acc.push(defAcc(addSel.value)); labAcc = d.acc.length - 1; onEdit(true); });
+  E.append(addSel);
+  if (!d.acc.length) { E.append(el('div', {class:'empty'}, 'Spikes, horns, wings, eyes, crowns and more. They are just for looks.')); return; }
+  const chips = el('div', {class:'chips'});
+  d.acc.forEach((a, i) => chips.append(el('span', {class:'chip' + (i === labAcc ? ' on' : ''), style:`border-left:8px solid ${/^#[0-9a-f]{6}$/i.test(a.color) ? a.color : '#999'}`, onclick:() => { labAcc = i; renderEditor(); }}, `${i + 1}. ${(ACC_TYPES[a.type] || {name:'?'}).name}`)));
+  E.append(chips);
+  const a = d.acc[labAcc];
+  const typeSel = el('select');
+  for (const k in ACC_TYPES) typeSel.append(el('option', {value:k}, 'Type: ' + ACC_TYPES[k].name));
+  typeSel.value = a.type;
+  typeSel.addEventListener('change', () => { const n = defAcc(typeSel.value); n.color = a.color; d.acc[labAcc] = n; onEdit(true); });
+  E.append(typeSel);
+  const col = el('input', {type:'color', value:/^#[0-9a-f]{6}$/i.test(a.color) ? a.color : '#9aa0a8'});
+  col.addEventListener('input', () => { a.color = col.value; onEdit(false); });
+  const layer = el('select', null, el('option', {value:'under'}, 'Behind the body'), el('option', {value:'top'}, 'On top of the body'));
+  layer.value = a.layer === 'top' ? 'top' : 'under';
+  layer.addEventListener('change', () => { a.layer = layer.value; onEdit(false); });
+  E.append(el('div', {class:'fld'}, el('label', null, 'Colour'), col, el('span')));
+  E.append(layer);
+  const full = d.acc.length >= MAX_ACC;
+  E.append(el('div', {class:'tools'},
+    el('button', {class:'grey', disabled:full, onclick:() => { d.acc.splice(labAcc + 1, 0, JSON.parse(JSON.stringify(a))); labAcc++; onEdit(true); }}, 'Duplicate'),
+    el('button', {class:'grey', disabled:full, onclick:() => { const m = JSON.parse(JSON.stringify(a)); m.a = -a.a; d.acc.splice(labAcc + 1, 0, m); labAcc++; onEdit(true); }}, 'Mirror copy'),
+    el('button', {class:'red', onclick:() => { d.acc.splice(labAcc, 1); labAcc = Math.max(0, labAcc - 1); onEdit(true); }}, 'Delete')));
+  const fields = [
+    {key:'a', label:'Angle (degrees)', min:-180, max:180, step:1},
+    {key:'dist', label:'Distance from centre', min:0, max:2, step:0.02},
+    {key:'size', label:'Size', min:0.1, max:2.5, step:0.05},
+    {key:'spin', label:'Spin (degrees / second)', min:-360, max:360, step:5},
+  ];
+  if (ACC_TYPES[a.type] && ACC_TYPES[a.type].count) fields.splice(3, 0, {key:'count', label:'How many (around the tank)', min:1, max:24, step:1});
+  for (const f of fields) E.append(numField(f, () => a[f.key] ?? defAcc(a.type)[f.key], v => { a[f.key] = v; onEdit(false); }));
+}
+function addBarrel(kind){
+  const c = curEntry(); if (!c || c.def.barrels.length >= 24) return;
+  c.def.barrels.push(defBarrel(kind)); labBarrel = c.def.barrels.length - 1; onEdit(true);
+}
+function ringCopy(d, b){
+  const n = Math.min(ringN, 24 - d.barrels.length + 1);
+  if (n < 2) return;
+  for (let i = 1; i < n; i++) {
+    const m = JSON.parse(JSON.stringify(b));
+    let a = (+b.a || 0) + i * 360 / n; while (a > 180) a -= 360;
+    m.a = Math.round(a * 10) / 10;
+    d.barrels.push(m);
+  }
+  onEdit(true);
+}
+function publishTank(){
+  const c = curEntry(); if (!c) return;
+  if (!isBuiltinEdit(c) && (!CLASSES[c.def.parent] || c.def.parent[0] === '_')) { labStatus(`Publish "${tankName(c.def.parent)}" first: this tank upgrades from it.`, 'err'); return; }
+  c.live = JSON.parse(JSON.stringify(c.def));
+  saveCustom(); rebuildTree(); renderList(); refreshStatus();
+}
+function unpublishTank(){
+  const c = curEntry(); if (!c || !c.live) return;
+  c.live = null;
+  saveCustom(); rebuildTree(); renderList(); renderEditor();
+}
+// throw away your edit of a game tank and go back to the original
+function restoreBuiltin(){
+  const c = curEntry(); if (!c || !c.base) return;
+  const k = c.base;
+  if (!c.fresh && !confirm(`Throw away your edit and put the original ${BASE_CLASS[k].name} back?`)) return;
+  const wasLive = !!c.live;
+  delete CUSTOM[labSel];
+  saveCustom();
+  if (wasLive) rebuildTree();
+  editBuiltin(k);
+}
+function deleteTank(){
+  const c = curEntry(); if (!c) return;
+  if (!confirm(`Delete "${c.def.name}" for good? This can't be undone.`)) return;
+  const wasLive = !!c.live;
+  delete CUSTOM[labSel];
+  saveCustom();
+  if (wasLive) rebuildTree();
+  selectTank(null);
+}
+function renderInfo(){
+  const box = $('prevInfo'); box.textContent = '';
+  const c = CLASSES.__preview;
+  if (!c) return;
+  let dps = 0, ppsec = 0, range = 0, flameDps = 0, mineDmg = 0;
+  for (const b of c.barrels) {
+    if (b.fire === 0) continue;
+    if (b.kind === 'gun') { const n = b.count || 1; dps += 3.5 * b.dmg * n / c.reload; ppsec += n / c.reload; range = Math.max(range, BULLET_SPD * b.spd * BULLET_LIFE * b.life); }
+    else if (b.kind === 'flame') { flameDps += 38 * b.dmg; range = Math.max(range, 600 * b.spd * 0.42 * b.life * 0.85); }
+    else { mineDmg = Math.max(mineDmg, 3.5 * b.dmg); ppsec += 1 / c.reload; }
+  }
+  const cell = (k, v) => el('div', null, el('span', null, k), v);
+  if (dps) box.append(cell('BULLET DPS (no upgrades)', dps.toFixed(1)));
+  if (flameDps) box.append(cell('FLAME DPS (per target)', flameDps.toFixed(1)));
+  if (flameDps) box.append(cell('AFTERBURN', (flameDps / 38 * 1.8).toFixed(1) + ' dps for 1s+'));
+  if (mineDmg) box.append(cell('MINE HIT DAMAGE', mineDmg.toFixed(1) + ' / tick'));
+  box.append(cell('PROJECTILES / SEC', ppsec.toFixed(1)));
+  if (range) box.append(cell('RANGE', Math.round(range) + ' px'));
+  box.append(cell('HEALTH / SPEED', `×${c.hpMul} / ×${c.spd}`));
+}
+function renderRules(){
+  const B = $('rulesBox'); B.textContent = '';
+  const draft = Object.assign({}, RULES);
+  B.append(el('div', {class:'sec'}, 'WORLD RULES'));
+  B.append(el('p', null, 'These change the game for everyone on the server, straight away. Bot count and bot difficulty are fixed and cannot be changed.'));
+  for (const d of RULE_DEFS) {
+    if (d.sec) { B.append(el('div', {class:'sec'}, d.sec)); continue; }
+    if (d.type === 'bool') {
+      const cb = el('input', {type:'checkbox', checked:!!draft[d.key]});
+      cb.addEventListener('change', () => { draft[d.key] = cb.checked; });
+      B.append(el('label', {class:'fld chkf'}, el('span', null, d.label), cb));
+    } else B.append(numField(d, () => draft[d.key], v => { draft[d.key] = v; }));
+  }
+  const msg = el('div', {class:'status'});
+  B.append(el('div', {class:'acts'},
+    el('button', {onclick:() => {
+      if (!NET.open) { msg.textContent = 'Not connected to the server.'; msg.className = 'status err'; return; }
+      applyRules(draft); send({t:'rules', data:draft});
+      msg.textContent = 'Saved. The new rules are live for everyone.'; msg.className = 'status ok';
+    }}, 'Save & apply'),
+    el('button', {class:'grey', onclick:() => {
+      const def = {}; for (const r of RULE_DEFS) if (r.key) def[r.key] = r.def;
+      applyRules(def); send({t:'rules', data:def}); renderRules();
+    }}, 'Reset to defaults')));
+  B.append(msg);
+
+  // backup: tanks + rules live on the server; this downloads a copy you can keep (or load one back)
+  B.append(el('div', {class:'sec'}, 'BACKUP'));
+  B.append(el('p', null, 'Your Lab tanks and these rules are saved on the game server. Download a backup file to keep a copy, or load one to put tanks and rules back (player accounts are not included).'));
+  const fmsg = el('div', {class:'status', id:'fileMsg'});
+  const fileIn = el('input', {type:'file', accept:'.json,application/json', class:'hidden'});
+  fileIn.addEventListener('change', () => {
+    const f = fileIn.files && fileIn.files[0]; if (!f) return;
+    f.text().then(txt => {
+      let d; try { d = JSON.parse(txt); } catch (e) { d = null; }
+      if (!d || d.game !== 'barrel-brawl' || (typeof d.custom !== 'object' && typeof d.rules !== 'object')) { fmsg.textContent = 'That is not a Barrel Brawl backup file.'; fmsg.className = 'status err'; return; }
+      if (!confirm('Load this backup? It replaces all Lab tanks and World Rules on the server for everyone.')) return;
+      send({t:'restore', data:{custom:d.custom || {}, rules:d.rules || {}}});
+      fmsg.textContent = 'Sending to the server…'; fmsg.className = 'status';
+    });
+    fileIn.value = '';
+  });
+  B.append(el('div', {class:'acts'},
+    el('button', {onclick:() => { send({t:'backup'}); fmsg.textContent = 'Asking the server for a backup…'; fmsg.className = 'status'; }}, 'Download backup'),
+    el('button', {class:'grey', onclick:() => fileIn.click()}, 'Load backup'), fileIn));
+  B.append(fmsg);
+}
+function downloadBackup(data){
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data)], {type:'application/json'}));
+  const a = el('a', {href:url, download:'barrel-brawl-backup.json'}); document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  const f = $('fileMsg'); if (f) { f.textContent = 'Backup downloaded.'; f.className = 'status ok'; }
+}
+let modalMode = 'export';
+function openModal(mode){
+  modalMode = mode;
+  const c = curEntry();
+  $('modalTitle').textContent = mode === 'export' ? 'Export tank (copy this text to share or back it up)' : 'Import tank (paste tank text here)';
+  $('modalText').value = mode === 'export' && c ? JSON.stringify(c.def, null, 1) : '';
+  $('modalCopy').classList.toggle('hidden', mode !== 'export');
+  $('modalImport').classList.toggle('hidden', mode !== 'import');
+  $('modalMsg').textContent = '';
+  $('labModal').classList.remove('hidden');
+}
+$('modalClose').addEventListener('click', () => $('labModal').classList.add('hidden'));
+$('modalCopy').addEventListener('click', () => {
+  const t = $('modalText'); t.select();
+  try { navigator.clipboard.writeText(t.value).then(() => { $('modalMsg').textContent = 'Copied.'; }, () => document.execCommand('copy')); }
+  catch (e) { document.execCommand('copy'); }
+});
+$('modalImport').addEventListener('click', () => {
+  let d;
+  try { d = JSON.parse($('modalText').value); } catch (e) { $('modalMsg').textContent = 'That text is not valid tank data.'; return; }
+  if (!d || typeof d !== 'object' || !Array.isArray(d.barrels)) { $('modalMsg').textContent = 'That text is not valid tank data.'; return; }
+  const clean = Object.assign(blankDef(), d);
+  clean.barrels = d.barrels.slice(0, 24).map(b => Object.assign(defBarrel(['gun', 'flame', 'mine'].includes(b && b.kind) ? b.kind : 'gun'), b));
+  if (!CLASSES[clean.parent] && !CUSTOM[clean.parent]) clean.parent = 'default';
+  clean.name = String(clean.name || 'Imported').slice(0, 20);
+  $('labModal').classList.add('hidden');
+  labNewTank(clean);
+});
+$('labTabTanks').addEventListener('click', () => setLabTab('tanks'));
+$('labTabRules').addEventListener('click', () => setLabTab('rules'));
+$('labClose').addEventListener('click', () => { pruneFresh(null); saveCustom(); showMenu(); });
+$('prevFire').addEventListener('click', () => { prev.fire = !prev.fire; $('prevFire').textContent = 'Firing: ' + (prev.fire ? 'ON' : 'OFF'); if (!prev.fire) prev.parts = []; });
+const prevCv = $('prevCv');
+prevCv.addEventListener('mousemove', e => { const r = prevCv.getBoundingClientRect(); prev.mx = e.clientX - r.left; prev.my = e.clientY - r.top; });
+prevCv.addEventListener('mouseleave', () => { prev.mx = null; });
+
+// live preview: draws the tank and simulates its projectiles at preview scale
+function drawPreview(now){
+  const w = prevCv.clientWidth, h = prevCv.clientHeight;
+  if (!w || !h) return;
+  const dt = Math.min(0.05, prev.last ? (now - prev.last) / 1000 : 0); prev.last = now;
+  if (prevCv.width !== Math.floor(w * DPR) || prevCv.height !== Math.floor(h * DPR)) { prevCv.width = Math.floor(w * DPR); prevCv.height = Math.floor(h * DPR); }
+  const g = prevCv.getContext('2d');
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  g.fillStyle = COL.bg; g.fillRect(0, 0, w, h);
+  g.strokeStyle = COL.grid; g.lineWidth = 1.5; g.beginPath();
+  for (let x = (w / 2) % 26; x < w; x += 26) { g.moveTo(x, 0); g.lineTo(x, h); }
+  for (let y = (h / 2) % 26; y < h; y += 26) { g.moveTo(0, y); g.lineTo(w, y); }
+  g.stroke();
+  const c = CLASSES.__preview;
+  if (!c) { txt(g, 'No tank selected', w / 2, h / 2, 22, '#fff'); return; }
+  const cx = w / 2, cy = h / 2;
+  let ext = 1;
+  for (const b of c.barrels) ext = Math.max(ext, (b.x || 0) + b.len + Math.abs(b.y) * 0.6);
+  for (const a of c.acc || []) ext = Math.max(ext, a.dist + a.size * 0.7);
+  const r = Math.min(w, h) * 0.2 / Math.max(1.4, ext) * Math.sqrt(c.size);
+  if (prev.mx !== null) prev.ang = Math.atan2(prev.my - cy, prev.mx - cx); else prev.ang += dt * 0.5;
+  const k = r / 25, ang = prev.ang;
+  if (prev.bt.length !== c.barrels.length) prev.bt = c.barrels.map(b => b.delay * (b.kind === 'flame' ? c.flameRate : c.reload));
+  if (prev.fire) c.barrels.forEach((b, i) => {
+    if (b.fire === 0) return;
+    const rr = b.kind === 'flame' ? c.flameRate : c.reload;
+    prev.bt[i] -= dt;
+    if (prev.bt[i] > 0) return;
+    prev.bt[i] += rr; if (prev.bt[i] < 0) prev.bt[i] = 0;
+    if (b.anim) prev.kick[i] = 1;
+    if (prev.parts.length > 700) return;
+    const a0 = ang + b.a, ca = Math.cos(a0), sa = Math.sin(a0);
+    const bx = (b.x || 0) * r;
+    const mx = cx + Math.cos(ang) * bx + ca * b.len * r - sa * b.y * r, my = cy + Math.sin(ang) * bx + sa * b.len * r + ca * b.y * r;
+    if (b.kind === 'flame') {
+      const a = a0 + (Math.random() * 2 - 1) * b.spread, sp = 600 * b.spd * k * rnd(0.85, 1.15), r0 = r * b.w2 * 0.32 * b.size;
+      prev.parts.push({kind:'flame', x:mx, y:my, vx:Math.cos(a) * sp, vy:Math.sin(a) * sp, r0, r:r0, age:0, maxLife:0.42 * b.life * rnd(0.85, 1.1)});
+    } else if (b.kind === 'mine') {
+      const sp = 520 * b.spd * k;
+      prev.parts.push({kind:'mine', x:mx, y:my, vx:ca * sp, vy:sa * sp, r:r * b.w * 0.55 * b.size, fric:b.fric, age:0, life:Math.min(b.life, 5), rot:Math.random() * TAU, color:COL.player, uid:prev.parts.length});
+    } else {
+      const n = b.count || 1;
+      for (let q = 0; q < n; q++) {
+        const a = a0 + (Math.random() * 2 - 1) * b.spread, sp = BULLET_SPD * b.spd * k * (1 + (Math.random() * 2 - 1) * b.spdVar);
+        prev.parts.push({kind:'bullet', x:mx, y:my, vx:Math.cos(a) * sp, vy:Math.sin(a) * sp, r:r * b.w * 0.5 * b.size, age:0,
+          life:BULLET_LIFE * b.life * (n > 1 ? rnd(0.85, 1.1) : 1), color:COL.player, split:b.split});
+      }
+    }
+  });
+  for (const p of prev.parts) {
+    p.age += dt;
+    if (p.kind === 'mine') { const f = Math.pow(p.fric, dt * 60); p.vx *= f; p.vy *= f; p.rot += dt; }
+    if (p.kind === 'flame') { p.vx *= Math.pow(0.985, dt * 60); p.vy *= Math.pow(0.985, dt * 60); p.r = p.r0 * (1 + 1.7 * p.age / p.maxLife); }
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    const end = p.kind === 'flame' ? p.maxLife : p.life;
+    if (p.age >= end) {
+      p.dead = true;
+      if (p.kind === 'bullet' && p.split && prev.parts.length < 700) {
+        const base = Math.atan2(p.vy, p.vx), sp = Math.hypot(p.vx, p.vy) * p.split.spd;
+        for (let i = 0; i < p.split.n; i++) { const a = base + i * TAU / p.split.n; prev.parts.push({kind:'bullet', x:p.x, y:p.y, vx:Math.cos(a) * sp, vy:Math.sin(a) * sp, r:Math.max(3, p.r * p.split.size), age:0, life:p.life * p.split.life, color:COL.player}); }
+      }
+    }
+  }
+  prev.parts = prev.parts.filter(p => !p.dead && p.x > -200 && p.y > -200 && p.x < w + 200 && p.y < h + 200);
+  for (const p of prev.parts) if (p.kind === 'mine') drawMine(g, p);
+  for (const p of prev.parts) if (p.kind === 'bullet') drawBullet(g, p, 1);
+  for (let i = 0; i < prev.kick.length; i++) prev.kick[i] = Math.max(0, (prev.kick[i] || 0) - dt * 7);
+  drawTankShape(g, cx, cy, r, ang, '__preview', COL.player, prev.kick, Math.max(2, r * 0.12), 0, undefined, labBarrel);
+  for (let pass = 0; pass < 3; pass++) for (const f of prev.parts) {
+    if (f.kind !== 'flame') continue;
+    const q = f.age / f.maxLife;
+    g.globalAlpha = Math.min(1, 1.6 * (1 - q)) * (pass === 0 ? 0.55 : 0.9);
+    g.fillStyle = pass === 0 ? '#e0533a' : pass === 1 ? '#ff9a3c' : '#ffe27a';
+    const rr = f.r * (pass === 0 ? 1 : pass === 1 ? 0.78 : 0.45 * (1 - q));
+    if (rr > 0.5) { g.beginPath(); g.arc(f.x, f.y, rr, 0, TAU); g.fill(); }
+  }
+  g.globalAlpha = 1;
+  txt(g, c.name, cx, 26, 22, '#fff');
+  txt(g, 'Highlighted barrel = the one you are editing', cx, h - 16, 12, '#fff');
+}
+
+// ======================================================================
+//  INIT & LOOP
+// ======================================================================
+rebuildTree();
+setAuthMode('login');
+$('authBtn').textContent = 'LOG IN';
+connect();
+
+// Sandbox / Test drive smoothing: the arena ticks 60 times a second, but screens often refresh
+// faster (120/144 Hz), so each frame draws everything part-way between its last two ticks.
+const LERP_LISTS = () => [tanks, shapes, projs, flames];
+const lerped = [];
+let lerpId = 0;
+function snapPositions(){ for (const L of LERP_LISTS()) for (const e of L) { e.ox = e.x; e.oy = e.y; } }
+function applyLerp(a){
+  lerped.length = 0; lerpId++;
+  for (const L of LERP_LISTS()) for (const e of L) {
+    if (e.ox === undefined || e._lf === lerpId) continue;   // never blend the same thing twice
+    e._lf = lerpId;
+    const dx = e.x - e.ox, dy = e.y - e.oy;
+    if (dx * dx + dy * dy > 90000) continue;   // teleported (respawn): don't smear
+    e._x = e.x; e._y = e.y;
+    e.x = e.ox + dx * a; e.y = e.oy + dy * a;
+    lerped.push(e);
+  }
+}
+function undoLerp(){ for (const e of lerped) { e.x = e._x; e.y = e._y; } lerped.length = 0; }
+
+let last = performance.now(), acc = 0;
+function frame(now){
+  let dt = (now - last) / 1000;
+  last = now;
+  if (dt > 0.25) dt = 0.25;
+  let savedAng = null, savedX = null, savedY = null;
+  if (localMode) {
+    acc += dt;
+    let steps = 0;
+    while (acc >= STEP && steps < 8) { snapPositions(); update(STEP); acc -= STEP; steps++; }
+    if (steps >= 8) acc = 0;
+    applyLerp(clamp(acc / STEP, 0, 1));
+  } else {
+    acc = 0;
+    netInputStep(dt);
+    netBuild(dt);
+    // your tank: drawn where you predicted it, easing out any correction from the server
+    const k = Math.exp(-dt * 10);
+    NET.errX *= k; NET.errY *= k;
+    if (player && player.alive) { savedX = player.x; savedY = player.y; player.x += NET.errX; player.y += NET.errY; }
+  }
+  updateCamera(dt);
+  // aim follows the mouse every frame, not just every tick
+  if (player && player.alive && !autoSpin) {
+    savedAng = player.angle;
+    player.angle = Math.atan2(cam.y + (mouse.y - H / 2) / cam.zoom - player.y, cam.x + (mouse.x - W / 2) / cam.zoom - player.x);
+  }
+  try {
+    if (!labEl.classList.contains('hidden')) { if (labTab === 'tanks') drawPreview(now); }
+    else if (shopEl.classList.contains('hidden')) draw();
+  } finally {
+    if (savedAng !== null && player) player.angle = savedAng;
+    if (savedX !== null && player) { player.x = savedX; player.y = savedY; }
+    undoLerp();
+  }
+  animateUi(now);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// expose for debugging
+window.__bb = { get tanks(){ return tanks; }, get player(){ return player; }, get gameTime(){ return gameTime; }, get projs(){ return projs; }, get gemBalance(){ return gemBalance; },
+  get net(){ return NET; }, get localMode(){ return localMode; }, CLASSES, LVL_SCORE, LEAVES, PARENT, RULES };
+})();
+</script>
+</body>
+</html>

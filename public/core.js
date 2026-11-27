@@ -1,0 +1,1262 @@
+// ======================================================================
+//  BARREL BRAWL - shared game core
+//  The same file runs in the browser (drawing, Sandbox, Test drive) and on the
+//  server (the real online match). Nothing in here may touch the page / DOM.
+//  Things that differ between the two (gems, death screens, kill messages,
+//  player input) go through HOOKS, which the page or the server fills in.
+// ======================================================================
+const HOOKS = {};
+const ADMIN_KEY = 'ur_fries';
+const TAU = Math.PI * 2, STEP = 1 / 60;
+const WORLD = 12000, CX = WORLD / 2, CY = WORLD / 2, NEST_R = 1300;
+const COL = {
+  out:'#b4b8bf', bg:'#d5d9df', grid:'#c5c9d0', nest:'#cbc8de', nestEdge:'#b3add4',
+  player:'#2ea8e6', enemy:'#ee5b5f', barrel:'#a2a6ad', barrelS:'#72767d', ol:'#383c43'
+};
+const rnd = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const wrapA = a => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; };
+// ======================================================================
+//  STATS & LEVELS
+// ======================================================================
+const STATS = [
+  {key:'regen', name:'Health Regen',       color:'#f7a072'},
+  {key:'hp',    name:'Health',             color:'#ee6bd0'},
+  {key:'body',  name:'Body Damage',        color:'#a072ff'},
+  {key:'range', name:'Range',              color:'#5aa8ff'},
+  {key:'pen',   name:'Bullet Penetration', color:'#ffd84d'},
+  {key:'dmg',   name:'Damage',             color:'#ff5a5a'},
+  {key:'rate',  name:'Fire Rate',          color:'#90e35a'},
+  {key:'spd',   name:'Tank Speed',         color:'#47e3d2'},
+];
+const MAXSTAT = 7, MAXLVL = 60;
+// base projectile: slow and short-ranged (~360px before Range upgrades)
+const BULLET_SPD = 330, BULLET_LIFE = 1.1;
+// levels never stop: score needed for level L (table grows as needed)
+const LVL_SCORE = [0, 0];
+function lvlScore(L){
+  L = Math.max(1, Math.floor(L));
+  while (LVL_SCORE.length <= L) { const l = LVL_SCORE.length - 1; LVL_SCORE.push(LVL_SCORE[l] + Math.round(4 + 0.85 * Math.pow(l, 1.7))); }
+  return LVL_SCORE[L];
+}
+function levelFor(score){ if (!(score < 1e15)) score = score > 0 ? 1e15 : 0; let L = 1; while (score >= lvlScore(L + 1)) L++; return L; }
+// past 60, size / health / sight / body damage keep growing but slower and slower (never past "level 100" size)
+const effLvl = L => L <= MAXLVL ? L : MAXLVL + 40 * (1 - Math.exp(-(L - MAXLVL) / 100));
+lvlScore(MAXLVL + 1);
+
+// World rules (editable by the admin in Tank Lab; stored on the server)
+const RULE_DEFS = [
+  {key:'xpMul',       label:'XP gain multiplier',             min:0.25, max:5,   step:0.25, def:1},
+  {key:'killXp',      label:'Kill reward (% of victim score)', min:0,    max:100, step:5,    def:50},
+  {key:'startLevel',  label:'Player starting level',          min:1,    max:45,  step:1,    def:1},
+  {key:'keepScore',   label:'Score kept on respawn (%)',      min:0,    max:75,  step:5,    def:0},
+  {key:'bulletSpd',   label:'Bullet speed multiplier',        min:0.5,  max:2.5, step:0.05, def:1},
+  {key:'bulletRange', label:'Bullet range multiplier',        min:0.5,  max:3,   step:0.05, def:1},
+  {key:'dmgMul',      label:'Weapon damage multiplier',       min:0.25, max:3,   step:0.05, def:1},
+  {key:'regenMul',    label:'Health regen multiplier',        min:0,    max:4,   step:0.1,  def:1},
+  {key:'moveMul',     label:'Tank movement speed',            min:0.5,  max:2,   step:0.05, def:1},
+  {key:'shapeMul',    label:'Shape amount',                   min:0.25, max:2,   step:0.05, def:1},
+  {key:'gemMul',      label:'Gems per kill multiplier',       min:0,    max:5,   step:0.25, def:1},
+  {key:'alpha',       label:'Alpha Pentagon spawns',          type:'bool', def:true},
+  // stat scaling: what ONE upgrade point in each stat gives (bots use the same numbers)
+  {sec:'STAT SCALING (what 1 upgrade point gives)'},
+  {key:'sRegen', label:'Health Regen: +% of max health healed per second', min:0, max:3,   step:0.05, def:0.6},
+  {key:'sHp',    label:'Health: + max health',                             min:0, max:60,  step:1,    def:13},
+  {key:'sBody',  label:'Body Damage: + ramming damage',                    min:0, max:4,   step:0.05, def:0.65},
+  {key:'sRange', label:'Range: +% bullet range',                           min:0, max:40,  step:0.5,  def:8},
+  {key:'sPen',   label:'Bullet Penetration: +% bullet toughness',          min:0, max:100, step:1,    def:25},
+  {key:'sDmg',   label:'Damage: +% damage',                                min:0, max:60,  step:0.5,  def:15},
+  {key:'sRate',  label:'Fire Rate: −% reload time',                        min:0, max:12,  step:0.25, def:4.5},
+  {key:'sSpd',   label:'Tank Speed: +% movement speed',                    min:0, max:15,  step:0.25, def:4.5},
+];
+const RULES = {};
+// clean a rules object (anything missing or out of range falls back to the default)
+function cleanRules(saved){
+  const out = {};
+  if (!saved || typeof saved !== 'object') saved = {};
+  for (const d of RULE_DEFS) {
+    if (!d.key) continue;
+    let v = saved[d.key] !== undefined ? saved[d.key] : d.def;
+    if (d.type === 'bool') v = !!v;
+    else { v = +v; v = isFinite(v) ? Math.min(d.max, Math.max(d.min, v)) : d.def; }
+    out[d.key] = v;
+  }
+  return out;
+}
+function applyRules(saved){
+  Object.assign(RULES, cleanRules(saved));
+  for (const k in PROF) delete PROF[k];
+}
+Object.assign(RULES, cleanRules({}));
+// a point every level to 28, then every 3rd level forever (until every stat is maxed)
+function pointsAt(l){ const p = Math.min(l, 28) - 1 + Math.max(0, Math.floor(l / 3) - 9); return Math.max(0, Math.min(p, 8 * MAXSTAT)); }
+
+// ======================================================================
+//  TANK CLASSES
+// ======================================================================
+// anim = barrel kicks back when it fires; recoil = how hard it pushes the tank
+const G = o => Object.assign({kind:'gun',a:0,y:0,len:1.9,w:0.84,delay:0,dmg:1,pen:1,spd:1,size:1,spread:0.035,life:1,count:1,recoil:1,spdVar:0,knock:1,anim:1}, o);
+const F = o => Object.assign({kind:'flame',a:0,y:0,len:1.65,w:0.55,w2:0.95,delay:0,dmg:1,size:1,life:1,spread:0.2,spd:1,recoil:0,anim:0}, o);
+const M = o => Object.assign({kind:'mine',a:0,y:0,len:1.5,w:0.8,delay:0,dmg:2.4,pen:2.6,spd:1,size:1,life:22,recoil:0.4,fric:0.95,anim:1}, o);
+const ring = (n, fn) => Array.from({length:n}, (_, k) => fn(k, k * TAU / n));
+const BUCK = {spread:0.11,dmg:0.5,pen:0.65,size:0.55,spd:1.35,spdVar:0.12,life:1.15};
+const SHOT = {spread:0.4,dmg:0.85,pen:0.9,size:0.72,spd:1.1,spdVar:0.22,life:0.6};
+
+const CLASSES = {
+  default:{name:'Default',tier:1,reload:0.6,barrels:[G()],upg:['twin','spammer','sniper','flamethrower','side','landmine']},
+
+  // ---- Twin line
+  twin:{name:'Twin',tier:15,reload:0.6,barrels:[G({y:-0.5,w:0.72,dmg:0.68}),G({y:0.5,w:0.72,dmg:0.68,delay:0.5})],upg:['triway','fourway']},
+  triway:{name:'Triway',tier:30,reload:0.68,barrels:[G({a:-0.7,len:1.75,dmg:0.72,delay:0.5}),G({a:0.7,len:1.75,dmg:0.72,delay:0.5}),G({len:2.0,dmg:0.75})],upg:['pentashot']},
+  pentashot:{name:'Penta-Shot',tier:45,reload:0.72,barrels:[
+    G({a:-0.84,len:1.62,dmg:0.62,delay:0.66}),G({a:0.84,len:1.62,dmg:0.62,delay:0.66}),
+    G({a:-0.42,len:1.85,dmg:0.62,delay:0.33}),G({a:0.42,len:1.85,dmg:0.62,delay:0.33}),
+    G({len:2.05,dmg:0.62})],upg:['spreadshot']},
+  spreadshot:{name:'Spread-Shot',tier:60,reload:0.85,barrels:[
+    ...[5,4,3,2,1].flatMap(i => [G({a:-i*0.27,len:1.95-i*0.11,w:0.5,dmg:0.45,delay:i/6}),G({a:i*0.27,len:1.95-i*0.11,w:0.5,dmg:0.45,delay:i/6})]),
+    G({len:2.12,w:0.95,dmg:0.85})]},
+  fourway:{name:'Fourway',tier:30,reload:0.62,barrels:ring(4,(k,a)=>G({a,dmg:0.75,delay:(k%2)*0.5})),upg:['octoshot']},
+  octoshot:{name:'Octo-Shot',tier:45,reload:0.68,barrels:ring(8,(k,a)=>G({a,len:k%2?1.7:1.9,w:0.74,dmg:0.68,delay:(k%2)*0.5})),upg:['duodeca']},
+  duodeca:{name:'Duo-Deca',tier:60,reload:0.72,barrels:ring(12,(k,a)=>G({a,len:k%2?1.6:1.92,w:0.6,dmg:0.6,delay:(k%3)/3}))},
+
+  // ---- Spammer line
+  spammer:{name:'Spammer',tier:15,reload:0.3,barrels:[G({len:1.8,w:0.8,w2:1.35,dmg:0.62,pen:0.85,spread:0.3})],upg:['pellet','gulper']},
+  pellet:{name:'Pellet Shooter',tier:30,reload:0.3,barrels:[
+    G({y:-0.34,len:1.65,w:0.34,dmg:0.42,pen:0.7,size:1.15,spread:0.09,delay:0.33}),
+    G({y:0.34,len:1.65,w:0.34,dmg:0.42,pen:0.7,size:1.15,spread:0.09,delay:0.66}),
+    G({len:1.9,w:0.34,dmg:0.42,pen:0.7,size:1.15,spread:0.09})],upg:['hurricane']},
+  hurricane:{name:'Hurricane',tier:45,reload:0.28,barrels:[-2,2,-1,1,0].map(i=>G({a:i*0.07,y:i*0.22,len:1.95-Math.abs(i)*0.14,w:0.32,dmg:0.4,pen:0.7,size:1.15,spread:0.1,delay:((i+2)*2%5)/5})),upg:['highgunner']},
+  highgunner:{name:'High Gunner',tier:60,reload:0.24,barrels:[-3,3,-2,2,-1,1,0].map(i=>G({y:i*0.21,len:2.05-Math.abs(i)*0.13,w:0.3,dmg:0.37,pen:0.72,size:1.15,spread:0.13,delay:((i+3)*3%7)/7}))},
+  gulper:{name:'Gulper',tier:30,reload:2.4,barrels:[G({len:1.65,w:1.45,dmg:4.2,pen:5,spd:0.62,life:1.3,spread:0,recoil:6,knock:2})],upg:['bigshot']},
+  bigshot:{name:'Big Shot',tier:45,reload:3.2,barrels:[G({len:1.75,w:1.8,dmg:6.5,pen:8,spd:0.55,life:1.4,spread:0,recoil:10,knock:3.2})]},
+
+  // ---- Sniper line
+  sniper:{name:'Sniper',tier:15,reload:1.3,fov:1.18,barrels:[G({len:2.55,dmg:1.5,pen:1.25,spd:1.45,life:1.25,spread:0.008,recoil:1.6})],upg:['scout','buckshot','shotgun']},
+  scout:{name:'Scout',tier:30,reload:1.45,fov:1.32,barrels:[G({len:2.85,dmg:1.8,pen:1.4,spd:1.7,life:1.4,spread:0.004,recoil:2})],upg:['hitman']},
+  hitman:{name:'Hitman',tier:45,reload:1.6,fov:1.46,spd:0.95,barrels:[G({len:3.15,w:0.9,dmg:2.15,pen:1.65,spd:1.95,life:1.5,spread:0,recoil:2.6})],upg:['divider']},
+  divider:{name:'Divider',tier:60,reload:1.85,fov:1.42,spd:0.95,barrels:[G({len:2.95,w:1.0,dmg:2.0,pen:1.5,spd:1.7,life:1.3,spread:0,recoil:2.6,split:{n:7,dmg:0.55,pen:0.7,spd:0.8,life:0.45,size:0.55}})]},
+  buckshot:{name:'Buckshot',tier:30,reload:1.55,fov:1.12,barrels:[G(Object.assign({len:2.45,w:0.95,count:6,recoil:2},BUCK))],upg:['doublebuck']},
+  doublebuck:{name:'Double Buck',tier:45,reload:1.65,fov:1.12,barrels:[
+    G(Object.assign({y:-0.5,len:2.4,w:0.78,count:5,recoil:1.6},BUCK)),
+    G(Object.assign({y:0.5,len:2.4,w:0.78,count:5,recoil:1.6},BUCK))],upg:['megabuck']},
+  megabuck:{name:'Mega Buck',tier:60,reload:1.8,fov:1.15,barrels:[
+    G(Object.assign({y:-0.62,a:-0.06,len:2.1,w:0.7,count:4,recoil:1.2},BUCK)),
+    G(Object.assign({y:0.62,a:0.06,len:2.1,w:0.7,count:4,recoil:1.2},BUCK)),
+    G(Object.assign({len:2.6,w:0.95,count:8,recoil:2},BUCK))]},
+  shotgun:{name:'Shotgun',tier:30,reload:1.8,barrels:[G(Object.assign({len:2.0,w:0.85,w2:1.25,count:5,recoil:3},SHOT))],upg:['doubleshotty']},
+  doubleshotty:{name:'Double-Shotty',tier:45,reload:1.9,barrels:[
+    G(Object.assign({a:-0.2,y:-0.2,len:1.95,w:0.7,w2:1.05,count:5,recoil:2.4},SHOT)),
+    G(Object.assign({a:0.2,y:0.2,len:1.95,w:0.7,w2:1.05,count:5,recoil:2.4},SHOT))],upg:['megashot']},
+  megashot:{name:'Mega-Shot',tier:60,reload:2.3,barrels:[G(Object.assign({},SHOT,{len:2.1,w:1.2,w2:1.75,count:13,spread:0.55,dmg:0.8,pen:0.95,size:0.68,spdVar:0.28,life:0.65,recoil:6}))]},
+
+  // ---- Flame line
+  flamethrower:{name:'Flamethrower',tier:15,flameRate:0.045,barrels:[F()],upg:['doubleflame']},
+  doubleflame:{name:'Double Flame',tier:30,flameRate:0.045,barrels:[F({y:-0.45,a:-0.07,w:0.45,w2:0.8,dmg:0.8}),F({y:0.45,a:0.07,w:0.45,w2:0.8,dmg:0.8})],upg:['megaflame']},
+  megaflame:{name:'Mega Flame',tier:55,flameRate:0.04,barrels:[F({len:1.85,w:0.8,w2:1.5,dmg:2.0,size:1.5,life:1.3,spread:0.28})]},
+
+  // ---- Side
+  side:{name:'Side',tier:15,reload:0.6,barrels:[G({a:Math.PI/2,len:1.65,dmg:0.75,delay:0.5}),G({a:-Math.PI/2,len:1.65,dmg:0.75,delay:0.5}),G({dmg:0.9})]},
+
+  // ---- Landmine line
+  landmine:{name:'Landmine',tier:15,reload:1.25,maxMines:12,barrels:[M()],upg:['doublemine','megamine']},
+  doublemine:{name:'Double-Mine',tier:30,reload:1.25,maxMines:20,barrels:[M({y:-0.48,w:0.68}),M({y:0.48,w:0.68,delay:0.5})]},
+  megamine:{name:'Mega Mine',tier:30,reload:2.3,maxMines:8,barrels:[M({w:1.15,len:1.6,dmg:4.6,pen:5.5,size:1.15,life:26,recoil:1})],upg:['ranger']},
+  ranger:{name:'Ranger',tier:45,reload:2.3,fov:1.25,maxMines:8,barrels:[M({w:1.15,len:2.25,dmg:4.6,pen:5.5,size:1.15,life:28,spd:1.75,fric:0.965,recoil:1.2})],upg:['striker','landlord']},
+  striker:{name:'Striker',tier:60,reload:0.85,fov:1.3,maxMines:14,barrels:[
+    M({y:-0.42,w:0.76,len:2.3,dmg:3.0,pen:3.4,spd:2.2,fric:0.972,life:20}),
+    M({y:0.42,w:0.76,len:2.3,dmg:3.0,pen:3.4,spd:2.2,fric:0.972,life:20,delay:0.5})]},
+  landlord:{name:'Landlord',tier:60,reload:1.5,maxMines:30,barrels:ring(6,(k,a)=>M({a,len:1.6,w:0.7,dmg:2.6,pen:2.8,life:20,delay:(k%2)*0.5}))},
+};
+const PARENT = {};
+for (const k in CLASSES) for (const u of (CLASSES[k].upg || [])) PARENT[u] = k;
+const LEAVES = Object.keys(CLASSES).filter(k => !(CLASSES[k].upg && CLASSES[k].upg.length));
+function pathTo(leaf){ const p = [leaf]; while (PARENT[p[0]] && p.length < 30) p.unshift(PARENT[p[0]]); return p; }
+function classExtent(cn){ let e = 1; for (const b of CLASSES[cn].barrels) e = Math.max(e, (b.x || 0) + b.len + Math.abs(b.y) * 0.5); return e; }
+
+// ======================================================================
+//  SHAPES
+// ======================================================================
+const SHAPE = {
+  sq:   {name:'Square',         sides:4, R:22,  hp:14,   contact:2,   xp:15,   col:'#ffd85a', mass:1,   cr:0.86},
+  tri:  {name:'Triangle',       sides:3, R:25,  hp:35,   contact:2.6, xp:35,   col:'#fb8a6a', mass:1.4, cr:0.7},
+  pent: {name:'Pentagon',       sides:5, R:40,  hp:120,  contact:3,   xp:150,  col:'#8b93f7', mass:5,   cr:0.9},
+  alpha:{name:'Alpha Pentagon', sides:5, R:118, hp:3000, contact:5,   xp:3000, col:'#7a83f2', mass:60,  cr:0.9},
+};
+const SHAPE_TARGET = { out:{sq:720, tri:250, pent:45}, nest:{pent:70, tri:20} };
+
+// ======================================================================
+//  STATE
+// ======================================================================
+let UID = 0, gameTime = 0, FRAME = 0;
+let tanks = [], shapes = [], projs = [], flames = [], fx = [];
+// 8-player arenas: real players first, bots fill the empty seats (fixed, not adjustable)
+const MAX_PLAYERS = 8, botSkill = 1;
+let humanSlots = 1;   // seats taken by real players (the server updates this)
+const botTarget = () => Math.max(0, MAX_PLAYERS - humanSlots);
+let alphaTimer = 25;
+let botQueue = [];
+// start an empty arena (used when switching between the online match and Sandbox / Test drive)
+function resetWorld(){
+  tanks = []; shapes = []; projs = []; flames = []; fx = []; botQueue = [];
+  for (const k in PROF) delete PROF[k];
+}
+function initWorld(){
+  for (let i = 0; i < SHAPE_TARGET.out.sq * RULES.shapeMul; i++) spawnShape('sq', false);
+  for (let i = 0; i < SHAPE_TARGET.out.tri * RULES.shapeMul; i++) spawnShape('tri', false);
+  for (let i = 0; i < SHAPE_TARGET.out.pent * RULES.shapeMul; i++) spawnShape('pent', false);
+  for (let i = 0; i < SHAPE_TARGET.nest.pent * RULES.shapeMul; i++) spawnShape('pent', true);
+  for (let i = 0; i < SHAPE_TARGET.nest.tri * RULES.shapeMul; i++) spawnShape('tri', true);
+  if (RULES.alpha) spawnShape('alpha', true);
+  alphaTimer = 60;
+  for (let i = 0; i < botTarget(); i++) makeBot(1 + Math.floor(Math.pow(Math.random(), 1.4) * 52));
+}
+// ======================================================================
+//  SPATIAL GRID
+// ======================================================================
+const CELL = 128, GN = Math.ceil(WORLD / CELL) + 3;
+const cells = Array.from({length:GN * GN}, () => []);
+const usedCells = [];
+let QID = 0;
+const cIdx = v => { const c = Math.floor(v / CELL) + 1; return c < 0 ? 0 : c >= GN ? GN - 1 : c; };
+function gClear(){ for (const k of usedCells) cells[k].length = 0; usedCells.length = 0; }
+function gInsert(e){
+  const x0 = cIdx(e.x - e.r), x1 = cIdx(e.x + e.r), y0 = cIdx(e.y - e.r), y1 = cIdx(e.y + e.r);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const k = y * GN + x, c = cells[k];
+    if (c.length === 0) usedCells.push(k);
+    c.push(e);
+  }
+}
+function gQuery(x, y, r, fn){
+  const q = ++QID;
+  const x0 = cIdx(x - r), x1 = cIdx(x + r), y0 = cIdx(y - r), y1 = cIdx(y + r);
+  for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
+    const c = cells[cy * GN + cx];
+    for (let i = 0; i < c.length; i++) { const e = c[i]; if (e._q === q) continue; e._q = q; fn(e); }
+  }
+}
+
+// ======================================================================
+//  ENTITY CREATION
+// ======================================================================
+function spawnShape(kind, nest){
+  const d = SHAPE[kind];
+  let x = CX, y = CY;
+  for (let i = 0; i < 14; i++) {
+    if (nest) { const a = Math.random() * TAU, rr = Math.sqrt(Math.random()) * (NEST_R - d.R - 20); x = CX + Math.cos(a) * rr; y = CY + Math.sin(a) * rr; }
+    else { x = rnd(60, WORLD - 60); y = rnd(60, WORLD - 60); if (Math.hypot(x - CX, y - CY) < NEST_R + 60) continue; }
+    let ok = true;
+    for (const t of tanks) if ((t.x - x) ** 2 + (t.y - y) ** 2 < 320 * 320) { ok = false; break; }
+    if (ok) break;
+  }
+  const s = {type:'shape', kind, uid:++UID, x, y, vx:0, vy:0, R:d.R, r:d.R * d.cr, hp:d.hp, maxHp:d.hp,
+    rot:Math.random() * TAU, rs:rnd(-0.35, 0.35), drift:Math.random() * TAU, nest, lastHurt:-99, flash:0, born:gameTime};
+  shapes.push(s);
+  return s;
+}
+
+function newTank(name, isBot, color){
+  const t = {type:'tank', uid:++UID, name, isBot, color, x:CX, y:CY, vx:0, vy:0, angle:Math.random() * TAU,
+    cls:'default', score:0, level:1, stats:{regen:0,hp:0,body:0,range:0,pen:0,dmg:0,rate:0,spd:0}, spent:0,
+    hp:50, maxHp:50, r:25, bt:[], kick:[], firing:false, wasFiring:false, alive:true, dead:false,
+    lastHurt:-99, flash:0, input:{x:0, y:0}, mines:[], kills:0, born:gameTime, shield:2.5, ai:null, lastAttacker:null,
+    combatUntil:-1, skin:null, afterburn:null, acctKey:null};
+  setClass(t, 'default');
+  return t;
+}
+function placeTank(t){
+  let best = null, bestD = -1;
+  for (let i = 0; i < 30; i++) {
+    const x = rnd(250, WORLD - 250), y = rnd(250, WORLD - 250);
+    if (Math.hypot(x - CX, y - CY) < NEST_R + 200) continue;
+    let md = 1e9;
+    for (const o of tanks) if (o !== t && o.alive) md = Math.min(md, Math.hypot(o.x - x, o.y - y));
+    if (md > bestD) { bestD = md; best = {x, y}; }
+    if (md > 1300) break;
+  }
+  if (!best) best = {x:300, y:300};
+  t.x = best.x; t.y = best.y;
+}
+function setClass(t, c){
+  t.cls = c;
+  const n = CLASSES[c].barrels.length;
+  t.bt = new Array(n).fill(0);
+  t.kick = new Array(n).fill(0);
+  t.wasFiring = false;
+}
+function refreshTank(t){
+  const L = levelFor(t.score), E = effLvl(L);
+  t.level = L;
+  const c = CLASSES[t.cls] || CLASSES.default;
+  t.r = 25 * Math.pow(1.0085, E - 1) * (c.size || 1);
+  const mh = (50 + 2 * (E - 1) + RULES.sHp * t.stats.hp * statMulOf(t).hp) * (c.hpMul || 1);
+  if (mh !== t.maxHp) { t.hp = t.hp / t.maxHp * mh; t.maxHp = mh; }
+}
+const freePoints = t => pointsAt(t.level) - t.spent;
+// per-tank stat scaling (1 = normal); built-in tanks have none unless edited in Tank Lab
+const NO_STATMUL = {regen:1, hp:1, body:1, range:1, pen:1, dmg:1, rate:1, spd:1};
+const statMulOf = t => (CLASSES[t.cls] && CLASSES[t.cls].statMul) || NO_STATMUL;
+function addStat(t, k){
+  if (freePoints(t) > 0 && t.stats[k] < MAXSTAT) { t.stats[k]++; t.spent++; refreshTank(t); return true; }
+  return false;
+}
+// private custom tanks: only listed accounts (and the admin) may pick them; bots never do
+function canUseClass(t, u){
+  const a = CLASSES[u] && CLASSES[u].allow;
+  if (!a) return true;
+  if (t.isBot || !t.acctKey) return false;
+  return t.acctKey === ADMIN_KEY || a.includes(t.acctKey);
+}
+function availableUpgrades(t){ return (CLASSES[t.cls].upg || []).filter(u => CLASSES[u].tier <= t.level && canUseClass(t, u)); }
+function getMods(t){
+  const R = RULES, m = statMulOf(t), st = t.stats;
+  // stat points, each scaled by this tank's own "stat scaling ×" (set in Tank Lab)
+  const s = {range:st.range * m.range, pen:st.pen * m.pen, dmg:st.dmg * m.dmg, rate:st.rate * m.rate};
+  return {
+    dmg:1 + R.sDmg / 100 * s.dmg, pen:1 + R.sPen / 100 * s.pen, reload:Math.max(0.15, 1 - R.sRate / 100 * s.rate),
+    life:1 + R.sRange / 100 * s.range, bspd:1 + R.sRange / 400 * s.range,
+    // Fire Rate powers up flame afterburn (damage and how long it lasts)
+    burn:1 + 0.06 * s.rate, burnTime:1 + 0.15 * s.rate, flameSize:1 + R.sPen / 800 * s.pen,
+    mineSpd:1 + R.sRange / 240 * s.range, mineLife:1 + R.sRange / 150 * s.range,
+  };
+}
+function viewRange(t){ return 1050 * (CLASSES[t.cls].fov || 1) * (1 + 0.0045 * (effLvl(t.level) - 1)); }
+function contactDmg(e){
+  if (e.type === 'tank') return (2 + RULES.sBody * e.stats.body * statMulOf(e).body) * (1 + 0.006 * (effLvl(e.level) - 1)) * ((CLASSES[e.cls] || {}).bodyMul || 1);
+  if (e.type === 'shape') return SHAPE[e.kind].contact;
+  return e.dmg;
+}
+function massOf(e){
+  if (e.type === 'tank') return 2.5 * (e.r / 25) ** 2;
+  if (e.type === 'shape') return SHAPE[e.kind].mass;
+  if (e.type === 'mine') return 4 * (e.r / 14) ** 2;
+  return 0.5;
+}
+const teamOf = e => e.type === 'shape' ? 0 : e.type === 'tank' ? e.uid : e.team;
+const ownerOf = s => !s ? null : s.type === 'tank' ? s : (s.owner || null);
+
+// ======================================================================
+//  SHOOTING
+// ======================================================================
+function tankShoot(t, dt){
+  const c = CLASSES[t.cls], m = getMods(t);
+  const R = (c.reload || 0.6) * m.reload;
+  const firing = t.firing;
+  if (firing && !t.wasFiring) {
+    c.barrels.forEach((b, i) => { const rr = b.kind === 'flame' ? c.flameRate : R; t.bt[i] = Math.max(t.bt[i], b.delay * rr); });
+  }
+  t.wasFiring = firing;
+  for (let i = 0; i < c.barrels.length; i++) {
+    const b = c.barrels[i];
+    if (b.fire === 0) continue;   // decoration-only barrel
+    const rr = b.kind === 'flame' ? c.flameRate : R;
+    t.bt[i] -= dt;
+    if (firing) {
+      if (t.bt[i] <= 0) { fireBarrel(t, b, i, m); t.bt[i] += rr; if (t.bt[i] < 0) t.bt[i] = 0; }
+    } else if (t.bt[i] < 0) t.bt[i] = 0;
+  }
+}
+function makeBullet(t, x, y, a, sp, r, dmg, hp, life, knock, split){
+  const p = {type:'bullet', uid:++UID, owner:t, team:t.uid, color:t.color, x, y, vx:Math.cos(a) * sp, vy:Math.sin(a) * sp,
+    r, dmg, hp, maxHp:hp, life, age:0, split, knock};
+  projs.push(p);
+  return p;
+}
+function fireBarrel(t, b, i, m){
+  const ang = t.angle + b.a, ca = Math.cos(ang), sa = Math.sin(ang);
+  const px = -sa, py = ca, r = t.r, bx = (b.x || 0) * r;
+  const mx = t.x + Math.cos(t.angle) * bx + ca * b.len * r + px * b.y * r, my = t.y + Math.sin(t.angle) * bx + sa * b.len * r + py * b.y * r;
+  if (b.anim) t.kick[i] = 1;
+  if (t.shield > 0) t.shield = 0;
+  if (b.kind === 'flame') {
+    const a = ang + (Math.random() * 2 - 1) * b.spread;
+    const sp = 600 * b.spd * rnd(0.85, 1.15);
+    const r0 = r * b.w2 * 0.32 * b.size * m.flameSize;
+    flames.push({type:'flame', uid:++UID, owner:t, team:t.uid, key:t.uid * 16 + i, x:mx - ca * r0 * 0.5, y:my - sa * r0 * 0.5,
+      vx:Math.cos(a) * sp + t.vx * 0.5, vy:Math.sin(a) * sp + t.vy * 0.5, r0, r:r0, age:0,
+      maxLife:0.42 * b.life * m.life * rnd(0.85, 1.1), dmg:3.8 * b.dmg * m.dmg * RULES.dmgMul,
+      burnDps:1.8 * b.dmg * m.dmg * m.burn * RULES.dmgMul, burnTime:m.burnTime, dead:false});
+    if (b.recoil) { t.vx -= ca * b.recoil * 6; t.vy -= sa * b.recoil * 6; }
+    return;
+  }
+  if (b.kind === 'mine') {
+    const sp = 520 * b.spd * m.mineSpd;
+    const mine = {type:'mine', uid:++UID, owner:t, team:t.uid, color:t.color, x:mx, y:my,
+      vx:ca * sp + t.vx * 0.3, vy:sa * sp + t.vy * 0.3, r:r * b.w * 0.55 * b.size,
+      dmg:3.5 * b.dmg * m.dmg * RULES.dmgMul, hp:6 * b.pen * m.pen, life:b.life * m.mineLife, age:0, fric:b.fric, rot:Math.random() * TAU};
+    mine.maxHp = mine.hp;
+    projs.push(mine);
+    t.mines.push(mine);
+    const max = CLASSES[t.cls].maxMines || 12;
+    t.mines = t.mines.filter(q => !q.dead);
+    while (t.mines.length > max) { const o = t.mines.shift(); if (!o.dead) { o.dead = true; pushFx(o, 0.2); } }
+    t.vx -= ca * b.recoil * 40; t.vy -= sa * b.recoil * 40;
+    return;
+  }
+  const n = b.count || 1;
+  const br = r * b.w * 0.5 * b.size;
+  for (let k = 0; k < n; k++) {
+    const a = ang + (Math.random() * 2 - 1) * b.spread;
+    const sp = BULLET_SPD * RULES.bulletSpd * b.spd * m.bspd * (1 + (Math.random() * 2 - 1) * b.spdVar);
+    const lat = n > 1 ? (Math.random() * 2 - 1) * b.w * r * 0.3 : 0;
+    const dmg = 3.5 * b.dmg * m.dmg * RULES.dmgMul;
+    const knock = (3 + dmg * 0.8 * Math.max(1, br / 12)) * b.knock;
+    makeBullet(t, mx + px * lat, my + py * lat, a, sp, br, dmg, 6 * b.pen * m.pen, BULLET_LIFE * RULES.bulletRange * b.life * m.life * (n > 1 ? rnd(0.85, 1.1) : 1), knock, b.split);
+  }
+  t.vx -= ca * b.recoil * 40; t.vy -= sa * b.recoil * 40;
+}
+function splitBullet(p){
+  const s = p.split, sp = Math.max(200, Math.hypot(p.vx, p.vy)) * s.spd, base = Math.atan2(p.vy, p.vx);
+  for (let i = 0; i < s.n; i++) {
+    const a = base + i * TAU / s.n;
+    makeBullet(p.owner, p.x, p.y, a, sp, Math.max(4, p.r * s.size), p.dmg * s.dmg, p.maxHp * s.pen, p.life * s.life, p.knock * 0.4, null);
+  }
+}
+
+// ======================================================================
+//  DAMAGE / DEATH
+// ======================================================================
+function pushFx(e, dur){
+  if (HOOKS.noFx) return;   // the server has nothing to draw
+  fx.push({kind:e.type, x:e.x, y:e.y, r:e.r, R:e.R, rot:e.rot || 0, angle:e.angle || 0, cls:e.cls, color:e.color, skin:e.skin,
+    shapeKind:e.kind, t:0, dur:dur || 0.25});
+}
+function hurt(e, amt, src){
+  if (e.dead || amt <= 0) return;
+  if (e.type === 'tank') {
+    if (!e.alive || e.shield > 0) return;
+    e.lastHurt = gameTime;
+    const o = ownerOf(src);
+    if (o && o !== e) {
+      e.lastAttacker = o;
+      if (o.type === 'tank') e.combatUntil = gameTime + 30;   // hit by another tank: 30s combat timer
+    }
+  } else if (e.type === 'shape') e.lastHurt = gameTime;
+  e.hp -= amt;
+  e.flash = 1;
+  if (e.hp <= 0) kill(e, src);
+}
+function kill(e, src){
+  if (e.dead) return;
+  e.dead = true;
+  const k = ownerOf(src);
+  if (e.type === 'shape') {
+    pushFx(e, 0.25);
+    if (k && k.alive) k.score += SHAPE[e.kind].xp * RULES.xpMul;
+    if (e.kind === 'alpha') alphaTimer = 60;
+  } else if (e.type === 'tank') {
+    e.alive = false;
+    pushFx(e, 0.35);
+    onTankDeath(e, k, src);
+  } else if (e.type === 'bullet') {
+    pushFx(e, 0.15);
+    if (e.split) splitBullet(e);
+  } else if (e.type === 'mine') {
+    pushFx(e, 0.2);
+    if (!HOOKS.noFx) fx.push({kind:'ring', x:e.x, y:e.y, r:e.r, color:e.color, t:0, dur:0.35});
+  }
+}
+function onTankDeath(v, k, src){
+  for (const m of v.mines) if (!m.dead) { m.dead = true; pushFx(m, 0.25); }
+  v.mines = [];
+  const scored = !!(k && k.alive && k !== v);
+  if (scored) {
+    k.score += Math.floor((Math.min(v.score, 40000) * RULES.killXp / 100 + 20) * RULES.xpMul);
+    k.kills++;
+  }
+  let killer = 'the arena';
+  if (k && k !== v) killer = k.name;
+  else if (src && src.type === 'shape') killer = 'a ' + SHAPE[src.kind].name;
+  // gems: more for higher-level victims
+  const gems = scored && !k.isBot ? Math.round((2 + Math.floor(v.level / 3)) * RULES.gemMul) : 0;
+  if (HOOKS.tankDeath) HOOKS.tankDeath(v, scored ? k : null, killer, gems);
+  if (v.isBot) botQueue.push({at:gameTime + rnd(2, 5)});
+}
+
+// ======================================================================
+//  COLLISIONS
+// ======================================================================
+function separate(a, b, nx, ny, ov, ma, mb){
+  const tot = ma + mb, fa = mb / tot, fb = ma / tot;
+  a.x -= nx * ov * fa * 0.7; a.y -= ny * ov * fa * 0.7;
+  b.x += nx * ov * fb * 0.7; b.y += ny * ov * fb * 0.7;
+  const vn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+  if (vn < 0) {
+    const j = -1.3 * vn / (1 / ma + 1 / mb);
+    a.vx -= j / ma * nx; a.vy -= j / ma * ny;
+    b.vx += j / mb * nx; b.vy += j / mb * ny;
+  }
+  const push = ov * 3;
+  a.vx -= nx * push * fa; a.vy -= ny * push * fa;
+  b.vx += nx * push * fb; b.vy += ny * push * fb;
+}
+function knock(t, p){
+  const sp = Math.hypot(p.vx, p.vy) || 1, k = p.knock / massOf(t);
+  t.vx += p.vx / sp * k; t.vy += p.vy / sp * k;
+}
+function collide(a, b){
+  const dx = b.x - a.x, dy = b.y - a.y, rr = a.r + b.r, d2 = dx * dx + dy * dy;
+  if (d2 >= rr * rr) return;
+  const d = Math.sqrt(d2) || 0.01, nx = dx / d, ny = dy / d, ov = rr - d;
+  const A = teamOf(a), B = teamOf(b);
+  if (A !== 0 && A === B) {
+    if (a.type === 'mine' && b.type === 'mine') separate(a, b, nx, ny, ov, 1, 1);
+    return;
+  }
+  if (a.type === 'shape' && b.type === 'shape') { separate(a, b, nx, ny, ov, SHAPE[a.kind].mass, SHAPE[b.kind].mass); return; }
+  const da = contactDmg(a), db = contactDmg(b);
+  hurt(b, da, a);
+  hurt(a, db, b);
+  if (a.type === 'bullet' && b.type === 'bullet') return;
+  if (a.type === 'bullet') { if (!b.dead) knock(b, a); return; }
+  if (b.type === 'bullet') { if (!a.dead) knock(a, b); return; }
+  separate(a, b, nx, ny, ov, massOf(a), massOf(b));
+}
+
+// ======================================================================
+//  BOT AI
+// ======================================================================
+const BOT_NAMES = ['Nova','Brick','Pixel','Turbo','Zigzag','Comet','Mango','Rook','Vortex','Blitz','Echo','Gizmo','Hex','Jinx','Kiwi','Lumen','Nimbus','Orbit','Pico','Quasar','Rusty','Sprocket','Tango','Umbra','Volt','Waffle','Yeti','Zephyr','Clank','Dynamo','Fizz','Gale','Ozzy','Patch','Riff','Scrap','Tinker','Bolt','Cobalt','Ember','Ramen','Noodle','Ziggy','Boomer','Glitch','Krill','Pebble','Saber'];
+const ARCH = {
+  gun:    {dmg:7,pen:7,rate:7,spd:6,range:3,hp:5,regen:3,body:0},
+  sniper: {dmg:7,pen:6,rate:6,spd:5,range:7,hp:4,regen:3,body:0},
+  flame:  {dmg:7,rate:6,hp:7,regen:5,spd:7,pen:4,range:2,body:0},
+  mine:   {dmg:7,pen:7,rate:6,hp:6,regen:5,range:4,spd:3,body:0},
+  heavy:  {dmg:7,pen:7,rate:7,hp:5,regen:3,spd:5,range:4,body:0},
+  shotgun:{dmg:7,pen:6,rate:7,spd:7,range:2,hp:6,regen:3,body:0},
+  rammer: {body:7,hp:7,regen:7,spd:7,dmg:0,pen:0,rate:0,range:0},
+};
+function archetype(leaf){
+  const p = pathTo(leaf);
+  const kinds = CLASSES[leaf].barrels.filter(b => b.fire !== 0).map(b => b.kind);
+  if (!kinds.length) return 'rammer';
+  if (kinds.includes('flame')) return 'flame';
+  if (kinds.every(k => k === 'mine')) return 'mine';
+  if (p.includes('flamethrower')) return 'flame';
+  if (p.includes('landmine')) return 'mine';
+  if (p.includes('scout')) return 'sniper';
+  if (p.includes('gulper')) return 'heavy';
+  if (p.includes('shotgun')) return 'shotgun';
+  return 'gun';
+}
+const PROF = {};
+function prof(cn){
+  if (PROF[cn]) return PROF[cn];
+  const bs = CLASSES[cn].barrels.filter(b => b.fire !== 0);
+  if (!bs.length) return PROF[cn] = {kind:'none', main:{spread:0, a:0, len:1}, spd:300, range:0, omni:false};
+  let main = bs[0];
+  for (const b of bs) {
+    const ab = Math.abs(wrapA(b.a)), am = Math.abs(wrapA(main.a));
+    if (ab < am - 1e-6 || (Math.abs(ab - am) < 1e-6 && b.len > main.len)) main = b;
+  }
+  const omni = bs.some(b => Math.abs(wrapA(b.a)) > 2.0);
+  let spd, range;
+  if (main.kind === 'flame') { spd = 600 * main.spd; range = spd * 0.42 * main.life * 0.8; }
+  else if (main.kind === 'mine') { spd = 520 * main.spd; range = spd / (60 * (1 - main.fric)); }
+  else { spd = BULLET_SPD * RULES.bulletSpd * main.spd; range = spd * BULLET_LIFE * RULES.bulletRange * main.life; }
+  return PROF[cn] = {kind:main.kind, main, spd, range, omni};
+}
+function power(t){ return (10 + t.level) * (0.4 + 0.6 * t.hp / t.maxHp) * (1 + t.spent * 0.012); }
+function pickName(){
+  const used = new Set(tanks.map(t => t.name));
+  const free = BOT_NAMES.filter(n => !used.has(n));
+  return (free.length ? free : BOT_NAMES)[Math.floor(Math.random() * (free.length || BOT_NAMES.length))];
+}
+function makeBot(level){
+  const t = newTank(pickName(), true, COL.enemy);
+  let leaf = LEAVES[Math.floor(Math.random() * LEAVES.length)];
+  if (leaf === 'side' && Math.random() < 0.6) leaf = LEAVES[Math.floor(Math.random() * LEAVES.length)];
+  t.ai = {path:pathTo(leaf), arch:archetype(leaf), skill:clamp(botSkill * rnd(0.93, 1.05), 0.3, 1), mode:'farm', think:0,
+    target:null, threat:null, shape:null, strafe:Math.random() < 0.5 ? 1 : -1, strafeT:rnd(0.5, 2), err:0, errT:0,
+    wx:rnd(400, WORLD - 400), wy:rnd(400, WORLD - 400), wanderT:0,
+    hunger:rnd(0, 12), prey:null, aggro:rnd(0.85, 1.2)};
+  t.score = lvlScore(level);
+  placeTank(t);
+  refreshTank(t);
+  t.hp = t.maxHp;
+  botLevelUp(t);
+  t.hp = t.maxHp;
+  tanks.push(t);
+  return t;
+}
+function botLevelUp(t){
+  for (let g = 0; g < 6; g++) {
+    const idx = t.ai.path.indexOf(t.cls), next = t.ai.path[idx + 1];
+    if (next && CLASSES[next].tier <= t.level) setClass(t, next); else break;
+  }
+  const tgt = ARCH[t.ai.arch];
+  for (let g = 0; g < 60 && freePoints(t) > 0; g++) {
+    let best = null, bv = -1;
+    for (const k in tgt) {
+      if (!tgt[k] || t.stats[k] >= tgt[k]) continue;
+      const v = (tgt[k] - t.stats[k]) / tgt[k] + Math.random() * 0.15;
+      if (v > bv) { bv = v; best = k; }
+    }
+    if (!best) best = Object.keys(t.stats).find(k => t.stats[k] < MAXSTAT);
+    if (!best) break;
+    addStat(t, best);
+  }
+}
+function lead(sx, sy, tx, ty, tvx, tvy, s){
+  const px = tx - sx, py = ty - sy;
+  const a = tvx * tvx + tvy * tvy - s * s, b = 2 * (px * tvx + py * tvy), c = px * px + py * py;
+  let t;
+  if (Math.abs(a) < 1e-6) t = b !== 0 ? -c / b : 0;
+  else {
+    const disc = b * b - 4 * a * c;
+    if (disc < 0) return Math.atan2(py, px);
+    const sq = Math.sqrt(disc), t1 = (-b - sq) / (2 * a), t2 = (-b + sq) / (2 * a);
+    t = Math.min(t1, t2); if (t < 0) t = Math.max(t1, t2);
+  }
+  if (!(t > 0)) return Math.atan2(py, px);
+  t = Math.min(t, 3);
+  return Math.atan2(py + tvy * t, px + tvx * t);
+}
+function effRange(t, P, m){
+  if (P.kind === 'gun') return P.range * m.life * m.bspd;
+  if (P.kind === 'flame') return P.range * m.life;
+  return P.range * m.mineSpd;
+}
+function prefDist(t, P, range, tgt){
+  if (P.kind === 'none') return 0;   // no barrels: ram them
+  let D;
+  if (P.kind === 'flame') D = range * 0.55;
+  else if (P.kind === 'mine') D = Math.min(320, range * 1.3);
+  else {
+    const a = t.ai.arch;
+    D = a === 'sniper' ? range * 0.7 : a === 'shotgun' ? range * 0.55 : range * 0.5;
+    D = clamp(D, 180, 900);
+  }
+  const tp = prof(tgt.cls);
+  // range game: if I outrange them, sit just outside their reach; if they outrange me, close the gap
+  if (P.kind === 'gun' && tp.kind === 'gun') {
+    const tr = effRange(tgt, tp, getMods(tgt));
+    if (range > tr + 60) D = Math.max(D, Math.min(range * 0.92, tr + 80));
+    else if (tr > range + 60) D = Math.min(D, range * 0.5);
+  }
+  if (P.kind !== 'flame' && tp.kind === 'flame') D = Math.max(D, 340);
+  if (P.kind === 'gun' && tp.kind === 'mine') D = Math.max(D, 420);
+  if (t.hp / t.maxHp < 0.5) D *= 1.2;
+  if (power(t) > power(tgt) * 1.8) D *= 0.8;
+  return D;
+}
+function botDecide(t){
+  const ai = t.ai, view = viewRange(t), hpF = t.hp / t.maxHp, myP = power(t);
+  const prevTarget = ai.target;
+  let best = null, bestS = -1e9, danger = null, dangerS = 0, nd = 1e9, gang = 0;
+  for (const e of tanks) {
+    if (e === t || !e.alive) continue;
+    const d = Math.hypot(e.x - t.x, e.y - t.y);
+    if (d > view) continue;
+    const eP = power(e);
+    if (d < nd) nd = d;
+    const threat = eP / myP * (1 - d / view);
+    if (threat > dangerS) { dangerS = threat; danger = e; }
+    // how much firepower is actually coming at me (bots aiming at me, or anyone close)
+    if ((e.ai ? e.ai.target === t : d < view * 0.6) && d < view * 0.8) gang += eP * (1.1 - d / view);
+    const eHurt = 1 - e.hp / e.maxHp;
+    const s = (myP / eP) * 1.2 - d / view + eHurt * 0.9
+      + (e === t.lastAttacker && gameTime - t.lastHurt < 5 ? 0.7 : 0)              // revenge
+      + (e === prevTarget ? 0.35 : 0)                                                // stay committed
+      + (e.lastAttacker && e.lastAttacker !== t && gameTime - e.lastHurt < 2.5 ? 0.25 + eHurt * 0.6 : 0)  // third-party a tank already in a fight
+      + (e.ai && e.ai.mode === 'flee' ? 0.3 : 0)                                    // chase down a fleeing tank
+      - (e.shield > 0 ? 1 : 0);
+    if (s > bestS) { bestS = s; best = e; }
+  }
+  const recentlyHit = gameTime - t.lastHurt < 3;
+  ai.target = null; ai.threat = null;
+  const outnumbered = gang > myP * 1.55 && hpF < 0.85;
+  if (danger && (hpF < 0.3 || outnumbered || (dangerS > 1.15 && nd < view * 0.6))) { ai.mode = 'flee'; ai.threat = danger; ai.target = danger; ai.prey = null; }
+  else if (best && (bestS > -0.3 * ai.aggro || recentlyHit)) { ai.mode = 'fight'; ai.target = best; ai.prey = null; }
+  else {
+    ai.mode = 'farm';
+    // hunt: bots track every tank on the map (like a radar) and go looking for fights
+    const canHunt = hpF > 0.7 && t.level >= 6 && (ai.hunger * ai.aggro > 14 - t.level * 0.25 || ai.prey);
+    if (canHunt) {
+      let prey = null, ps = -1e9;
+      for (const e of tanks) {
+        if (e === t || !e.alive || e.shield > 0) continue;
+        const ratio = myP / power(e);
+        if (ratio < 0.8 && e !== prevTarget) continue;
+        // don't cross the map to bully fresh spawns (still fights them if they meet)
+        if (e.level < t.level - 20 && e !== prevTarget && e !== t.lastAttacker) continue;
+        const d = Math.hypot(e.x - t.x, e.y - t.y);
+        const s = Math.min(ratio, 1.8) * 1.2 + (1 - e.hp / e.maxHp) + Math.log10(e.score + 10) * 0.35 - d / 2500
+          + (e === ai.prey ? 0.6 : 0) + (e === prevTarget ? 0.8 : 0)
+          + (gameTime - e.lastHurt < 3 ? 0.35 : 0);                   // fights attract hunters
+        if (s > ps) { ps = s; prey = e; }
+      }
+      if (prey) { ai.mode = 'hunt'; ai.prey = prey; }
+    } else ai.prey = null;
+  }
+
+  if (ai.mode !== 'fight') {
+    let bs = null, bv = -1;
+    const v2 = view * view;
+    for (const s of shapes) {
+      if (s.dead) continue;
+      const dx = s.x - t.x, dy = s.y - t.y, d2 = dx * dx + dy * dy;
+      if (d2 > v2) continue;
+      if (s.kind === 'alpha' && (t.level < 35 || hpF < 0.6)) continue;
+      const d = Math.sqrt(d2), sd = SHAPE[s.kind];
+      let v = Math.pow(sd.xp, 0.75) / (d + 180) * (s === ai.shape ? 1.4 : 1) * (1 + 0.5 * (1 - s.hp / s.maxHp));
+      if (ai.threat && Math.hypot(s.x - ai.threat.x, s.y - ai.threat.y) < 650) v *= 0.15;
+      if (v > bv) { bv = v; bs = s; }
+    }
+    ai.shape = bs;
+  }
+}
+function botAct(t, dt){
+  const ai = t.ai, P = prof(t.cls), m = getMods(t);
+  ai.think -= dt;
+  if (ai.think <= 0) { ai.think = rnd(0.08, 0.18) + (1 - ai.skill) * 0.25; botDecide(t); }
+  if (freePoints(t) > 0 || availableUpgrades(t).length) botLevelUp(t);
+  ai.strafeT -= dt;
+  // calmer, more predictable strafing so players can actually lead their shots
+  if (ai.strafeT <= 0) { ai.strafeT = rnd(1.6, 3.6); if (Math.random() < 0.4) ai.strafe *= -1; }
+  ai.errT -= dt;
+  if (ai.errT <= 0) { ai.errT = rnd(0.25, 0.6); ai.err = (Math.random() - 0.5) * (1.04 - ai.skill) * 0.45; }
+
+  const bspd = P.kind === 'gun' ? P.spd * m.bspd : P.kind === 'flame' ? P.spd * 0.8 : P.spd * m.mineSpd;
+  const range = effRange(t, P, m);
+  let mx = 0, my = 0, aimX = null, aimY = null, avx = 0, avy = 0, aimR = 0, wantFire = false;
+  const tgt = ai.target && ai.target.alive ? ai.target : null;
+
+  if (tgt && (ai.mode === 'fight' || ai.mode === 'flee')) {
+    const dx = tgt.x - t.x, dy = tgt.y - t.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
+    aimX = tgt.x; aimY = tgt.y; avx = tgt.vx; avy = tgt.vy; aimR = tgt.r;
+    wantFire = d < range * 1.12 + tgt.r;
+    if (ai.mode === 'fight') {
+      const D = prefDist(t, P, range, tgt);
+      const radial = clamp((d - D) / (D * 0.5 + 60), -1, 1);
+      mx += ux * radial; my += uy * radial;
+      const sw = P.kind === 'mine' ? 0.6 : P.kind === 'flame' ? 0.3 : 0.35;
+      mx += -uy * ai.strafe * sw; my += ux * ai.strafe * sw;
+    } else {
+      mx -= ux * 1.25; my -= uy * 1.25;
+      mx += -uy * ai.strafe * 0.35; my += ux * ai.strafe * 0.35;
+    }
+  }
+  // hunger builds while farming, so bots eventually go looking for each other
+  if (ai.mode === 'farm') ai.hunger += dt; else if (ai.mode === 'fight') ai.hunger = 0;
+  if (ai.mode === 'hunt' && ai.prey && ai.prey.alive) {
+    const p = ai.prey, d0 = Math.hypot(p.x - t.x, p.y - t.y);
+    // head for where the prey is going, not where it is
+    const lt = Math.min(2.5, d0 / 400), tx = p.x + p.vx * lt, ty = p.y + p.vy * lt;
+    const dx = tx - t.x, dy = ty - t.y, d = Math.hypot(dx, dy) || 1;
+    mx += dx / d; my += dy / d;
+    // pick off shapes that are in the way
+    const s = ai.shape && !ai.shape.dead ? ai.shape : null;
+    if (s) { const sd = Math.hypot(s.x - t.x, s.y - t.y); if (sd < range + s.r) { aimX = s.x; aimY = s.y; avx = s.vx; avy = s.vy; aimR = s.r; wantFire = true; } }
+    if (aimX === null) { aimX = p.x; aimY = p.y; avx = p.vx; avy = p.vy; aimR = p.r; wantFire = d0 < range * 1.1; }   // guns ready, pointed at the prey
+  }
+  if (ai.mode === 'farm' || (ai.mode === 'flee' && !tgt) || (ai.mode === 'hunt' && !(ai.prey && ai.prey.alive))) {
+    const s = ai.shape && !ai.shape.dead ? ai.shape : null;
+    if (s) {
+      const dx = s.x - t.x, dy = s.y - t.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
+      let D = P.kind === 'none' ? -s.r * 0.5 : P.kind === 'flame' ? range * 0.5 : P.kind === 'mine' ? range * 0.85 : ai.arch === 'heavy' ? 300 : clamp(range * 0.4, 150, 420);
+      D += s.r;
+      const radial = clamp((d - D) / (D * 0.5 + 40), -1, 1);
+      mx += ux * radial; my += uy * radial;
+      mx += -uy * ai.strafe * 0.25; my += ux * ai.strafe * 0.25;
+      aimX = s.x; aimY = s.y; avx = s.vx; avy = s.vy; aimR = s.r;
+      wantFire = d < range + s.r;
+    } else {
+      ai.wanderT -= dt;
+      if (ai.wanderT <= 0 || Math.hypot(ai.wx - t.x, ai.wy - t.y) < 200) {
+        ai.wanderT = rnd(4, 9);
+        if (t.level >= 25 && Math.random() < 0.6) { const a = Math.random() * TAU, rr = Math.random() * NEST_R * 0.8; ai.wx = CX + Math.cos(a) * rr; ai.wy = CY + Math.sin(a) * rr; }
+        else { ai.wx = rnd(400, WORLD - 400); ai.wy = rnd(400, WORLD - 400); }
+      }
+      const dx = ai.wx - t.x, dy = ai.wy - t.y, d = Math.hypot(dx, dy) || 1;
+      mx += dx / d * 0.8; my += dy / d * 0.8;
+    }
+  }
+
+  // ---- dodging & avoidance
+  let ex = 0, ey = 0;
+  gQuery(t.x, t.y, 440, e => {
+    if (e.dead) return;
+    if (e.type === 'bullet' && e.team !== t.uid) {
+      // bots only notice about half the bullets aimed at them, and react late
+      if ((e.uid * 7 + t.uid * 13) % 10 >= 5) return;
+      const px = e.x - t.x, py = e.y - t.y, rvx = e.vx - t.vx * 0.3, rvy = e.vy - t.vy * 0.3;
+      const vv = rvx * rvx + rvy * rvy; if (vv < 1) return;
+      const tt = -(px * rvx + py * rvy) / vv; if (tt < 0 || tt > 0.55) return;
+      const cx = px + rvx * tt, cy = py + rvy * tt, miss = Math.hypot(cx, cy), safe = t.r + e.r + 18;
+      if (miss > safe) return;
+      const urg = (1 - tt / 0.55) * (1 - miss / safe * 0.6) * Math.min(1.5, 0.5 + e.dmg * 0.1);
+      if (miss > 1) { ex -= cx / miss * urg; ey -= cy / miss * urg; }
+      else { const vl = Math.sqrt(vv); ex -= rvy / vl * urg; ey += rvx / vl * urg; }
+    } else if (e.type === 'mine' && e.team !== t.uid) {
+      const px = t.x - e.x, py = t.y - e.y, d = Math.hypot(px, py) || 1, safe = t.r + e.r + 70;
+      if (d < safe) { const k = (1 - d / safe) * 2.4; ex += px / d * k; ey += py / d * k; }
+    } else if (e.type === 'shape' && P.kind !== 'none') {
+      const px = t.x - e.x, py = t.y - e.y, d = Math.hypot(px, py) || 1, safe = t.r + e.r + 25;
+      if (d < safe) { const k = (1 - d / safe) * (e.kind === 'alpha' ? 2.2 : 0.9); ex += px / d * k; ey += py / d * k; }
+    }
+  });
+  // keep away from enemy flames
+  for (const e of tanks) {
+    if (e === t || !e.alive || prof(e.cls).kind !== 'flame' || P.kind === 'flame') continue;
+    const px = t.x - e.x, py = t.y - e.y, d = Math.hypot(px, py) || 1, safe = 300 + e.r;
+    if (d < safe) { const k = (1 - d / safe) * 1.5; ex += px / d * k; ey += py / d * k; }
+  }
+  const dodgeW = 1.1 * ai.skill;
+  mx += ex * dodgeW; my += ey * dodgeW;
+  const wm = 240;
+  if (t.x < wm) mx += (1 - t.x / wm) * 2.2;
+  if (t.x > WORLD - wm) mx -= (1 - (WORLD - t.x) / wm) * 2.2;
+  if (t.y < wm) my += (1 - t.y / wm) * 2.2;
+  if (t.y > WORLD - wm) my -= (1 - (WORLD - t.y) / wm) * 2.2;
+  const ml = Math.hypot(mx, my);
+  if (ml > 1) { mx /= ml; my /= ml; }
+  t.input.x = mx; t.input.y = my;
+
+  // ---- aiming
+  if (aimX !== null) {
+    let desired = P.kind === 'mine'
+      ? Math.atan2(aimY + avy * 0.4 - t.y, aimX + avx * 0.4 - t.x)
+      : lead(t.x, t.y, aimX, aimY, avx, avy, bspd);
+    desired += ai.err;
+    const c = CLASSES[t.cls];
+    let bestA = desired, bc = 1e9;
+    for (const b of c.barrels) {
+      if (b.fire === 0) continue;
+      const cand = desired - b.a;
+      const cost = Math.abs(wrapA(cand - t.angle)) + Math.abs(wrapA(b.a)) * 0.35 + (b.len < 1.7 ? 0.1 : 0);
+      if (cost < bc) { bc = cost; bestA = cand; }
+    }
+    const diff = wrapA(bestA - t.angle), turn = (6 + 8 * ai.skill) * dt;
+    t.angle += clamp(diff, -turn, turn);
+    const dist = Math.hypot(aimX - t.x, aimY - t.y);
+    const tol = Math.atan2(aimR + 12, dist) + (P.main.spread || 0) + 0.05;
+    t.firing = wantFire && (Math.abs(diff) < tol + 0.12 || P.omni);
+  } else {
+    t.firing = false;
+    t.angle += dt * 0.6;
+  }
+}
+
+// ======================================================================
+//  UPDATE
+// ======================================================================
+// movement for one tick. The page runs this too, to move your own tank instantly
+// (prediction) instead of waiting for the server's reply.
+function moveSpeed(t){
+  const c = CLASSES[t.cls] || CLASSES.default;
+  return 255 * (1 + RULES.sSpd / 100 * t.stats.spd * statMulOf(t).spd) * Math.pow(0.9945, t.level - 1) * (c.spd || 1) * RULES.moveMul;
+}
+function moveStep(t, ix, iy, dt){
+  const ms = moveSpeed(t);
+  const ml = Math.hypot(ix, iy);
+  if (ml > 1) { ix /= ml; iy /= ml; }
+  t.vx = t.vx * 0.9 + ix * ms * 0.1;
+  t.vy = t.vy * 0.9 + iy * ms * 0.1;
+  t.x += t.vx * dt; t.y += t.vy * dt;
+  if (t.x < t.r) { t.x = t.r; if (t.vx < 0) t.vx = 0; }
+  if (t.y < t.r) { t.y = t.r; if (t.vy < 0) t.vy = 0; }
+  if (t.x > WORLD - t.r) { t.x = WORLD - t.r; if (t.vx > 0) t.vx = 0; }
+  if (t.y > WORLD - t.r) { t.y = WORLD - t.r; if (t.vy > 0) t.vy = 0; }
+}
+function updateTank(t, dt){
+  refreshTank(t);
+  const c = CLASSES[t.cls];
+  if (t.shield > 0) t.shield -= dt;
+  moveStep(t, t.input.x, t.input.y, dt);
+  const regen = t.maxHp * (0.003 + RULES.sRegen / 100 * t.stats.regen * statMulOf(t).regen) * (gameTime - t.lastHurt > 10 ? 2.5 : 1) * RULES.regenMul;
+  t.hp = Math.min(t.maxHp, t.hp + regen * dt);
+  tankShoot(t, dt);
+  for (let i = 0; i < t.kick.length; i++) t.kick[i] = Math.max(0, t.kick[i] - dt * 7);
+  t.flash = Math.max(0, t.flash - dt * 6);
+}
+function updateShapes(dt){
+  for (const s of shapes) {
+    s.drift += rnd(-0.4, 0.4) * dt;
+    const acc = s.nest ? 0.45 : 0.25;
+    s.vx = (s.vx + Math.cos(s.drift) * acc) * 0.95;
+    s.vy = (s.vy + Math.sin(s.drift) * acc) * 0.95;
+    s.x += s.vx * dt; s.y += s.vy * dt;
+    s.rot += s.rs * dt;
+    if (s.x < s.R) { s.x = s.R; s.vx = Math.abs(s.vx); s.drift = Math.PI - s.drift; }
+    if (s.y < s.R) { s.y = s.R; s.vy = Math.abs(s.vy); s.drift = -s.drift; }
+    if (s.x > WORLD - s.R) { s.x = WORLD - s.R; s.vx = -Math.abs(s.vx); s.drift = Math.PI - s.drift; }
+    if (s.y > WORLD - s.R) { s.y = WORLD - s.R; s.vy = -Math.abs(s.vy); s.drift = -s.drift; }
+    if (s.nest) {
+      const dx = s.x - CX, dy = s.y - CY, d = Math.hypot(dx, dy);
+      if (d > NEST_R - s.R * 0.5) { s.vx -= dx / d * 2; s.vy -= dy / d * 2; s.drift = Math.atan2(-dy, -dx); }
+    }
+    if (gameTime - s.lastHurt > 5 && s.hp < s.maxHp) s.hp = Math.min(s.maxHp, s.hp + s.maxHp * 0.02 * dt);
+    s.flash = Math.max(0, s.flash - dt * 6);
+  }
+}
+function updateProjs(dt){
+  for (let i = 0; i < projs.length; i++) {
+    const p = projs[i];
+    if (p.dead) continue;
+    if (p.type === 'bullet') {
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      p.age += dt;
+      if (p.age >= p.life) kill(p, null);
+    } else {
+      p.vx *= p.fric; p.vy *= p.fric;
+      p.x = clamp(p.x + p.vx * dt, p.r, WORLD - p.r);
+      p.y = clamp(p.y + p.vy * dt, p.r, WORLD - p.r);
+      p.age += dt;
+      p.rot += dt * (0.4 + Math.hypot(p.vx, p.vy) * 0.01);
+      if (p.age >= p.life) kill(p, null);
+    }
+  }
+}
+function updateFlames(dt){
+  for (const f of flames) {
+    if (f.dead) continue;
+    f.vx *= 0.985; f.vy *= 0.985;
+    f.x += f.vx * dt; f.y += f.vy * dt;
+    f.age += dt;
+    f.r = f.r0 * (1 + 1.7 * f.age / f.maxLife);
+    if (f.age >= f.maxLife) { f.dead = true; continue; }
+    const hr = f.r * 0.85;
+    gQuery(f.x, f.y, hr, e => {
+      if (e.dead || teamOf(e) === f.team) return;
+      const dx = e.x - f.x, dy = e.y - f.y, rr = e.r + hr;
+      if (dx * dx + dy * dy > rr * rr) return;
+      // flames burn enemy bullets away
+      if (e.type === 'bullet') { hurt(e, f.dmg * 3, f); return; }
+      // damage ticks every 0.1s per flame nozzle per target
+      const burn = e.burn || (e.burn = {});
+      const last = burn[f.key];
+      if (last === undefined || gameTime - last >= 0.1 - 1e-6) {
+        burn[f.key] = gameTime;
+        hurt(e, f.dmg, f);
+        // set on fire: afterburn keeps hurting after you leave the flames
+        if (!e.dead && (e.type === 'tank' || e.type === 'shape')) {
+          const ab = e.afterburn;
+          if (!ab || gameTime > ab.until || f.burnDps >= ab.dps) e.afterburn = {dps:f.burnDps, until:gameTime + f.burnTime, src:{type:'burn', owner:f.owner}, tick:ab ? ab.tick : gameTime};
+          else ab.until = Math.max(ab.until, gameTime + f.burnTime);
+        }
+      }
+    });
+  }
+}
+function spawnLoop(dt){
+  let cnt = {sq:0, tri:0, pent:0, ntri:0, npent:0, alpha:0};
+  for (const s of shapes) {
+    if (s.kind === 'alpha') cnt.alpha++;
+    else if (s.nest) cnt[s.kind === 'pent' ? 'npent' : 'ntri']++;
+    else cnt[s.kind]++;
+  }
+  const sm = RULES.shapeMul;
+  for (let i = 0; i < 3; i++) {
+    if (cnt.sq < SHAPE_TARGET.out.sq * sm) { spawnShape('sq', false); cnt.sq++; }
+    if (cnt.tri < SHAPE_TARGET.out.tri * sm && Math.random() < 0.5) { spawnShape('tri', false); cnt.tri++; }
+    if (cnt.pent < SHAPE_TARGET.out.pent * sm && Math.random() < 0.15) { spawnShape('pent', false); cnt.pent++; }
+    if (cnt.npent < SHAPE_TARGET.nest.pent * sm && Math.random() < 0.3) { spawnShape('pent', true); cnt.npent++; }
+    if (cnt.ntri < SHAPE_TARGET.nest.tri * sm && Math.random() < 0.3) { spawnShape('tri', true); cnt.ntri++; }
+  }
+  if (cnt.alpha === 0 && RULES.alpha) { alphaTimer -= dt; if (alphaTimer <= 0) { spawnShape('alpha', true); alphaTimer = 60; } }
+}
+let botTrimT = 0;
+function botLoop(){
+  const bots = tanks.filter(t => t.isBot).length;
+  // a real player took a seat: one extra bot quietly leaves every couple of seconds (one that isn't mid-fight)
+  if (bots > botTarget() && gameTime >= botTrimT) {
+    botTrimT = gameTime + 2;
+    const calm = tanks.filter(t => t.isBot && t.alive && gameTime - t.lastHurt > 4).sort((a, b) => a.score - b.score)[0];
+    if (calm) { calm.alive = false; calm.dead = true; for (const m of calm.mines) m.dead = true; pushFx(calm, 0.35); }
+  }
+  const pending = botQueue.length;
+  if (bots + pending < botTarget()) botQueue.push({at:gameTime + rnd(0.5, 3)});
+  for (let i = botQueue.length - 1; i >= 0; i--) {
+    if (gameTime >= botQueue[i].at) {
+      botQueue.splice(i, 1);
+      if (tanks.filter(t => t.isBot).length < botTarget()) makeBot(1 + Math.floor(Math.pow(Math.random(), 2) * 30));
+    }
+  }
+}
+const colliders = [];
+function update(dt){
+  gameTime += dt; FRAME++;
+  // real players' input (keyboard + mouse in the page, network messages on the server)
+  if (HOOKS.beforeUpdate) HOOKS.beforeUpdate(dt);
+  for (const t of tanks) if (t.isBot && t.alive) botAct(t, dt);
+  for (const t of tanks) if (t.alive) updateTank(t, dt);
+  updateShapes(dt);
+  updateProjs(dt);
+
+  gClear();
+  colliders.length = 0;
+  for (const t of tanks) if (t.alive) { gInsert(t); colliders.push(t); }
+  for (const s of shapes) if (!s.dead) { gInsert(s); colliders.push(s); }
+  for (const p of projs) if (!p.dead) { gInsert(p); colliders.push(p); }
+  for (const a of colliders) {
+    if (a.dead) continue;
+    const q = ++QID;
+    const x0 = cIdx(a.x - a.r), x1 = cIdx(a.x + a.r), y0 = cIdx(a.y - a.r), y1 = cIdx(a.y + a.r);
+    outer:
+    for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
+      const c = cells[cy * GN + cx];
+      for (let i = 0; i < c.length; i++) {
+        const b = c[i];
+        if (b._q === q) continue;
+        b._q = q;
+        if (b.uid <= a.uid || b.dead) continue;
+        collide(a, b);
+        if (a.dead) break outer;
+      }
+    }
+  }
+  updateFlames(dt);
+  // afterburn damage, 4 ticks per second
+  for (const list of [tanks, shapes]) for (const e of list) {
+    const ab = e.afterburn;
+    if (!ab || e.dead || e.alive === false) continue;
+    if (gameTime > ab.until) { e.afterburn = null; continue; }
+    if (gameTime - ab.tick >= 0.25) { ab.tick = gameTime; hurt(e, ab.dps * 0.25, ab.src); }
+  }
+
+  tanks = tanks.filter(t => t.alive);
+  shapes = shapes.filter(s => !s.dead);
+  projs = projs.filter(p => !p.dead);
+  flames = flames.filter(f => !f.dead);
+  for (const f of fx) f.t += dt;
+  fx = fx.filter(f => f.t < f.dur);
+  if (FRAME % 6 === 0) spawnLoop(dt * 6);
+  botLoop();
+  if (HOOKS.afterUpdate) HOOKS.afterUpdate(dt);
+}
+
+// ======================================================================
+//  ACCESSORIES (data only; drawing is in the page)
+// ======================================================================
+const MAX_ACC = 16;
+const ACC_TYPES = {
+  spikes: {name:'Spikes',        a:0,    dist:0.95, size:0.55, layer:'under', color:'#9aa0a8', count:8},
+  horn:   {name:'Horn',          a:-40,  dist:0.75, size:0.8,  layer:'under', color:'#f2e6c9'},
+  wing:   {name:'Wing',          a:100,  dist:0.75, size:1.1,  layer:'under', color:'#b58cf5'},
+  fin:    {name:'Tail fin',      a:180,  dist:0.85, size:0.9,  layer:'under', color:'#ee6b6e'},
+  plate:  {name:'Armour plate',  a:90,   dist:1.0,  size:0.8,  layer:'under', color:'#7d8189'},
+  exhaust:{name:'Exhaust',       a:180,  dist:0.95, size:0.7,  layer:'under', color:'#55595f'},
+  ring:   {name:'Orbit ring',    a:0,    dist:1.3,  size:0.5,  layer:'under', color:'#ffd24a'},
+  orb:    {name:'Orbiting orbs', a:0,    dist:1.45, size:0.45, layer:'top',   color:'#5fe3ff', count:3},
+  antenna:{name:'Antenna',       a:200,  dist:0.55, size:0.9,  layer:'top',   color:'#4a4e55'},
+  eye:    {name:'Eye',           a:28,   dist:0.5,  size:0.6,  layer:'top',   color:'#ffffff'},
+  visor:  {name:'Visor',         a:0,    dist:0.85, size:0.9,  layer:'top',   color:'#2b2f36'},
+  dome:   {name:'Dome',          a:0,    dist:0,    size:0.8,  layer:'top',   color:'#e8f4ff'},
+  star:   {name:'Star',          a:0,    dist:0,    size:0.9,  layer:'top',   color:'#ffd24a'},
+  crown:  {name:'Crown',         a:180,  dist:0.55, size:0.75, layer:'top',   color:'#ffcf4a'},
+};
+function defAcc(type){
+  const t = ACC_TYPES[type] || ACC_TYPES.spikes;
+  return {type:ACC_TYPES[type] ? type : 'spikes', a:t.a, dist:t.dist, size:t.size, layer:t.layer, color:t.color, count:t.count || 1, spin:0};
+}
+function compileAcc(list){
+  if (!Array.isArray(list)) return [];
+  const n = (v, lo, hi, def) => { v = +v; return isFinite(v) ? clamp(v, lo, hi) : def; };
+  return list.slice(0, MAX_ACC).filter(a => a && ACC_TYPES[a.type]).map(a => {
+    const d = ACC_TYPES[a.type];
+    return {type:a.type, a:n(a.a, -360, 360, d.a) * Math.PI / 180, dist:n(a.dist, 0, 2, d.dist), size:n(a.size, 0.1, 2.5, d.size),
+      layer:a.layer === 'top' ? 'top' : 'under', color:/^#[0-9a-f]{6}$/i.test(a.color) ? a.color : d.color,
+      count:Math.round(n(a.count, 1, 24, d.count || 1)), spin:n(a.spin, -360, 360, 0) * Math.PI / 180};
+  });
+}
+// ======================================================================
+//  SKINS & CRATES (data only; painting is in the page)
+// ======================================================================
+const RARITY = {
+  common:   {name:'COMMON',    color:'#b0b8c4', refund:5,   rank:0},
+  rare:     {name:'RARE',      color:'#4a9cff', refund:15,  rank:1},
+  epic:     {name:'EPIC',      color:'#b05cff', refund:40,  rank:2},
+  legendary:{name:'LEGENDARY', color:'#ffb42e', refund:100, rank:3},
+  mythic:   {name:'MYTHIC',    color:'#ff4f7a', refund:250, rank:4},
+};
+const SKINS = [
+  {id:'sky',       name:'Sky',           rarity:'common',    base:'#2ea8e6'},
+  {id:'mint',      name:'Mint',          rarity:'common',    base:'#3fd6a0'},
+  {id:'tangerine', name:'Tangerine',     rarity:'common',    base:'#ff9f43'},
+  {id:'lilac',     name:'Lilac',         rarity:'common',    base:'#b58cf5'},
+  {id:'bubblegum', name:'Bubblegum',     rarity:'common',    base:'#ff7eb6'},
+  {id:'slate',     name:'Slate',         rarity:'common',    base:'#7d8a99'},
+  {id:'stripes',   name:'Ocean Stripes', rarity:'rare',      base:'#2a8fd6', art:['stripes', '#2a8fd6', '#8fd3fa']},
+  {id:'dots',      name:'Lemon Dots',    rarity:'rare',      base:'#f5c518', art:['dots', '#f5c518', '#fff6c2']},
+  {id:'camo',      name:'Jungle Camo',   rarity:'rare',      base:'#6c8f4a', art:['camo']},
+  {id:'cherry',    name:'Cherry Swirl',  rarity:'rare',      base:'#e8455d', art:['swirl', '#e8455d', '#ffc1cc']},
+  {id:'checker',   name:'Racer',         rarity:'rare',      base:'#55595f', art:['checker'], outline:'#2b2f36'},
+  {id:'galaxy',    name:'Galaxy',        rarity:'epic',      base:'#5b3fc4', art:['galaxy'], outline:'#1d1240'},
+  {id:'lava',      name:'Lava',          rarity:'epic',      base:'#ff6a2a', art:['lava'], outline:'#6e1410'},
+  {id:'frost',     name:'Frost',         rarity:'epic',      base:'#6cc8f5', art:['frost'], outline:'#3a86b5'},
+  {id:'toxic',     name:'Toxic',         rarity:'epic',      base:'#6ad13a', art:['toxic'], outline:'#2f7015'},
+  {id:'rainbow',   name:'Rainbow',       rarity:'legendary', base:'#ff6a8a', art:['rainbow'], outline:'#4a4e55'},
+  {id:'gold',      name:'Golden',        rarity:'legendary', base:'#e8b830', art:['gold'], outline:'#8a5f08'},
+  {id:'neon',      name:'Neon',          rarity:'legendary', base:'#22e0ff', art:['neon'], outline:'#22e0ff'},
+  {id:'void',      name:'Void',          rarity:'mythic',    base:'#9b4dff', art:['void'], outline:'#6a1fd6'},
+  {id:'prism',     name:'Prism',         rarity:'mythic',    base:'#ff4fd8', art:['prism'], outline:'#4a4e55'},
+];
+const SKIN_BY_ID = {};
+for (const s of SKINS) SKIN_BY_ID[s.id] = s;
+const CRATES = [
+  {id:'basic',   name:'Basic Crate',     cost:60,  color:'#6fc3ff', odds:{common:70, rare:25, epic:5}},
+  {id:'premium', name:'Premium Crate',   cost:180, color:'#b05cff', odds:{rare:55, epic:33, legendary:11, mythic:1}},
+  {id:'legend',  name:'Legendary Crate', cost:450, color:'#ffb42e', odds:{epic:50, legendary:42, mythic:8}},
+];
+function rollCrate(cr){
+  let x = Math.random() * 100, rar = Object.keys(cr.odds)[0];
+  for (const k in cr.odds) { if (x < cr.odds[k]) { rar = k; break; } x -= cr.odds[k]; }
+  const pool = SKINS.filter(s => s.rarity === rar);
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+// ======================================================================
+//  CUSTOM TANKS  (made in Tank Lab; "live" copy is what the game uses)
+// ======================================================================
+const BASE_KEYS = Object.keys(CLASSES);
+const BASE_UPG = {};
+for (const k of BASE_KEYS) BASE_UPG[k] = (CLASSES[k].upg || []).slice();
+// the original built-in tanks; a Lab entry with `base` set replaces one of them while it is published
+const BASE_CLASS = {};
+for (const k of BASE_KEYS) BASE_CLASS[k] = CLASSES[k];
+// all Lab tanks by id: {def (the admin's working copy), live (published copy), vis, allow, base, author, updated}
+// Players other than the admin only ever receive the published parts (no def).
+let CUSTOM = {};
+// clean Lab data that came from storage or the network; needDef = keep only entries with a working copy
+function cleanCustom(src, needDef){
+  const out = {};
+  if (!src || typeof src !== 'object' || Array.isArray(src)) return out;
+  for (const id of Object.keys(src)) {
+    const c = src[id];
+    if (!c || typeof c !== 'object' || !/^c_[a-z0-9]{4,40}$/.test(id)) continue;
+    const e = {};
+    if (c.def && typeof c.def === 'object' && !Array.isArray(c.def)) e.def = c.def;
+    else if (needDef) continue;
+    e.live = c.live && typeof c.live === 'object' && !Array.isArray(c.live) ? c.live : null;
+    if (!e.def && !e.live) continue;
+    if (c.base !== undefined && c.base !== null) { if (typeof c.base !== 'string' || !BASE_CLASS[c.base]) continue; e.base = c.base; }
+    if (c.fresh) continue;   // a game tank that was opened in the Lab but never changed
+    e.updated = +c.updated || 0;
+    e.vis = c.vis === 'private' ? 'private' : 'public';
+    e.allow = Array.isArray(c.allow) ? c.allow.filter(k => typeof k === 'string' && /^[a-z0-9_]{3,16}$/i.test(k)).map(k => k.toLowerCase()).slice(0, 200) : [];
+    e.author = typeof c.author === 'string' ? c.author.slice(0, 20) : '';
+    out[id] = e;
+  }
+  // only one edit per built-in tank: keep the newest
+  const seen = {};
+  for (const id of Object.keys(out).sort((a, b) => out[b].updated - out[a].updated)) {
+    const b = out[id].base; if (!b) continue;
+    if (seen[b]) delete out[id]; else seen[b] = true;
+  }
+  return out;
+}
+// what everyone except the admin gets to see: published tanks only
+function publicCustom(src){
+  const out = {};
+  for (const id in src) { const c = src[id]; if (c.live) out[id] = {live:c.live, vis:c.vis, allow:c.allow, base:c.base, updated:c.updated}; }
+  return out;
+}
+const isBuiltinEdit = c => !!(c && c.base);
+const overrideOf = k => Object.keys(CUSTOM).find(id => CUSTOM[id].base === k) || null;
+const entryDef = c => (c && (c.def || c.live)) || {};
+
+function defBarrel(kind){
+  const b = {kind, fire:true, a:0, y:0, x:0, len:1.9, w:0.84, w2:0, delay:0, dmg:1, pen:1, spd:1, size:1, life:1, mlife:22, spread:2,
+    count:1, spdVar:0, recoil:1, knock:1, fric:0.95, splitN:0, splitDmg:0.5, anim:true};
+  if (kind === 'flame') Object.assign(b, {len:1.65, w:0.55, w2:0.95, spread:11.5, recoil:0, anim:false});
+  if (kind === 'mine') Object.assign(b, {len:1.5, w:0.8, dmg:2.4, pen:2.6, recoil:0.4});
+  return b;
+}
+function blankDef(){
+  return {name:'New Tank', parent:'default', tier:15, reload:0.6, flameRate:0.045, maxMines:12, fov:1, spd:1, size:1, hpMul:1, bodyMul:1,
+    statMul:Object.assign({}, NO_STATMUL), barrels:[defBarrel('gun')], acc:[]};
+}
+const r1 = v => Math.round(v * 1000) / 1000;
+// turn a game tank back into editable Lab data (asCopy: add " Copy" to the name)
+function classToRaw(key, src, asCopy = true){
+  const c = src || CLASSES[key];
+  return {name:asCopy ? (c.name + ' Copy').slice(0, 20) : c.name.slice(0, 20), parent:PARENT[key] || 'default', tier:c.tier || 1, reload:c.reload || 0.6, flameRate:c.flameRate || 0.045,
+    maxMines:c.maxMines || 12, fov:c.fov || 1, spd:c.spd || 1, size:c.size || 1, hpMul:c.hpMul || 1, bodyMul:c.bodyMul ?? 1,
+    statMul:Object.assign({}, NO_STATMUL, c.statMul || {}),
+    acc:(c.acc || []).map(a => ({type:a.type, a:r1(a.a * 180 / Math.PI), dist:a.dist, size:a.size, layer:a.layer, color:a.color, count:a.count, spin:r1(a.spin * 180 / Math.PI)})),
+    barrels:c.barrels.map(b => Object.assign(defBarrel(b.kind), {
+      fire:b.fire !== 0, a:r1(wrapA(b.a) * 180 / Math.PI), y:r1(b.y), x:r1(b.x || 0), len:r1(b.len), w:r1(b.w), w2:r1(b.w2 || 0), delay:r1(b.delay), dmg:r1(b.dmg), pen:r1(b.pen || 1),
+      spd:r1(b.spd), size:r1(b.size), life:b.kind === 'mine' ? 1 : r1(b.life), mlife:b.kind === 'mine' ? b.life : 22,
+      spread:r1(b.spread * 180 / Math.PI), count:b.count || 1, spdVar:r1(b.spdVar || 0), recoil:r1(b.recoil !== undefined ? b.recoil : 1),
+      knock:r1(b.knock || 1), fric:b.fric || 0.95, splitN:b.split ? b.split.n : 0, splitDmg:b.split ? b.split.dmg : 0.5, anim:!!b.anim}))};
+}
+function compileDef(d){
+  const n = (v, lo, hi, def) => { v = +v; return isFinite(v) ? clamp(v, lo, hi) : def; };
+  const barrels = (Array.isArray(d.barrels) ? d.barrels : []).slice(0, 24).map(b => {
+    b = b || {};
+    const common = {a:n(b.a, -360, 360, 0) * Math.PI / 180, y:n(b.y, -2, 2, 0), len:n(b.len, 0.5, 4, 1.9), w:n(b.w, 0.15, 2.5, 0.84),
+      delay:n(b.delay, 0, 1, 0), dmg:n(b.dmg, 0.05, 20, 1), spd:n(b.spd, 0.1, 4, 1), size:n(b.size, 0.2, 4, 1)};
+    // recoil switch: off = no kick-back animation and no push
+    const recoilOn = b.anim === undefined ? b.kind !== 'flame' : !!b.anim;
+    common.anim = recoilOn ? 1 : 0;
+    common.x = n(b.x, 0, 4, 0);
+    common.fire = b.fire === false || b.fire === 0 ? 0 : 1;
+    if (b.kind === 'flame') return F(Object.assign(common, {w2:n(b.w2, 0.2, 3, 0.95), life:n(b.life, 0.2, 4, 1), spread:n(b.spread, 0, 90, 11.5) * Math.PI / 180, recoil:recoilOn ? n(b.recoil, 0, 15, 0) : 0}));
+    if (b.kind === 'mine') return M(Object.assign(common, {pen:n(b.pen, 0.1, 30, 2.6), life:n(b.mlife, 2, 60, 22), recoil:recoilOn ? n(b.recoil, 0, 15, 0.4) : 0, fric:n(b.fric, 0.85, 0.99, 0.95)}));
+    const g = G(Object.assign(common, {pen:n(b.pen, 0.1, 30, 1), life:n(b.life, 0.1, 5, 1), spread:n(b.spread, 0, 90, 2) * Math.PI / 180,
+      count:Math.round(n(b.count, 1, 30, 1)), spdVar:n(b.spdVar, 0, 0.6, 0), recoil:recoilOn ? n(b.recoil, 0, 15, 1) : 0, knock:n(b.knock, 0, 8, 1)}));
+    if (+b.w2 > 0) g.w2 = n(b.w2, 0.15, 3, 1);
+    if (+b.splitN >= 2) g.split = {n:Math.round(n(b.splitN, 2, 16, 6)), dmg:n(b.splitDmg, 0.05, 5, 0.5), pen:0.7, spd:0.8, life:0.45, size:0.55};
+    return g;
+  });
+  // zero barrels is allowed: a pure rammer
+  const sm = {}, rawSm = d.statMul && typeof d.statMul === 'object' ? d.statMul : {};
+  for (const k in NO_STATMUL) sm[k] = n(rawSm[k], 0, 5, 1);
+  return {statMul:sm, acc:compileAcc(d.acc),name:String(d.name || 'Custom').slice(0, 20) || 'Custom', tier:Math.round(n(d.tier, 1, 60, 15)), reload:n(d.reload, 0.05, 8, 0.6),
+    flameRate:n(d.flameRate, 0.02, 0.3, 0.045), maxMines:Math.round(n(d.maxMines, 1, 60, 12)), fov:n(d.fov, 0.6, 2, 1), spd:n(d.spd, 0.3, 2.5, 1),
+    size:n(d.size, 0.5, 2.5, 1), hpMul:n(d.hpMul, 0.25, 5, 1), bodyMul:n(d.bodyMul, 0, 10, 1), barrels, custom:true};
+}
+const tankName = k => CLASSES[k] && k[0] !== '_' ? CLASSES[k].name : CUSTOM[k] ? entryDef(CUSTOM[k]).name || '?' : '?';
+function chainHas(start, id){
+  let p = start, n = 0;
+  while (p && n++ < 40) { if (p === id) return true; p = CUSTOM[p] ? entryDef(CUSTOM[p]).parent : PARENT[p]; }
+  return false;
+}
+// rebuild the upgrade tree from built-ins + published custom tanks
+function rebuildTree(){
+  for (const k of Object.keys(CLASSES)) if (!BASE_UPG[k] && k[0] !== '_') delete CLASSES[k];
+  // built-ins: the original, or the published Lab edit of it (keeps its place in the tree)
+  for (const k of BASE_KEYS) CLASSES[k] = BASE_CLASS[k];
+  for (const id in CUSTOM) {
+    const c = CUSTOM[id];
+    if (c && c.base && c.live) { const o = compileDef(c.live); o.edited = true; o.allow = null; CLASSES[c.base] = o; }
+  }
+  for (const k of BASE_KEYS) CLASSES[k].upg = BASE_UPG[k].slice();
+  for (const id in CUSTOM) if (CUSTOM[id] && CUSTOM[id].live && !CUSTOM[id].base) {
+    CLASSES[id] = compileDef(CUSTOM[id].live);
+    CLASSES[id].allow = CUSTOM[id].vis === 'private' ? (CUSTOM[id].allow || []).slice() : null;
+  }
+  for (const id in CUSTOM) {
+    if (!CLASSES[id] || CUSTOM[id].base) continue;
+    const p = CUSTOM[id].live.parent;
+    if (CLASSES[p] && p[0] !== '_' && p !== id) (CLASSES[p].upg = CLASSES[p].upg || []).push(id);
+  }
+  for (const k in PARENT) delete PARENT[k];
+  for (const k in CLASSES) for (const u of (CLASSES[k].upg || [])) PARENT[u] = k;
+  LEAVES.length = 0;
+  for (const k of Object.keys(CLASSES)) {
+    if (k[0] === '_' || (CLASSES[k].upg && CLASSES[k].upg.length)) continue;
+    const p = pathTo(k);
+    if (p[0] === 'default' && !p.some(c => CLASSES[c].allow)) LEAVES.push(k);
+  }
+  for (const k in PROF) delete PROF[k];
+  for (const t of tanks) {
+    if (!t.bt) { if (!CLASSES[t.cls]) t.cls = 'default'; continue; }   // a drawing-only copy of an online tank
+    if (!CLASSES[t.cls] || (t.isBot && CLASSES[t.cls].allow)) setClass(t, 'default');
+    else if (CLASSES[t.cls].custom || CLASSES[t.cls].barrels.length !== t.bt.length) setClass(t, t.cls);
+    if (t.ai) { t.ai.path = t.ai.path.filter(c => CLASSES[c] && !CLASSES[c].allow); if (!t.ai.path.length) t.ai.path = ['default']; }
+  }
+}
+function setCustom(src, needDef){ CUSTOM = cleanCustom(src, needDef); rebuildTree(); }
+
+// what the server uses to drive one arena (each arena is its own copy of this file)
+function coreApi(){
+  return {
+    HOOKS, RULES, CLASSES, STATS, SKINS, SKIN_BY_ID, CRATES, RARITY, MAXSTAT, MAX_PLAYERS, ADMIN_KEY, WORLD, SHAPE,
+    get tanks(){ return tanks; }, get shapes(){ return shapes; }, get projs(){ return projs; }, get flames(){ return flames; },
+    get gameTime(){ return gameTime; }, get humanSlots(){ return humanSlots; }, set humanSlots(v){ humanSlots = v; },
+    update, initWorld, resetWorld, newTank, placeTank, setClass, refreshTank, addStat, freePoints, availableUpgrades, canUseClass,
+    lvlScore, levelFor, viewRange, applyRules, cleanRules, setCustom, cleanCustom, publicCustom, rollCrate, pointsAt, effLvl,
+  };
+}
+

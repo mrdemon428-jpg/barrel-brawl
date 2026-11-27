@@ -1,0 +1,14 @@
+{
+  "name": "barrel-brawl",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Barrel Brawl - an online arena tank battler (8-player arenas, bots, Tank Lab, skins).",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "UNLICENSED"
+}

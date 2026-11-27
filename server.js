@@ -1,0 +1,514 @@
+'use strict';
+// ======================================================================
+//  BARREL BRAWL - online game server
+//  - serves the game page (public/)
+//  - runs the arenas (8 seats each; bots fill empty seats) using public/core.js
+//  - keeps accounts, gems, skins, saved runs, Lab tanks and World Rules in data/db.json
+//  No npm packages needed: plain Node.js 18+ (includes a small WebSocket server).
+//
+//  Settings (environment variables):
+//    PORT            port to listen on (default 3000)
+//    ADMIN_PASSCODE  passcode for the @Ur_Fries admin account (required to use the Tank Lab)
+//    DATA_DIR        folder for the save file (default ./data) - must be a persistent disk when hosted
+// ======================================================================
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const PORT = +process.env.PORT || 3000;
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+const ADMIN_PASSCODE = process.env.ADMIN_PASSCODE || '';
+const PUB = path.join(__dirname, 'public');
+const STEP = 1 / 60;
+const SNAP_EVERY = 3;              // snapshots at 20 per second
+const MAX_MSG = 4 * 1024 * 1024;   // biggest message accepted (Lab uploads)
+
+const CORE_SRC = fs.readFileSync(path.join(PUB, 'core.js'), 'utf8');
+const makeWorld = () => new Function(CORE_SRC + '\n;return coreApi();')();
+const REF = makeWorld();           // used for data checks (skins, crates, rules)
+const ADMIN_KEY = REF.ADMIN_KEY;
+
+// ======================================================================
+//  SAVE FILE
+// ======================================================================
+const DB_FILE = path.join(DATA_DIR, 'db.json');
+let db = {accounts:{}, sessions:{}, custom:{}, rules:{}};
+try {
+  fs.mkdirSync(DATA_DIR, {recursive:true});
+  if (fs.existsSync(DB_FILE)) db = Object.assign(db, JSON.parse(fs.readFileSync(DB_FILE, 'utf8')));
+} catch (e) { console.error('Could not read save file:', e.message); }
+db.custom = REF.cleanCustom(db.custom, true);
+db.rules = REF.cleanRules(db.rules);
+const now = () => Date.now();
+for (const t in db.sessions) if (!db.sessions[t] || db.sessions[t].exp < now()) delete db.sessions[t];
+let saveTimer = null;
+function saveDb(){
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    try {
+      const tmp = DB_FILE + '.tmp';
+      fs.writeFileSync(tmp, JSON.stringify(db));
+      fs.renameSync(tmp, DB_FILE);
+    } catch (e) { console.error('Could not save:', e.message); }
+  }, 800);
+}
+function saveDbNow(){ if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; } try { fs.writeFileSync(DB_FILE, JSON.stringify(db)); } catch (e) { console.error('Could not save:', e.message); } }
+
+// ======================================================================
+//  ACCOUNTS
+// ======================================================================
+const hashPass = (pass, salt) => crypto.scryptSync(String(pass), salt, 32).toString('hex');
+function checkPass(a, pass){
+  const h = Buffer.from(hashPass(pass, a.salt), 'hex'), s = Buffer.from(String(a.hash || ''), 'hex');
+  return h.length === s.length && crypto.timingSafeEqual(h, s);
+}
+function fixAccount(a){
+  a.gems = Math.max(0, Math.floor(+a.gems || 0));
+  a.skins = Array.isArray(a.skins) ? a.skins.filter(id => REF.SKIN_BY_ID[id]) : [];
+  if (!a.skins.includes('sky')) a.skins.unshift('sky');
+  if (!REF.SKIN_BY_ID[a.skin] || !a.skins.includes(a.skin)) a.skin = 'sky';
+  a.best = +a.best || 0; a.games = +a.games || 0; a.kills = +a.kills || 0;
+  if (a.run && !(+a.run.score >= 0)) a.run = null;
+  return a;
+}
+for (const k in db.accounts) fixAccount(db.accounts[k]);
+// the admin account is created from ADMIN_PASSCODE; nobody can sign up with that name
+if (ADMIN_PASSCODE) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const a = db.accounts[ADMIN_KEY] || (db.accounts[ADMIN_KEY] = fixAccount({name:'Ur_Fries', created:now()}));
+  a.salt = salt; a.hash = hashPass(ADMIN_PASSCODE, salt);
+  saveDb();
+} else console.warn('ADMIN_PASSCODE is not set: nobody can log in as @Ur_Fries (Tank Lab is unavailable).');
+const publicAcct = a => ({name:a.name, gems:a.gems, skins:a.skins, skin:a.skin, best:a.best, games:a.games, kills:a.kills,
+  run:a.run ? {score:a.run.score, kills:a.run.kills || 0} : null});
+const fails = {};   // name -> {n, until}
+
+// ======================================================================
+//  WEBSOCKET (RFC 6455, text frames only)
+// ======================================================================
+class Sock {
+  constructor(socket){
+    this.s = socket; this.buf = Buffer.alloc(0); this.frags = []; this.open = true; this.last = now();
+    this.onmessage = null; this.onclose = null;
+    socket.setNoDelay(true);
+    socket.on('data', d => this._data(d));
+    socket.on('close', () => this._closed());
+    socket.on('error', () => this._closed());
+  }
+  _data(d){
+    this.last = now();
+    this.buf = this.buf.length ? Buffer.concat([this.buf, d]) : d;
+    while (this.open) {
+      const b = this.buf;
+      if (b.length < 2) return;
+      const fin = b[0] & 0x80, op = b[0] & 0x0f, masked = b[1] & 0x80;
+      let len = b[1] & 0x7f, off = 2;
+      if (len === 126) { if (b.length < 4) return; len = b.readUInt16BE(2); off = 4; }
+      else if (len === 127) { if (b.length < 10) return; const hi = b.readUInt32BE(2); len = b.readUInt32BE(6); if (hi) return this.close(1009); off = 10; }
+      if (len > MAX_MSG) return this.close(1009);
+      if (!masked) return this.close(1002);
+      if (b.length < off + 4 + len) return;
+      const mask = b.slice(off, off + 4), data = Buffer.from(b.slice(off + 4, off + 4 + len));
+      for (let i = 0; i < data.length; i++) data[i] ^= mask[i & 3];
+      this.buf = b.slice(off + 4 + len);
+      if (op === 8) return this.close(1000);
+      if (op === 9) { this._frame(10, data); continue; }
+      if (op === 10) continue;
+      if (op === 1 || op === 0) {
+        this.frags.push(data);
+        if (this.frags.reduce((n, f) => n + f.length, 0) > MAX_MSG) return this.close(1009);
+        if (fin) { const msg = Buffer.concat(this.frags).toString('utf8'); this.frags = []; if (this.onmessage) this.onmessage(msg); }
+      } else if (op === 2) { if (fin) this.frags = []; }
+    }
+  }
+  _frame(op, data){
+    if (!this.open) return;
+    const n = data.length;
+    const head = n < 126 ? Buffer.from([0x80 | op, n]) : n < 65536 ? Buffer.from([0x80 | op, 126, n >> 8, n & 255]) : (() => { const h = Buffer.alloc(10); h[0] = 0x80 | op; h[1] = 127; h.writeUInt32BE(0, 2); h.writeUInt32BE(n, 6); return h; })();
+    try { this.s.write(Buffer.concat([head, data])); } catch (e) { this._closed(); }
+  }
+  send(str){ this._frame(1, Buffer.from(str, 'utf8')); }
+  get busy(){ return this.s.writableLength > 1.5 * 1024 * 1024; }   // slow connection: skip snapshots instead of piling up
+  ping(){ this._frame(9, Buffer.alloc(0)); }
+  close(code){ if (!this.open) return; this._frame(8, Buffer.from([code >> 8, code & 255])); this.s.end(); this._closed(); }
+  _closed(){ if (!this.open) return; this.open = false; try { this.s.destroy(); } catch (e) {} if (this.onclose) this.onclose(); }
+}
+
+// ======================================================================
+//  WEB SERVER (static files + WebSocket upgrade)
+// ======================================================================
+const TYPES = {'.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.css':'text/css', '.png':'image/png', '.ico':'image/x-icon', '.svg':'image/svg+xml', '.json':'application/json'};
+const server = http.createServer((req, res) => {
+  const url = decodeURIComponent((req.url || '/').split('?')[0]);
+  if (url === '/health') { res.writeHead(200, {'Content-Type':'text/plain'}); res.end('ok ' + clients.size + ' online'); return; }
+  if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); res.end(); return; }
+  const file = path.normalize(path.join(PUB, url === '/' ? 'index.html' : url));
+  if (!file.startsWith(PUB + path.sep)) { res.writeHead(403); res.end(); return; }
+  fs.readFile(file, (err, data) => {
+    if (err) { res.writeHead(404, {'Content-Type':'text/plain'}); res.end('Not found'); return; }
+    res.writeHead(200, {'Content-Type':TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control':'no-cache', 'X-Content-Type-Options':'nosniff'});
+    res.end(req.method === 'HEAD' ? undefined : data);
+  });
+});
+server.on('upgrade', (req, socket) => {
+  const key = req.headers['sec-websocket-key'];
+  if (!key || String(req.headers.upgrade).toLowerCase() !== 'websocket') { socket.destroy(); return; }
+  const accept = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+  socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + accept + '\r\n\r\n');
+  onConnect(new Sock(socket));
+});
+
+// ======================================================================
+//  ARENAS
+// ======================================================================
+const rooms = [];
+const clients = new Set();
+let roomSeq = 0;
+class Room {
+  constructor(){
+    this.id = ++roomSeq;
+    const w = this.w = makeWorld();
+    w.HOOKS.noFx = true;
+    w.applyRules(db.rules);
+    w.setCustom(db.custom, false);
+    w.humanSlots = 0;
+    w.initWorld();
+    this.tick = 0; this.acc = 0; this.empty = 0;
+    w.HOOKS.beforeUpdate = () => this.applyInputs();
+    w.HOOKS.tankDeath = (v, k, killer, gems) => this.onDeath(v, k, killer, gems);
+  }
+  members(){ const out = []; for (const c of clients) if (c.room === this) out.push(c); return out; }
+  seats(){ let n = 0; for (const c of clients) if (c.room === this && c.inGame) n++; return n; }
+  applyInputs(){
+    for (const c of clients) {
+      if (c.room !== this || !c.tank || !c.tank.alive) continue;
+      const q = c.inputQ;
+      if (q.length > 8) q.splice(0, q.length - 3);   // way behind: catch up
+      const inp = q.shift();
+      if (!inp) continue;
+      const t = c.tank;
+      t.input.x = inp[1]; t.input.y = inp[2]; t.angle = inp[3]; t.firing = !!inp[4];
+      c.ack = inp[0];
+    }
+  }
+  onDeath(v, k, killer, gems){
+    const kc = k && k.client;
+    if (kc) {
+      kc.send({t:'feed', m:`You destroyed ${v.name}!`, c:'#2ea8e6'});
+      const a = kc.acct && db.accounts[kc.acct];
+      if (a && gems > 0) {
+        a.gems += gems; saveDb();
+        kc.send({t:'gem', n:gems, x:Math.round(v.x), y:Math.round(v.y)});
+        kc.send({t:'feed', m:`+${gems} gems (Lvl ${v.level} kill)`, c:'#5fe3ff'});
+        kc.sendAcct();
+      }
+    }
+    if (v.client) {
+      const c = v.client, a = c.acct && db.accounts[c.acct];
+      if (a) { a.run = null; a.best = Math.max(a.best, v.score); a.kills += v.kills; saveDb(); }
+      c.tank = null; c.deathScore = v.score; c.deathPos = {x:v.x, y:v.y, until:this.w.gameTime + 4};
+      const info = {killer, score:Math.floor(v.score), level:v.level, cls:(this.w.CLASSES[v.cls] || {}).name || '?', kills:v.kills,
+        time:Math.floor(this.w.gameTime - v.born), best:a ? Math.floor(a.best) : 0};
+      setTimeout(() => { if (c.sock.open) { c.send({t:'dead', info}); c.sendAcct(); } }, 900);
+    } else if (k && v.isBot && v.level >= 30) {
+      for (const c of this.members()) if (c.tank && c.tank !== k) c.send({t:'feed', m:`${k.name} destroyed ${v.name}`, c:'#9aa4bf'});
+    }
+  }
+  step(dt){
+    this.acc += dt;
+    let n = 0;
+    while (this.acc >= STEP && n < 5) {
+      this.w.humanSlots = this.seats();
+      this.w.update(STEP);
+      this.acc -= STEP; n++; this.tick++;
+      if (this.tick % SNAP_EVERY === 0) this.sendSnapshots();
+    }
+    if (n >= 5) this.acc = 0;
+  }
+  sendSnapshots(){
+    const w = this.w, tanks = w.tanks;
+    // scoreboard + minimap: every tank in this arena
+    const board = tanks.filter(t => t.alive).map(t => [t.uid, t.name, t.level, Math.floor(t.score), t.cls, t.skinId || '', t.isBot ? 1 : 0, Math.round(t.x), Math.round(t.y)]);
+    let leader = null;
+    for (const t of tanks) if (t.alive && (!leader || t.level > leader.level || (t.level === leader.level && t.score > leader.score))) leader = t;
+    for (const c of clients) {
+      if (c.room !== this || c.local || c.sock.busy) continue;
+      const me = c.tank && c.tank.alive ? c.tank : null;
+      let cx, cy, fov;
+      if (me) { cx = me.x; cy = me.y; fov = (w.CLASSES[me.cls].fov || 1) * (1 + 0.0045 * (w.effLvl(me.level) - 1)); }
+      else if (c.deathPos && w.gameTime < c.deathPos.until) { cx = c.deathPos.x; cy = c.deathPos.y; fov = 1.15; }
+      else {
+        c.specT -= SNAP_EVERY * STEP;
+        if (!c.spec || !c.spec.alive || c.specT <= 0) {
+          const top = tanks.filter(t => t.alive).sort((a, b) => b.level - a.level || b.score - a.score).slice(0, 3);
+          c.spec = top[Math.floor(Math.random() * top.length)] || leader; c.specT = 12;
+        }
+        cx = c.spec ? c.spec.x : w.WORLD / 2; cy = c.spec ? c.spec.y : w.WORLD / 2; fov = 1.3;
+      }
+      const hx = 960 * fov + 260, hy = 540 * fov + 260;
+      const inV = (x, y, pad) => x > cx - hx - pad && x < cx + hx + pad && y > cy - hy - pad && y < cy + hy + pad;
+      const T = [], S = [], P = [], F = [];
+      for (const t of tanks) {
+        if (!t.alive || !inV(t.x, t.y, t.r * 4)) continue;
+        let kick = 0; for (let i = 0; i < t.kick.length && i < 30; i++) if (t.kick[i] > 0.8) kick |= 1 << i;
+        const flags = (t.shield > 0 ? 1 : 0) | (t.afterburn && w.gameTime <= t.afterburn.until ? 2 : 0);
+        T.push([t.uid, Math.round(t.x), Math.round(t.y), Math.round(t.angle * 1000) / 1000, Math.round(t.r * 10) / 10, Math.round(t.hp / t.maxHp * 1000), t.cls, flags, kick]);
+      }
+      for (const s of w.shapes) {
+        if (!inV(s.x, s.y, s.R)) continue;
+        S.push([s.uid, s.kind, Math.round(s.x), Math.round(s.y), Math.round(s.rot * 100) / 100, Math.round(s.hp / s.maxHp * 1000), s.afterburn && w.gameTime <= s.afterburn.until ? 1 : 0]);
+      }
+      for (const p of w.projs) {
+        if (!inV(p.x, p.y, p.r)) continue;
+        if (p.type === 'bullet') P.push([p.uid, 0, Math.round(p.x), Math.round(p.y), Math.round(p.r * 10) / 10, p.team, Math.round((p.life - p.age) * 100) / 100]);
+        else P.push([p.uid, 1, Math.round(p.x), Math.round(p.y), Math.round(p.r * 10) / 10, p.team, Math.round((p.life - p.age) * 100) / 100, Math.round(p.rot * 100) / 100]);
+      }
+      for (const f of w.flames) {
+        if (!inV(f.x, f.y, f.r)) continue;
+        F.push([f.uid, Math.round(f.x), Math.round(f.y), Math.round(f.r * 10) / 10, Math.round(f.age / f.maxLife * 1000) / 1000]);
+      }
+      const msg = {t:'s', st:Math.round(w.gameTime * 1000) / 1000, T, S, P, F, L:board, cx:Math.round(cx), cy:Math.round(cy)};
+      if (me) msg.me = {u:me.uid, sc:Math.floor(me.score), st:me.stats, sp:me.spent, cls:me.cls, k:me.kills, cb:Math.max(0, Math.round((me.combatUntil - w.gameTime) * 10) / 10),
+        x:Math.round(me.x * 10) / 10, y:Math.round(me.y * 10) / 10, vx:Math.round(me.vx * 10) / 10, vy:Math.round(me.vy * 10) / 10, ack:c.ack, born:Math.round(me.born * 10) / 10};
+      c.send(msg);
+    }
+  }
+}
+function pickRoom(pref){
+  if (pref && pref.seats() < REF.MAX_PLAYERS) return pref;
+  for (const r of rooms) if (r.seats() < REF.MAX_PLAYERS) return r;
+  const r = new Room(); rooms.push(r); console.log('Opened arena', r.id); return r;
+}
+rooms.push(new Room());
+
+// main loop: every arena, 60 ticks a second
+let lastTick = process.hrtime.bigint();
+setInterval(() => {
+  const t = process.hrtime.bigint();
+  const dt = Math.min(0.25, Number(t - lastTick) / 1e9);
+  lastTick = t;
+  for (const r of rooms) r.step(dt);
+}, 1000 / 60);
+// close arenas nobody is in (always keep the first one running)
+setInterval(() => {
+  for (let i = rooms.length - 1; i >= 1; i--) {
+    const r = rooms[i];
+    if (r.members().length) { r.empty = 0; continue; }
+    if (++r.empty >= 6) { rooms.splice(i, 1); console.log('Closed arena', r.id); }
+  }
+}, 20000);
+// keep saved runs up to date for players who are out of combat (in case the server restarts)
+setInterval(() => {
+  for (const c of clients) if (c.tank && c.tank.alive && c.acct && !inCombat(c)) saveRun(c);
+}, 5000);
+// heartbeat: drop dead connections
+setInterval(() => {
+  for (const c of clients) { if (now() - c.sock.last > 60000) c.sock.close(1001); else c.sock.ping(); }
+}, 20000);
+
+// ======================================================================
+//  PLAYERS
+// ======================================================================
+const inCombat = c => !!(c.tank && c.tank.alive && c.room.w.gameTime < c.tank.combatUntil);
+function saveRun(c){
+  const a = db.accounts[c.acct], t = c.tank;
+  if (!a || !t || !t.alive) return;
+  a.run = {score:t.score, kills:t.kills, time:c.room.w.gameTime - t.born, savedAt:now()};
+  saveDb();
+}
+function removeTank(c){
+  const t = c.tank;
+  if (t && t.alive) { t.alive = false; t.dead = true; for (const m of t.mines) m.dead = true; }
+  c.tank = null;
+}
+function spawn(c, fresh){
+  const a = db.accounts[c.acct]; if (!a) return;
+  const room = c.room = pickRoom(c.room), w = room.w;
+  if (fresh) a.run = null;
+  const run = !fresh && a.run ? a.run : null;
+  const skin = REF.SKIN_BY_ID[a.skin] || REF.SKIN_BY_ID.sky;
+  const t = w.newTank(a.name, false, skin.base);
+  t.skinId = skin.id; t.acctKey = c.acct; t.client = c;
+  const keep = c.deathScore ? Math.floor(c.deathScore * w.RULES.keepScore / 100) : 0;
+  t.score = Math.max(keep, w.lvlScore(Math.max(1, Math.min(60, Math.round(w.RULES.startLevel)))));
+  if (run) { t.score = Math.max(0, +run.score || 0); t.kills = +run.kills || 0; t.born = w.gameTime - (+run.time || 0); }
+  else a.games++;
+  w.refreshTank(t); t.hp = t.maxHp;
+  w.placeTank(t);
+  w.tanks.push(t);
+  c.tank = t; c.inGame = true; c.inputQ = []; c.deathPos = null; c.deathScore = 0;
+  saveDb();
+  c.send({t:'joined', uid:t.uid, room:room.id, welcome:run ? `Welcome back! Lvl ${t.level} · pick a tank & build` : ''});
+  c.sendAcct();
+}
+function leaveGame(c, why){
+  if (c.tank && c.tank.alive) {
+    if (why === 'leave' && inCombat(c)) return false;
+    if (inCombat(c)) { const a = db.accounts[c.acct]; if (a) { a.run = null; saveDb(); } }   // left mid-fight: run is lost
+    else saveRun(c);
+    removeTank(c);
+  }
+  c.inGame = false; c.deathScore = 0;
+  return true;
+}
+function broadcastCustom(except){
+  const full = {t:'custom', full:true, data:db.custom};
+  const pub = {t:'custom', data:REF.publicCustom(db.custom)};
+  for (const c of clients) if (c !== except) c.send(c.admin ? full : pub);
+}
+function applyCustom(data, from){
+  const oldLive = JSON.stringify(REF.publicCustom(db.custom));
+  db.custom = REF.cleanCustom(data, true);
+  saveDb();
+  const live = JSON.stringify(REF.publicCustom(db.custom));
+  if (live !== oldLive) {
+    for (const r of rooms) r.w.setCustom(db.custom, false);
+    broadcastCustom(from);
+  } else for (const c of clients) if (c !== from && c.admin) c.send({t:'custom', full:true, data:db.custom});
+}
+function applyRulesAll(data){
+  db.rules = REF.cleanRules(data);
+  saveDb();
+  for (const r of rooms) r.w.applyRules(db.rules);
+  for (const c of clients) c.send({t:'rules', data:db.rules});
+}
+
+function onConnect(sock){
+  const c = {sock, acct:null, admin:false, room:rooms[0], tank:null, inGame:false, inputQ:[], ack:0, spec:null, specT:0,
+    deathPos:null, deathScore:0, msgN:0, msgT:now(), authFails:0, local:false};
+  c.send = m => { if (sock.open) sock.send(JSON.stringify(m)); };
+  c.sendAcct = () => { const a = c.acct && db.accounts[c.acct]; if (a) c.send({t:'acct', a:publicAcct(a)}); };
+  clients.add(c);
+  c.send({t:'hello', rules:db.rules, custom:REF.publicCustom(db.custom)});
+  sock.onclose = () => { leaveGame(c, 'disconnect'); clients.delete(c); };
+  sock.onmessage = raw => {
+    // flood protection
+    const t = now();
+    if (t - c.msgT > 1000) { c.msgT = t; c.msgN = 0; }
+    if (++c.msgN > 400) { sock.close(1008); return; }
+    let m; try { m = JSON.parse(raw); } catch (e) { return; }
+    try { handle(c, m); } catch (e) { console.error('message error:', e); }
+  };
+}
+function loginAs(c, key){
+  // one connection per account: an older one gets logged out
+  for (const o of clients) if (o !== c && o.acct === key) { o.send({t:'kicked', msg:'You logged in somewhere else.'}); leaveGame(o, 'disconnect'); o.acct = null; o.admin = false; }
+  c.acct = key; c.admin = key === ADMIN_KEY;
+  const token = crypto.randomBytes(24).toString('hex');
+  db.sessions[token] = {key, exp:now() + 30 * 864e5};
+  saveDb();
+  const a = db.accounts[key];
+  c.send({t:'auth', ok:true, token, key, name:a.name, admin:c.admin, acct:publicAcct(a)});
+  if (c.admin) c.send({t:'custom', full:true, data:db.custom});
+}
+const num = (v, lo, hi) => { v = +v; return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : 0; };
+function handle(c, m){
+  // movement / aim input: [seq, x, y, angle, fire]
+  if (Array.isArray(m)) {
+    if (!c.tank || c.inputQ.length > 30) return;
+    c.inputQ.push([num(m[0], 0, 1e12), num(m[1], -1, 1), num(m[2], -1, 1), num(m[3], -100, 100), m[4] ? 1 : 0]);
+    return;
+  }
+  if (!m || typeof m.t !== 'string') return;
+  const a = c.acct ? db.accounts[c.acct] : null;
+  switch (m.t) {
+    case 'signup': case 'login': {
+      const name = String(m.name || '').trim().replace(/^@+/, ''), pass = String(m.pass || ''), key = name.toLowerCase();
+      const f = fails[key];
+      if (f && f.until > now()) return c.send({t:'auth', ok:false, msg:'Too many wrong tries. Wait a few minutes.'});
+      if (c.authFails > 12) return c.send({t:'auth', ok:false, msg:'Too many tries. Reload the page.'});
+      if (m.t === 'signup') {
+        if (!/^[A-Za-z0-9_]{3,16}$/.test(name)) return c.send({t:'auth', ok:false, msg:'Username must be 3-16 letters, numbers or _'});
+        if (key === ADMIN_KEY || db.accounts[key]) return c.send({t:'auth', ok:false, msg:'That username is already taken'});
+        if (pass.length < 4 || pass.length > 64) return c.send({t:'auth', ok:false, msg:'Passcode must be 4-64 characters'});
+        const salt = crypto.randomBytes(16).toString('hex');
+        db.accounts[key] = fixAccount({name, salt, hash:hashPass(pass, salt), created:now()});
+        saveDb();
+        return loginAs(c, key);
+      }
+      const acc = db.accounts[key];
+      if (!acc || !acc.hash || !checkPass(acc, pass)) {
+        c.authFails++;
+        const ff = fails[key] || (fails[key] = {n:0, until:0}); ff.n++;
+        if (ff.n >= 8) { ff.n = 0; ff.until = now() + 5 * 60000; }
+        return c.send({t:'auth', ok:false, msg:'Wrong username or passcode'});
+      }
+      delete fails[key];
+      return loginAs(c, key);
+    }
+    case 'resume': {
+      const s = db.sessions[String(m.token || '')];
+      if (!s || s.exp < now() || !db.accounts[s.key]) return c.send({t:'auth', ok:false, msg:'', silent:true});
+      delete db.sessions[String(m.token)];   // tokens are swapped on every login
+      return loginAs(c, s.key);
+    }
+    case 'logout':
+      leaveGame(c, 'disconnect');
+      if (m.token) delete db.sessions[String(m.token)];
+      c.acct = null; c.admin = false; saveDb();
+      return;
+  }
+  if (!a) return;   // everything below needs an account
+  switch (m.t) {
+    case 'play':
+      if (c.tank && c.tank.alive) return;
+      c.local = false;
+      return spawn(c, !!m.fresh);
+    case 'leave':
+      if (!c.tank) { c.inGame = false; return c.send({t:'left', ok:true}); }
+      if (!leaveGame(c, 'leave')) return c.send({t:'left', ok:false, msg:`You can't leave while in combat (${Math.ceil(c.tank.combatUntil - c.room.w.gameTime)}s)`});
+      c.send({t:'left', ok:true}); c.sendAcct();
+      return;
+    case 'menu':   // from the death screen
+      c.inGame = false; c.deathScore = 0; c.deathPos = null;
+      return;
+    case 'local':  // playing Sandbox / Test drive in the browser: no snapshots needed
+      if (c.tank && c.tank.alive) leaveGame(c, 'disconnect');
+      c.inGame = false; c.local = !!m.on;
+      return;
+    case 'stat': {
+      const t = c.tank; if (!t || !t.alive || !REF.STATS.some(s => s.key === m.k)) return;
+      if (m.max) { while (c.room.w.addStat(t, m.k)); } else c.room.w.addStat(t, m.k);
+      return;
+    }
+    case 'upg': {
+      const t = c.tank; if (!t || !t.alive) return;
+      if (c.room.w.availableUpgrades(t).includes(m.c)) { c.room.w.setClass(t, m.c); c.send({t:'feed', m:`You upgraded to ${c.room.w.CLASSES[m.c].name}!`, c:'#ffd166'}); }
+      return;
+    }
+    case 'crate': {
+      const cr = REF.CRATES.find(x => x.id === m.id); if (!cr) return;
+      if (a.gems < cr.cost) return c.send({t:'crate', ok:false, msg:`You need ${cr.cost - a.gems} more gems. Destroy tanks to earn gems (higher level = more gems)!`});
+      const prize = REF.rollCrate(cr), isNew = !a.skins.includes(prize.id);
+      a.gems -= cr.cost;
+      if (isNew) a.skins.push(prize.id); else a.gems += REF.RARITY[prize.rarity].refund;
+      saveDb();
+      c.send({t:'crate', ok:true, id:cr.id, prize:prize.id, isNew});
+      return c.sendAcct();
+    }
+    case 'equip':
+      if (a.skins.includes(m.id)) { a.skin = m.id; saveDb(); }
+      return c.sendAcct();
+    // ---- admin (Tank Lab)
+    case 'custom':
+      if (!c.admin) return;
+      return applyCustom(m.data, c);
+    case 'rules':
+      if (!c.admin) return;
+      return applyRulesAll(m.data);
+    case 'backup':
+      if (!c.admin) return;
+      return c.send({t:'backup', data:{game:'barrel-brawl', v:2, saved:new Date().toISOString(), custom:db.custom, rules:db.rules}});
+    case 'restore':
+      if (!c.admin || !m.data || typeof m.data !== 'object') return;
+      applyRulesAll(m.data.rules || {});
+      applyCustom(m.data.custom || {}, null);
+      return c.send({t:'restored'});
+  }
+}
+
+process.on('SIGINT', () => { saveDbNow(); process.exit(0); });
+process.on('SIGTERM', () => { saveDbNow(); process.exit(0); });
+server.listen(PORT, () => console.log(`Barrel Brawl server running on http://localhost:${PORT}`));
