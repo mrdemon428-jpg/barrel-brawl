@@ -49,7 +49,7 @@ const RULE_DEFS = [
   {key:'xpMul',       label:'XP gain multiplier',             min:0.25, max:5,   step:0.25, def:1},
   {key:'killXp',      label:'Kill reward (% of victim score)', min:0,    max:100, step:5,    def:50},
   {key:'startLevel',  label:'Player starting level',          min:1,    max:45,  step:1,    def:1},
-  {key:'keepScore',   label:'Score kept on respawn (%)',      min:0,    max:75,  step:5,    def:0},
+  {key:'keepLevels',  label:'Levels kept when you die (%)',   min:0,    max:100, step:5,    def:40},
   {key:'bulletSpd',   label:'Bullet speed multiplier',        min:0.5,  max:2.5, step:0.05, def:1},
   {key:'bulletRange', label:'Bullet range multiplier',        min:0.5,  max:3,   step:0.05, def:1},
   {key:'dmgMul',      label:'Weapon damage multiplier',       min:0.25, max:3,   step:0.05, def:1},
@@ -192,7 +192,10 @@ let tanks = [], shapes = [], projs = [], flames = [], fx = [];
 // 8-player arenas: real players first, bots fill the empty seats (fixed, not adjustable)
 const MAX_PLAYERS = 8, botSkill = 1;
 let humanSlots = 1;   // seats taken by real players (the server updates this)
-const botTarget = () => Math.max(0, MAX_PLAYERS - humanSlots);
+let noBots = false;   // private arenas: players only
+const botTarget = () => noBots ? 0 : Math.max(0, MAX_PLAYERS - humanSlots);
+// level you come back at after dying (e.g. 40% kept: Lvl 50 -> Lvl 20)
+const keptLevel = L => Math.max(1, Math.round(L * RULES.keepLevels / 100));
 let alphaTimer = 25;
 let botQueue = [];
 // start an empty arena (used when switching between the online match and Sandbox / Test drive)
@@ -1276,7 +1279,7 @@ function coreApi(){
   return {
     HOOKS, RULES, CLASSES, STATS, SKINS, SKIN_BY_ID, CRATES, RARITY, MAXSTAT, MAX_PLAYERS, ADMIN_KEY, WORLD, SHAPE,
     get tanks(){ return tanks; }, get shapes(){ return shapes; }, get projs(){ return projs; }, get flames(){ return flames; },
-    get gameTime(){ return gameTime; }, get humanSlots(){ return humanSlots; }, set humanSlots(v){ humanSlots = v; },
+    get gameTime(){ return gameTime; }, get humanSlots(){ return humanSlots; }, set humanSlots(v){ humanSlots = v; }, get noBots(){ return noBots; }, set noBots(v){ noBots = !!v; }, keptLevel,
     update, moveStep, initWorld, resetWorld, newTank, placeTank, setClass, refreshTank, addStat, freePoints, availableUpgrades, canUseClass,
     lvlScore, levelFor, viewRange, applyRules, cleanRules, setCustom, cleanCustom, publicCustom, rollCrate, pointsAt, effLvl,
   };

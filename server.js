@@ -520,6 +520,7 @@ class Room {
     w.applyRules(db.rules);
     w.setCustom(db.custom, false);
     w.humanSlots = 0;
+    w.noBots = this.priv;   // private arenas: just you and your friends
     w.initWorld();
     this.tick = 0; this.acc = 0; this.empty = 0;
     w.HOOKS.beforeUpdate = () => this.applyInputs();
@@ -550,10 +551,15 @@ class Room {
     }
     if (v.client) {
       const c = v.client, a = c.acct && db.accounts[c.acct];
-      if (a) { a.run = null; a.best = Math.max(a.best, v.score); a.kills += v.kills; markAcct(c.acct, true); }
+      const kept = this.w.keptLevel(v.level);
+      if (a) {
+        a.best = Math.max(a.best, v.score); a.kills += v.kills;
+        a.run = kept > 1 ? {score:this.w.lvlScore(kept), kills:0, time:0, savedAt:now(), afterDeath:true} : null;
+        markAcct(c.acct, true);
+      }
       c.tank = null; c.deathScore = v.score; c.deathPos = {x:v.x, y:v.y, until:this.w.gameTime + 4};
       const info = {killer, score:Math.floor(v.score), level:v.level, cls:(this.w.CLASSES[v.cls] || {}).name || '?', kills:v.kills,
-        time:Math.floor(this.w.gameTime - v.born), best:a ? Math.floor(a.best) : 0};
+        time:Math.floor(this.w.gameTime - v.born), best:a ? Math.floor(a.best) : 0, kept, keptPct:this.w.RULES.keepLevels};
       setTimeout(() => { if (c.sock.open) { c.send({t:'dead', info}); c.sendAcct(); } }, 900);
     } else if (k && v.isBot && v.level >= 30) {
       for (const c of this.members()) if (c.tank && c.tank !== k) c.send({t:'feed', m:`${k.name} destroyed ${v.name}`, c:'#9aa4bf'});
@@ -675,9 +681,8 @@ function spawn(c, fresh, roomId){
   t.skinId = skin.id; t.acctKey = c.acct; t.client = c;
   // load this player's next input (called by the game once per input step)
   t.nextInput = () => { const inp = c.inputQ.shift(); if (!inp) return; t.input.x = inp[1]; t.input.y = inp[2]; t.angle = inp[3]; t.firing = !!inp[4]; c.ack = inp[0]; };
-  const keep = c.deathScore ? Math.floor(c.deathScore * w.RULES.keepScore / 100) : 0;
-  t.score = Math.max(keep, w.lvlScore(Math.max(1, Math.min(60, Math.round(w.RULES.startLevel)))));
-  if (run) { t.score = Math.max(0, +run.score || 0); t.kills = +run.kills || 0; t.born = w.gameTime - (+run.time || 0); }
+  t.score = w.lvlScore(Math.max(1, Math.min(60, Math.round(w.RULES.startLevel))));
+  if (run) { t.score = Math.max(t.score, +run.score || 0); t.kills = +run.kills || 0; t.born = w.gameTime - (+run.time || 0); }
   else a.games++;
   w.refreshTank(t); t.hp = t.maxHp;
   w.placeTank(t);
@@ -685,13 +690,16 @@ function spawn(c, fresh, roomId){
   c.tank = t; c.inGame = true; c.inputQ = []; c.deathPos = null; c.deathScore = 0;
   markAcct(c.acct);
   heartbeatSoon();
-  c.send({t:'joined', uid:t.uid, room:room.id, priv:room.priv ? room.ownerName : '', welcome:run ? `Welcome back! Lvl ${t.level} · pick a tank & build` : ''});
+  c.send({t:'joined', uid:t.uid, room:room.id, priv:room.priv ? room.ownerName : '', welcome:run ? (run.afterDeath ? `Back at Lvl ${t.level} (kept ${w.RULES.keepLevels}% of your levels) · pick a tank & build` : `Welcome back! Lvl ${t.level} · pick a tank & build`) : ''});
   c.sendAcct();
 }
 function leaveGame(c, why){
   if (c.tank && c.tank.alive) {
     if (why === 'leave' && inCombat(c)) return false;
-    if (inCombat(c)) { const a = db.accounts[c.acct]; if (a) { a.run = null; markAcct(c.acct, true); } }   // left mid-fight: run is lost
+    if (inCombat(c)) {   // left mid-fight: counts like dying (you keep the usual share of your levels)
+      const a = db.accounts[c.acct], kept = c.room.w.keptLevel(c.tank.level);
+      if (a) { a.run = kept > 1 ? {score:c.room.w.lvlScore(kept), kills:0, time:0, savedAt:now(), afterDeath:true} : null; markAcct(c.acct, true); }
+    }
     else saveRun(c, true);
     removeTank(c);
   }

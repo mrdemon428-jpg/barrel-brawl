@@ -104,6 +104,7 @@
   .arena.mine{outline:2px solid #ffd85a}
   .arena .grow{flex:1}
   .srvNote{margin-top:10px;font-size:12px;color:#fff;opacity:.85;line-height:1.4}
+  #killedBy .kept{margin-top:6px;font-size:17px;color:#8ff08a}
   .runBox{margin-top:12px;background:rgba(44,52,64,.85);border:3px solid var(--ol);border-radius:6px;padding:8px 10px;color:#fff;font-size:15px;text-shadow:none}
   .runBox b{color:#8ff08a}
 
@@ -1883,7 +1884,7 @@ function endLocal(){
   send({t:'local', on:false});
 }
 function spawnPlayer(){
-  const keep = deathInfo && deathInfo.score ? Math.floor(deathInfo.score * RULES.keepScore / 100) : 0;
+  const keep = deathInfo && deathInfo.level ? lvlScore(keptLevel(deathInfo.level)) : 0;
   const skin = currentSkin();
   player = newTank(playerName, false, skin.base);
   player.skin = skin;
@@ -2079,8 +2080,10 @@ function animateUi(now){
 // death screen: info = {killer, score, level, cls, kills, time, best}
 function fillDeath(info){
   bestScore = Math.max(bestScore, info.best || 0);
-  $('killedBy').innerHTML = 'You were destroyed by <b></b>';
+  $('killedBy').innerHTML = 'You were destroyed by <b></b><div class="kept"></div>';
   document.querySelector('#killedBy b').textContent = info.killer;
+  const kl = info.kept || (info.level ? keptLevel(info.level) : 1);
+  document.querySelector('#killedBy .kept').textContent = kl > 1 ? `You keep Lvl ${kl} (${info.keptPct ?? RULES.keepLevels}% of your levels)` : '';
   $('dScore').textContent = Math.floor(info.score).toLocaleString();
   $('dLevel').textContent = info.level;
   $('dTank').textContent = info.cls;
