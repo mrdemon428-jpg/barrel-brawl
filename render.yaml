@@ -52,3 +52,41 @@ services:
         value: Singapore (best for Australia)
       - key: SERVER_FLAG
         value: "🌏"
+
+  - type: web
+    name: barrel-brawl-us-east
+    runtime: node
+    region: virginia
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /health
+    envVars:
+      - fromGroup: barrel-brawl-shared
+      - key: SERVER_ID
+        value: us-east
+      - key: SERVER_NAME
+        value: US East
+      - key: SERVER_REGION
+        value: Virginia, USA
+      - key: SERVER_FLAG
+        value: "🌎"
+
+  - type: web
+    name: barrel-brawl-europe
+    runtime: node
+    region: frankfurt
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /health
+    envVars:
+      - fromGroup: barrel-brawl-shared
+      - key: SERVER_ID
+        value: europe
+      - key: SERVER_NAME
+        value: Europe
+      - key: SERVER_REGION
+        value: Frankfurt, Germany
+      - key: SERVER_FLAG
+        value: "🌍"

@@ -18,13 +18,22 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
+// settings can also come from a private .env file next to this one (KEY=value per line; never uploaded to GitHub)
+try {
+  for (const line of fs.readFileSync(path.join(__dirname, '.env'), 'utf8').split(/\r?\n/)) {
+    const m = /^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/.exec(line);
+    if (m && !line.trim().startsWith('#') && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^(["'])(.*)\1$/, '$2');
+  }
+} catch (e) { /* no .env file: fine */ }
+
 const PORT = +process.env.PORT || 3000;
 // save folder: DATA_DIR if set, else Railway's attached volume, else ./data
 const DATA_DIR = process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || path.join(__dirname, 'data');
 const ADMIN_PASSCODE = process.env.ADMIN_PASSCODE || '';
 const PUB = path.join(__dirname, 'public');
 const STEP = 1 / 60;
-const SNAP_EVERY = 3;              // snapshots at 20 per second
+// updates sent to players per second (30 = smooth; 20 uses less internet/CPU)
+const SNAP_EVERY = Math.max(1, Math.round(60 / Math.max(10, Math.min(60, +process.env.SNAP_HZ || 30))));
 const MAX_MSG = 4 * 1024 * 1024;   // biggest message accepted (Lab uploads)
 
 const CORE_SRC = fs.readFileSync(path.join(PUB, 'core.js'), 'utf8');
@@ -50,10 +59,12 @@ const now = () => Date.now();
 // who this server is (shown in the in-game server list)
 const SERVER = {
   id:(process.env.SERVER_ID || 'main').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24) || 'main',
-  name:(process.env.SERVER_NAME || 'Main server').slice(0, 40),
+  name:(process.env.SERVER_NAME || (process.env.SERVER_KIND === 'home' ? 'Home server' : 'Main server')).slice(0, 40),
   region:(process.env.SERVER_REGION || '').slice(0, 40),
-  flag:(process.env.SERVER_FLAG || '').slice(0, 8),
+  flag:(process.env.SERVER_FLAG || (process.env.SERVER_KIND === 'home' ? '🏠' : '')).slice(0, 8),
   url:(process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '').trim().replace(/\/+$/, ''),
+  // cloud = sleeps when idle and wakes up when someone joins; home = runs on someone's PC, offline when it's off
+  kind:process.env.SERVER_KIND === 'home' ? 'home' : 'cloud',
 };
 // FILE mode: everything lives here. UPSTASH mode: accounts are a cache of the ones used on this server.
 let db = {accounts:{}, sessions:{}, custom:{}, rules:{}};
@@ -261,7 +272,7 @@ async function serverList(){
     // an old entry for this same server under a previous name: remove it
     if (SERVER.url && s.url === SERVER.url) { kv(['HDEL', P + 'servers', s.id]).catch(() => {}); continue; }
     // a free server sleeps when nobody plays; it stops checking in, so treat it as asleep
-    out.push({id:s.id, name:s.name, region:s.region, flag:s.flag, url:s.url, players:s.players || 0, arenas:s.arenas || [], awake:now() - (s.seen || 0) < 150000});
+    out.push({id:s.id, name:s.name, region:s.region, flag:s.flag, url:s.url, kind:s.kind || 'cloud', players:s.players || 0, arenas:s.arenas || [], awake:now() - (s.seen || 0) < 300000});
   }
   return out;
 }
@@ -783,6 +794,7 @@ process.on('SIGTERM', shutdown);
   await loadDb();
   await prepareAccounts();
   rooms.push(new Room());
-  if (useKv) { heartbeat(); setInterval(heartbeat, 60000); setInterval(pollShared, 60000); }
-  server.listen(PORT, () => console.log(`Barrel Brawl server running on http://localhost:${PORT}`));
+  if (useKv) { heartbeat(); setInterval(heartbeat, 120000); setInterval(pollShared, 120000); }
+  // HOST=127.0.0.1 keeps a home server private to this PC (the Cloudflare link is how others reach it)
+  server.listen(PORT, process.env.HOST || undefined, () => console.log(`Barrel Brawl server running on http://localhost:${PORT}`));
 })();

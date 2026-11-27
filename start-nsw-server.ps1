@@ -1,0 +1,85 @@
+# ======================================================================
+#  Barrel Brawl - run the NSW server on this PC
+#  Double-click start-nsw-server.bat (it runs this). Keep the window open while people play;
+#  close it (or press Ctrl+C) to switch the server off.
+#  It gets a free public https link from Cloudflare and adds itself to the in-game server list.
+# ======================================================================
+$ErrorActionPreference = 'Stop'
+Set-Location $PSScriptRoot
+$Port = 3000
+$Host.UI.RawUI.WindowTitle = 'Barrel Brawl - NSW server'
+function Say($text, $color) { if ($color) { Write-Host $text -ForegroundColor $color } else { Write-Host $text } }
+function Stop-WithMessage($text) { Say $text 'Red'; Read-Host 'Press Enter to close'; exit 1 }
+# pick up programs installed since this window opened
+$env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+
+# 1. Node.js
+if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
+  Stop-WithMessage 'Node.js is not installed. Install it from https://nodejs.org (LTS), then run this again.'
+}
+
+# 2. Cloudflare tunnel (free public link to this PC; nothing is opened on your router)
+function Find-Cloudflared {
+  $c = Get-Command cloudflared -ErrorAction SilentlyContinue
+  if ($c) { return $c.Source }
+  foreach ($p in @("${env:ProgramFiles(x86)}\cloudflared\cloudflared.exe", "$env:ProgramFiles\cloudflared\cloudflared.exe")) { if (Test-Path $p) { return $p } }
+  return $null
+}
+$cf = Find-Cloudflared
+if (-not $cf) {
+  Say 'This needs Cloudflare''s free tunnel program (cloudflared) to put the server online.' 'Yellow'
+  $ans = Read-Host 'Install it now with winget? (Y/n)'
+  if ($ans -match '^(n|no)$') { Stop-WithMessage 'OK. Install it later with:  winget install --id Cloudflare.cloudflared -e' }
+  winget install --id Cloudflare.cloudflared -e --accept-source-agreements --accept-package-agreements
+  $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+  $cf = Find-Cloudflared
+  if (-not $cf) { Stop-WithMessage 'cloudflared still was not found. Close this window, open a new one and try again.' }
+}
+
+# 3. Settings (.env stays on this PC)
+if (-not (Test-Path '.env')) {
+  Copy-Item '.env.example' '.env'
+  Say 'First time: fill in the settings in Notepad (same 3 values as on Render), save, close Notepad, then run this again.' 'Yellow'
+  Start-Process notepad.exe '.env' -Wait
+  exit 0
+}
+$envText = Get-Content '.env' -Raw
+foreach ($k in 'ADMIN_PASSCODE', 'UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN') {
+  if ($envText -notmatch "(?m)^\s*$k\s*=\s*\S") { Stop-WithMessage "$k is empty in the .env file. Open .env in Notepad, fill it in, save, and run this again." }
+}
+
+# 4. Start the tunnel and wait for its link
+$log = Join-Path $env:TEMP 'barrel-brawl-tunnel.log'
+if (Test-Path $log) { Remove-Item $log -Force }
+Say 'Getting a public link from Cloudflare...'
+$tunnel = Start-Process -FilePath $cf -ArgumentList @('tunnel', '--no-autoupdate', '--url', "http://localhost:$Port") -RedirectStandardError $log -WindowStyle Hidden -PassThru
+$url = $null
+for ($i = 0; $i -lt 60 -and -not $url; $i++) {
+  Start-Sleep -Milliseconds 500
+  if (Test-Path $log) {
+    $m = Select-String -Path $log -Pattern 'https://[a-z0-9-]+\.trycloudflare\.com' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($m) { $url = $m.Matches[0].Value }
+  }
+  if ($tunnel.HasExited) { break }
+}
+if (-not $url) {
+  if (-not $tunnel.HasExited) { Stop-Process -Id $tunnel.Id -Force }
+  Stop-WithMessage "Could not get a link from Cloudflare. Check your internet and try again. (Details: $log)"
+}
+
+# 5. Run the game server
+$env:PORT = "$Port"
+$env:HOST = '127.0.0.1'          # only reachable through the Cloudflare link
+$env:SERVER_ID = 'nsw'
+$env:SERVER_KIND = 'home'
+$env:PUBLIC_URL = $url
+Say ''
+Say '  NSW server is ONLINE' 'Green'
+Say "  Link: $url" 'Green'
+Say '  It shows up in everyone''s SERVERS list. Keep this window open while people play.'
+Say '  Close this window (or press Ctrl+C) to switch it off.'
+Say ''
+try { node server.js }
+finally {
+  if (-not $tunnel.HasExited) { Stop-Process -Id $tunnel.Id -Force -ErrorAction SilentlyContinue }
+}

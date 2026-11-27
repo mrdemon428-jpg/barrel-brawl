@@ -271,7 +271,7 @@
     <h2>SERVERS</h2>
     <div class="sub">Lower ping = less lag · same account on every server</div>
     <div id="srvList" class="srvList"></div>
-    <div class="srvNote">Free servers go to sleep when nobody is playing. Joining a sleeping one wakes it up, which takes about a minute.</div>
+    <div class="srvNote">Free cloud servers go to sleep when nobody is playing. Joining a sleeping one wakes it up, which takes about a minute. Home servers (like NSW) run on a player's PC and are only online while it's on.</div>
     <div class="btns"><button id="srvRefresh" class="alt">REFRESH</button><button id="srvClose">BACK</button></div>
   </div>
 </div>
@@ -1167,9 +1167,9 @@ $('devBtn').addEventListener('click', () => openLab());
 //    between server updates, so they move smoothly
 //  - YOUR tank moves instantly (prediction) and is quietly corrected by the server
 // ======================================================================
-const INTERP = 0.1;
+const INTERP = 0.07;   // ~2 server updates behind (they come 30 times a second)
 const NET = {ws:null, open:false, tries:0, offset:null, snaps:[], board:[], boardObj:new Map(), ents:new Map(),
-  myUid:0, joined:false, seq:0, pending:[], acc:0, errX:0, errY:0, camX:CX, camY:CY};
+  myUid:0, joined:false, seq:0, pending:[], acc:0, errX:0, errY:0, camX:CX, camY:CY, ghosts:[], ping:0};
 function netStatus(text, ok){ const b = $('netBar'); b.textContent = text; b.classList.toggle('hidden', !text); b.classList.toggle('ok', !!ok); }
 function connect(){
   netStatus(NET.tries ? 'Connection lost · reconnecting…' : 'Connecting to the game server…');
@@ -1233,7 +1233,7 @@ function onNet(m){
     case 'hopok': if (SRV.hopWait) { const go = SRV.hopWait; SRV.hopWait = null; go(); } break;
     case 'joined':
       NET.room = m.room;
-      NET.myUid = m.uid; NET.joined = true; NET.pending = []; NET.errX = NET.errY = 0; player = null;
+      NET.myUid = m.uid; NET.joined = true; NET.pending = []; NET.ghosts = []; NET.errX = NET.errY = 0; player = null;
       if (m.welcome) addFeed(m.welcome, '#8ff08a');
       break;
     case 's': onSnap(m); break;
@@ -1310,15 +1310,12 @@ function applyMe(m){
     p.hpFrac = hp; p.hp = hp * p.maxHp;
     p.shield = ta[7] & 1 ? 1 : 0;
     p.afterburn = ta[7] & 2 ? {until:gameTime + 0.25} : null;
-    const kb = ta[8] || 0;
-    for (let i = 0; i < 30; i++) if ((kb >> i & 1) && !((p.kickBits || 0) >> i & 1)) p.kick[i] = 1;
-    p.kickBits = kb;
   }
   // start from where the server says you are, then replay the moves it hasn't seen yet
   const ox = p.x, oy = p.y;
   p.x = me.x; p.y = me.y; p.vx = me.vx; p.vy = me.vy;
   NET.pending = NET.pending.filter(q => q[0] > me.ack);
-  for (const q of NET.pending) moveStep(p, q[1], q[2], STEP);
+  for (const q of NET.pending) { moveStep(p, q[1], q[2], STEP); p.vx += q[3] || 0; p.vy += q[4] || 0; }
   const ex = ox - p.x, ey = oy - p.y;
   if (ex * ex + ey * ey < 250 * 250) { NET.errX += ex; NET.errY += ey; } else { NET.errX = 0; NET.errY = 0; }
 }
@@ -1326,6 +1323,43 @@ function myTankGone(){
   player.alive = false;
   pushFx(player, 0.35);
   deathInfo = {x:player.x, y:player.y};
+}
+// your own guns, run here too so shots and recoil happen the instant you click
+// (same timers and maths as the server; the server's real bullets replace these "ghosts" when they arrive)
+function predictFire(firing){
+  const p = player, c = CLASSES[p.cls];
+  if (!c) return [0, 0];
+  const m = getMods(p), R = (c.reload || 0.6) * m.reload;
+  if (!p.bt || p.bt.length !== c.barrels.length) p.bt = c.barrels.map(() => 0);
+  if (firing && !p.wasFiring) c.barrels.forEach((b, i) => { const rr = b.kind === 'flame' ? c.flameRate : R; p.bt[i] = Math.max(p.bt[i], b.delay * rr); });
+  p.wasFiring = firing;
+  let rvx = 0, rvy = 0;
+  const now = performance.now() / 1000;
+  c.barrels.forEach((b, i) => {
+    if (b.fire === 0) return;
+    const rr = b.kind === 'flame' ? c.flameRate : R;
+    p.bt[i] -= STEP;
+    if (!firing) { if (p.bt[i] < 0) p.bt[i] = 0; return; }
+    if (p.bt[i] > 0) return;
+    p.bt[i] += rr; if (p.bt[i] < 0) p.bt[i] = 0;
+    if (b.anim) p.kick[i] = 1;
+    const ang = p.angle + b.a, ca = Math.cos(ang), sa = Math.sin(ang);
+    if (b.kind === 'flame') { if (b.recoil) { rvx -= ca * b.recoil * 6; rvy -= sa * b.recoil * 6; } return; }
+    rvx -= ca * b.recoil * 40; rvy -= sa * b.recoil * 40;
+    if (b.kind !== 'gun') return;
+    const r = p.r, px = -sa, py = ca, bx = (b.x || 0) * r;
+    const mx = p.x + Math.cos(p.angle) * bx + ca * b.len * r + px * b.y * r, my = p.y + Math.sin(p.angle) * bx + sa * b.len * r + py * b.y * r;
+    const n = b.count || 1, br = r * b.w * 0.5 * b.size;
+    for (let k = 0; k < n; k++) {
+      const a = ang + (Math.random() * 2 - 1) * b.spread;
+      const sp = BULLET_SPD * RULES.bulletSpd * b.spd * m.bspd * (1 + (Math.random() * 2 - 1) * b.spdVar);
+      const lat = n > 1 ? (Math.random() * 2 - 1) * b.w * r * 0.3 : 0;
+      NET.ghosts.push({type:'bullet', ghost:true, x:mx + px * lat, y:my + py * lat, vx:Math.cos(a) * sp, vy:Math.sin(a) * sp, r:br,
+        life:BULLET_LIFE * RULES.bulletRange * b.life * m.life, age:0, born:now});
+    }
+  });
+  if (NET.ghosts.length > 300) NET.ghosts.splice(0, NET.ghosts.length - 300);
+  return [rvx, rvy];
 }
 // one step of your own controls: move right away and tell the server
 function netInputStep(dt){
@@ -1343,7 +1377,9 @@ function netInputStep(dt){
     else player.angle = Math.atan2(mouse.y - H / 2, mouse.x - W / 2);
     const fire = autoFire || (mouse.down && !mouse.onHud) || !!keys.Space;
     moveStep(player, ix, iy, STEP);
-    NET.pending.push([++NET.seq, ix, iy]);
+    const [rvx, rvy] = predictFire(fire);
+    player.vx += rvx; player.vy += rvy;
+    NET.pending.push([++NET.seq, ix, iy, rvx, rvy]);
     if (NET.pending.length > 240) NET.pending.shift();
     send([NET.seq, ix, iy, Math.round(player.angle * 1000) / 1000, fire ? 1 : 0]);
   }
@@ -1401,13 +1437,27 @@ function netBuild(dt){
     const uid = c[0], b = s0.mP.get(uid), mine = c[1] === 1;
     if (!b && !mine) continue;   // brand-new bullet: wait one update so it never stands still
     const bb = b || c;
-    const e = get(uid, () => ({type:mine ? 'mine' : 'bullet', uid, age:0}));
+    let fresh = false;
+    const e = get(uid, () => { fresh = true; return {type:mine ? 'mine' : 'bullet', uid, age:0}; });
     e.x = L(bb[2], c[2]); e.y = L(bb[3], c[3]); e.r = c[4]; e.team = c[5];
+    if (!mine && c[5] === NET.myUid && b && s1 !== s0) {
+      const dts = s1.st - s0.st, lead = INTERP + (NET.ping || 150) / 2000;
+      e.x += (c[2] - b[2]) / dts * lead; e.y += (c[3] - b[3]) / dts * lead;
+      if (fresh) {   // the server copy of a shot you already see: drop the ghost closest to it
+        let best = null, bd = 90 * 90;
+        for (const g of NET.ghosts) { if (g.dead) continue; const d = (g.x - e.x) ** 2 + (g.y - e.y) ** 2; if (d < bd) { bd = d; best = g; } }
+        if (best) best.dead = true;
+      }
+    }
     e.color = c[5] === NET.myUid ? myColor() : COL.enemy;
     e.life = L(bb[6], c[6]); e.age = 0;
     if (mine) e.rot = LA(bb[7], c[7]);
     P.push(e);
   }
+  // ghosts: your shots before the server has confirmed them
+  const nowS = performance.now() / 1000, wait = INTERP + (NET.ping || 150) / 1000 + 0.25;
+  NET.ghosts = NET.ghosts.filter(g => !g.dead && g.age < g.life && nowS - g.born < wait);
+  for (const g of NET.ghosts) { g.x += g.vx * dt; g.y += g.vy * dt; g.age += dt; g.color = myColor(); P.push(g); }
   const F = [];
   for (const c of s1.F) {
     const uid = c[0], b = s0.mF.get(uid);
@@ -1467,11 +1517,13 @@ async function loadServers(){
 function renderServers(){
   const box = $('srvList'); box.textContent = '';
   if (!SRV.list.length) { box.append(el('div', {class:'srv'}, 'Could not load the server list.')); return; }
-  const sorted = SRV.list.slice().sort((a, b) => (b.here ? 1 : 0) - (a.here ? 1 : 0) || (SRV.ping[a.id] ?? 9999) - (SRV.ping[b.id] ?? 9999));
+  const sorted = SRV.list.slice().sort((a, b) => (b.here ? 1 : 0) - (a.here ? 1 : 0) || (a.awake ? 0 : 1) - (b.awake ? 0 : 1) || (SRV.ping[a.id] ?? 9999) - (SRV.ping[b.id] ?? 9999));
   for (const s of sorted) {
     const ms = SRV.ping[s.id];
-    const pingTxt = !s.awake ? '💤 asleep' : ms === undefined ? '… ms' : ms === null ? '? ms' : ms + ' ms';
+    const off = !s.awake && s.kind === 'home';   // a home PC server that is switched off
+    const pingTxt = off ? '🔴 offline' : !s.awake ? '💤 asleep' : ms === undefined ? '… ms' : ms === null ? '? ms' : ms + ' ms';
     const btn = s.here ? el('button', {class:'alt', disabled:true}, "YOU'RE HERE")
+      : off ? el('button', {class:'alt', disabled:true}, 'OFFLINE')
       : !s.url ? el('button', {class:'alt', disabled:true}, 'NO LINK')
       : el('button', {onclick:() => hopTo(s)}, s.awake ? 'JOIN' : 'WAKE UP & JOIN');
     const row = el('div', {class:'srv' + (s.here ? ' here' : '')},
@@ -1609,7 +1661,7 @@ function startGame(test, fresh, room){
   cv.focus();
 }
 function endNetGame(){
-  playing = false; NET.joined = false; player = null; deathInfo = null; NET.pending = [];
+  playing = false; NET.joined = false; player = null; deathInfo = null; NET.pending = []; NET.ghosts = [];
   deathEl.classList.add('hidden');
 }
 function leaveToMenu(){
