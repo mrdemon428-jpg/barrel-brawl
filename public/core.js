@@ -61,6 +61,12 @@ const RULE_DEFS = [
   {sec:'BOSSES (made in the Bosses tab)'},
   {key:'maxBosses',   label:'Max bosses alive at once (each arena)', min:0, max:5, step:1, def:1},
   {key:'bossGap',     label:'Seconds between boss spawns',    min:30,   max:1800, step:10, def:240},
+  {sec:'ITEM VALUES (gems · shown in everyone\'s Inventory)'},
+  {key:'vCommon',    label:'Common skin value',    min:0, max:100000, step:5,  def:25},
+  {key:'vRare',      label:'Rare skin value',      min:0, max:100000, step:5,  def:75},
+  {key:'vEpic',      label:'Epic skin value',      min:0, max:100000, step:5,  def:200},
+  {key:'vLegendary', label:'Legendary skin value', min:0, max:100000, step:10, def:500},
+  {key:'vMythic',    label:'Mythic skin value',    min:0, max:100000, step:10, def:1500},
   // stat scaling: what ONE upgrade point in each stat gives (bots use the same numbers)
   {sec:'STAT SCALING (what 1 upgrade point gives)'},
   {key:'sRegen', label:'Health Regen: +% of max health healed per second', min:0, max:3,   step:0.05, def:0.6},
@@ -1225,6 +1231,10 @@ const SKINS = [
   {id:'prism',     name:'Prism',         rarity:'mythic',    base:'#ff4fd8', art:['prism'], outline:'#4a4e55'},
 ];
 const SKIN_BY_ID = {};
+// what things are worth (Inventory): skins by rarity (World Rules), tanks = their Lab value or shop price
+const RARITY_RULE = {common:'vCommon', rare:'vRare', epic:'vEpic', legendary:'vLegendary', mythic:'vMythic'};
+const skinValue = id => { const s = SKIN_BY_ID[id]; return !s || id === 'sky' ? 0 : RULES[RARITY_RULE[s.rarity]] || 0; };
+const tankValue = k => { const c = CLASSES[k]; return !c ? 0 : c.value || (c.shop ? c.shop.price : 0); };
 for (const s of SKINS) SKIN_BY_ID[s.id] = s;
 const CRATES = [
   {id:'basic',   name:'Basic Crate',     cost:60,  color:'#6fc3ff', odds:{common:70, rare:25, epic:5}},
@@ -1349,7 +1359,7 @@ function tankExtras(d){
   const n = (v, lo, hi, def) => { v = +v; return isFinite(v) ? clamp(v, lo, hi) : def; };
   const dr = d.drop && typeof d.drop === 'object' && typeof d.drop.from === 'string' && d.drop.from ? {from:d.drop.from.slice(0, 44), chance:n(d.drop.chance, 0.001, 100, 1)} : null;
   const shop = d.shop && typeof d.shop === 'object' && d.shop.on ? {price:Math.round(n(d.shop.price, 0, 1e7, 500))} : null;
-  return {drop:dr, shop, trade:!!d.trade, locked:!!(dr || shop), anyParent:d.parent === '*'};
+  return {drop:dr, shop, trade:!!d.trade, locked:!!(dr || shop), anyParent:d.parent === '*', value:Math.round(n(d.value, 0, 1e7, 0))};
 }
 const tankName = k => k === '*' ? 'any tank' : CLASSES[k] && k[0] !== '_' ? CLASSES[k].name : CUSTOM[k] ? entryDef(CUSTOM[k]).name || '?' : '?';
 // name of something you can kill for a drop: a shape, a Lab food or a Lab boss

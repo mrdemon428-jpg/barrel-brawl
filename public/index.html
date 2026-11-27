@@ -105,6 +105,36 @@
   .arena .grow{flex:1}
   .srvNote{margin-top:10px;font-size:12px;color:#fff;opacity:.85;line-height:1.4}
   #killedBy .kept{margin-top:6px;font-size:17px;color:#8ff08a}
+  .invBtn{background:linear-gradient(135deg,#5b6cff,#9b5cff 50%,#ff5fa8);margin-top:10px}
+  .invPanel{width:min(900px,95vw)}
+  .invHero{display:grid;grid-template-columns:minmax(220px,1.1fr) 2fr;gap:12px;margin-top:6px}
+  .invTotal{position:relative;overflow:hidden;border:4px solid var(--ol);border-radius:14px;padding:14px 12px;background:radial-gradient(circle at 30% 20%,#7a5cff,#2c2f6b 70%);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:inset 0 -6px 0 rgba(0,0,0,.2)}
+  .invTotal span.l{font-size:13px;letter-spacing:2px;opacity:.85}
+  .invTotal b{display:flex;align-items:center;gap:8px;font-size:40px;line-height:1.1;margin-top:4px}
+  .invTotal b .gemIco{width:36px;height:36px}
+  .invTotal small{font-size:12px;opacity:.85;margin-top:4px}
+  .invStats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+  .invStat{background:rgba(44,52,64,.92);border:3px solid var(--ol);border-radius:10px;padding:8px 10px;color:#fff;text-shadow:none;text-align:left}
+  .invStat span{display:block;font-size:11px;letter-spacing:1px;opacity:.75;font-weight:900}
+  .invStat b{display:flex;align-items:center;gap:5px;font-size:20px}
+  .invStat i{font-style:normal;font-size:12px;opacity:.7;margin-left:auto}
+  .invBar{display:flex;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap}
+  .invBar .tabs{margin:0;flex:1;min-width:260px}
+  .invBar label{display:flex;align-items:center;gap:6px;font-size:14px;color:#fff;cursor:pointer}
+  .invBar select{width:auto;margin:0;font-size:14px;padding:5px 8px}
+  .invGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px}
+  .invCard{position:relative;background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(0,0,0,.08)),#2c3440;border:3px solid var(--ol);border-radius:12px;padding:10px 8px 8px;color:#fff;text-shadow:none;display:flex;flex-direction:column;align-items:center;gap:3px;box-shadow:inset 0 3px 0 var(--rc,#9aa0a8),0 0 0 0 var(--rc);transition:transform .12s,box-shadow .12s}
+  .invCard:hover{transform:translateY(-2px);box-shadow:inset 0 3px 0 var(--rc,#9aa0a8),0 0 14px -2px var(--rc)}
+  .invCard.click{cursor:pointer}
+  .invCard canvas{width:92px;height:92px}
+  .invCard .ib{border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.18),transparent 70%)}
+  .invCard .nm{font-size:15px;font-weight:900;text-align:center;line-height:1.15}
+  .invCard .kd{font-size:11px;font-weight:900;letter-spacing:1px;color:var(--rc,#cfd3da)}
+  .invCard .val{display:flex;align-items:center;gap:4px;background:rgba(0,0,0,.35);border-radius:10px;padding:2px 9px;font-size:14px;font-weight:900;margin-top:2px}
+  .invCard .val .gemIco{width:16px;height:16px}
+  .invCard .eqb{position:absolute;top:6px;left:6px;font-size:10px;font-weight:900;background:#4cbf5a;border:2px solid var(--ol);border-radius:6px;padding:1px 5px}
+  .invEmpty{grid-column:1/-1;background:rgba(44,52,64,.9);border-radius:10px;padding:18px;color:#fff;text-shadow:none}
+  @media (max-width:640px){ .invHero{grid-template-columns:1fr} }
   .tankShopBtn{background:linear-gradient(135deg,#ff6a3d,#ffb347 55%,#ffd84d);margin-top:10px}
   .trBtn{background:linear-gradient(135deg,#3fbf6a,#2ea8e6)}
   .trBtn.ping{animation:frPulse 1.2s ease-in-out infinite}
@@ -314,6 +344,7 @@
       </div>
     </div>
     <button id="shopBtn" class="shopBtn"><span class="shine"></span><span class="gemIco"></span> SKINS SHOP <small>Open crates · unlock skins</small></button>
+    <button id="invBtn" class="shopBtn invBtn"><span class="shine"></span>🎒 INVENTORY <small id="invNote">Your skins, tanks and gems · total value</small></button>
     <button id="tankShopBtn" class="shopBtn tankShopBtn"><span class="shine"></span>🛒 TANK SHOP <small>Buy special tanks with gems · see the tanks you own</small></button>
     <button id="serversBtn" class="srvBtn" type="button">🌍 SERVERS <small id="serverNow">Pick a server close to you for less lag</small></button>
     <button id="friendsBtn" class="srvBtn frBtn" type="button">👥 FRIENDS <small id="friendsNote">Add friends · join them · private arenas</small></button>
@@ -366,6 +397,24 @@
     <div id="tsMsg" class="frMsg"></div>
     <div id="tsGrid" class="tsGrid"></div>
     <div class="btns"><button id="tsClose">BACK</button></div>
+  </div>
+</div>
+
+<div id="invPanel" class="overlay hidden">
+  <div class="panel srvPanel invPanel">
+    <h2>INVENTORY</h2>
+    <div class="sub">Everything you own · what it's worth · what you can trade</div>
+    <div class="invHero">
+      <div class="invTotal"><span class="shine"></span><span class="l">TOTAL VALUE</span><b><span class="gemIco"></span><span id="invTotal">0</span></b><small id="invTotalSub"></small></div>
+      <div id="invStats" class="invStats"></div>
+    </div>
+    <div class="invBar">
+      <div class="tabs"><button id="invTabAll" class="tab on" type="button">ALL</button><button id="invTabSkins" class="tab" type="button">SKINS</button><button id="invTabTanks" class="tab" type="button">TANKS</button></div>
+      <label><input id="invTradeOnly" type="checkbox"> Tradeable only</label>
+      <select id="invSort"><option value="value">Sort: value</option><option value="rarity">Sort: rarity</option><option value="name">Sort: name</option></select>
+    </div>
+    <div id="invGrid" class="invGrid"></div>
+    <div class="btns"><button id="invClose">BACK</button></div>
   </div>
 </div>
 
@@ -1309,6 +1358,7 @@ window.addEventListener('keydown', e => {
   if (!srvEl.classList.contains('hidden')) { if (e.code === 'Escape') closeServers(); return; }
   if (!frEl.classList.contains('hidden')) { if (e.code === 'Enter' && document.activeElement === $('frName')) addFriend(); if (e.code === 'Escape') closeFriends(); return; }
   if (!tsEl.classList.contains('hidden')) { if (e.code === 'Escape') closeTankShop(); return; }
+  if (!invEl.classList.contains('hidden')) { if (e.code === 'Escape') closeInventory(); return; }
   if (!trEl.classList.contains('hidden')) { if (e.code === 'Escape') closeTrade(); return; }
   if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
   keys[e.code] = true;
@@ -1421,7 +1471,7 @@ function showMenu(){
     $('runInfo').textContent = `Lvl ${L} · ${Math.floor(run.score).toLocaleString()} score · ${run.kills || 0} kills · pick a new tank & build`;
   }
   $('playBtn').textContent = run ? 'CONTINUE' : 'PLAY';
-  updateTradeNote();
+  updateTradeNote(); updateInvNote();
   menuEl.classList.remove('hidden');
 }
 $('tabLogin').addEventListener('click', () => setAuthMode('login'));
@@ -1487,7 +1537,7 @@ function onNet(m){
       break;
     case 'acct':
       ACCT = m.a; gemBalance = ACCT.gems;
-      renderTankShop(); renderTrade();
+      renderTankShop(); renderTrade(); renderInventory();
       if (!menuEl.classList.contains('hidden')) showMenu();
       if (!shopEl.classList.contains('hidden')) { refreshGems(); if (shopTab === 'skins' && !opening) renderSkins(); }
       break;
@@ -2480,6 +2530,7 @@ function renderEditor(){
   const trCb = el('input', {type:'checkbox', checked:!!d.trade});
   trCb.addEventListener('change', () => { d.trade = trCb.checked; onEdit(false); });
   E.append(el('label', {class:'fld chkf'}, el('span', null, '🤝 Tradeable (players can trade it to each other)'), trCb));
+  E.append(numField({label:'Value in gems (shown in Inventory · 0 = same as shop price)', min:0, max:1000000, step:10}, () => d.value ?? 0, v => { d.value = Math.round(v); onEdit(false); }));
   E.append(el('p', {class:'hint'}, 'Shop and drop tanks are locked: a player has to own one (buy it, get the drop, or be traded it) before it shows up in their upgrade choices. Bots never use them. Publish to put changes live.'));
 
   // who can use it (built-in tanks are always for everyone)
@@ -2865,7 +2916,7 @@ function buyTankUi(k){
   send({t:'buyTank', cls:k}); tsMsg('Buying…', true);
 }
 // only one menu window at a time
-function hideMenuPanels(){ for (const e of [menuEl, tsEl, trEl, frEl, srvEl]) e.classList.add('hidden'); }
+function hideMenuPanels(){ for (const e of [menuEl, tsEl, trEl, frEl, srvEl, invEl]) e.classList.add('hidden'); }
 function openTankShop(){ if (!account) return; hideMenuPanels(); tsEl.classList.remove('hidden'); tsMsg(''); renderTankShop(); }
 function closeTankShop(){ tsEl.classList.add('hidden'); if (!playing) showMenu(); }
 $('tankShopBtn').addEventListener('click', openTankShop);
@@ -2873,6 +2924,65 @@ $('tsClose').addEventListener('click', closeTankShop);
 $('tsTabShop').addEventListener('click', () => { tsTab = 'shop'; renderTankShop(); });
 $('tsTabMine').addEventListener('click', () => { tsTab = 'mine'; renderTankShop(); });
 $('tsTabDrops').addEventListener('click', () => { tsTab = 'drops'; renderTankShop(); });
+
+// ======================================================================
+//  INVENTORY
+// ======================================================================
+const invEl = $('invPanel');
+let invTab = 'all';
+const RAR_ORDER = {common:0, rare:1, epic:2, legendary:3, mythic:4};
+function inventoryItems(){
+  const a = ACCT || {skins:[], tanks:[]}, out = [];
+  for (const id of a.skins || []) { const s = SKIN_BY_ID[id]; if (s) out.push({kind:'skin', id, name:s.name, rar:s.rarity, value:skinValue(id), trade:id !== 'sky', skin:s, eq:a.skin === id}); }
+  for (const k of a.tanks || []) { const c = CLASSES[k]; if (c) out.push({kind:'tank', id:k, name:c.name, rar:null, value:tankValue(k), trade:!!c.trade}); }
+  return out;
+}
+function renderInventory(){
+  if (invEl.classList.contains('hidden')) return;
+  const items = inventoryItems(), gems = gemBalance;
+  const sum = l => l.reduce((n, x) => n + x.value, 0);
+  const skins = items.filter(x => x.kind === 'skin'), tks = items.filter(x => x.kind === 'tank'), tr = items.filter(x => x.trade);
+  const total = gems + sum(items);
+  $('invTotal').textContent = total.toLocaleString();
+  $('invTotalSub').textContent = `${items.length} item${items.length === 1 ? '' : 's'} + ${gems.toLocaleString()} gems`;
+  const st = (label, val, note) => el('div', {class:'invStat'}, el('span', null, label), el('b', null, el('span', {class:'gemIco'}), val.toLocaleString(), note ? el('i', null, note) : null));
+  const S = $('invStats'); S.textContent = '';
+  S.append(st('GEMS', gems), st('SKINS', sum(skins), `${skins.length} owned`), st('TANKS', sum(tks), `${tks.length} owned`), st('TRADEABLE WORTH', gems + sum(tr), `${tr.length} items`));
+  for (const [id, t] of [['invTabAll', 'all'], ['invTabSkins', 'skins'], ['invTabTanks', 'tanks']]) $(id).classList.toggle('on', invTab === t);
+  let list = items.filter(x => invTab === 'all' || (invTab === 'skins' ? x.kind === 'skin' : x.kind === 'tank'));
+  if ($('invTradeOnly').checked) list = list.filter(x => x.trade);
+  const so = $('invSort').value;
+  list.sort(so === 'name' ? (p, q) => p.name.localeCompare(q.name) : so === 'rarity' ? (p, q) => (RAR_ORDER[q.rar] ?? 5) - (RAR_ORDER[p.rar] ?? 5) || q.value - p.value : (p, q) => q.value - p.value || p.name.localeCompare(q.name));
+  const G = $('invGrid'); G.textContent = '';
+  if (!list.length) G.append(el('div', {class:'invEmpty'}, $('invTradeOnly').checked ? 'Nothing tradeable here yet.' : invTab === 'tanks' ? 'No special tanks yet. Buy them in the 🛒 Tank Shop or get them as drops from bosses and special food.' : 'Nothing here yet. Open crates in the Skins Shop!'));
+  for (const x of list) {
+    const rc = x.kind === 'skin' ? RARITY[x.rar].color : '#ffb347';
+    let pic;
+    if (x.kind === 'skin') { pic = el('canvas', {width:184, height:184, class:'ib'}); drawSkinPreview(pic, x.skin); }
+    else { pic = tankIconCanvas(x.id, 92); pic.classList.add('ib'); }
+    const card = el('div', {class:'invCard' + (x.kind === 'skin' ? ' click' : ''), style:`--rc:${rc}`, title:x.kind === 'skin' ? 'Click to equip' : howToGet(x.id)},
+      x.eq ? el('span', {class:'eqb'}, 'EQUIPPED') : null, pic,
+      el('div', {class:'nm'}, x.name), el('div', {class:'kd'}, x.kind === 'skin' ? RARITY[x.rar].name + ' SKIN' : 'TANK'),
+      el('div', {class:'val'}, el('span', {class:'gemIco'}), x.value.toLocaleString()),
+      x.trade ? el('span', {class:'tag tr'}, 'TRADEABLE') : el('span', {class:'tag no'}, x.id === 'sky' ? 'STARTER' : 'NOT TRADEABLE'));
+    if (x.kind === 'skin') card.addEventListener('click', () => { equipSkin(x.id); renderInventory(); });
+    G.append(card);
+  }
+}
+function updateInvNote(){
+  if (!ACCT) return;
+  const total = gemBalance + inventoryItems().reduce((n, x) => n + x.value, 0);
+  $('invNote').textContent = `Total value: ${total.toLocaleString()} gems · ${(ACCT.skins || []).length + (ACCT.tanks || []).filter(k => CLASSES[k]).length} items`;
+}
+function openInventory(){ if (!account) return; hideMenuPanels(); invEl.classList.remove('hidden'); renderInventory(); }
+function closeInventory(){ invEl.classList.add('hidden'); if (!playing) showMenu(); }
+$('invBtn').addEventListener('click', openInventory);
+$('invClose').addEventListener('click', closeInventory);
+$('invTabAll').addEventListener('click', () => { invTab = 'all'; renderInventory(); });
+$('invTabSkins').addEventListener('click', () => { invTab = 'skins'; renderInventory(); });
+$('invTabTanks').addEventListener('click', () => { invTab = 'tanks'; renderInventory(); });
+$('invTradeOnly').addEventListener('change', renderInventory);
+$('invSort').addEventListener('change', renderInventory);
 
 // a tank dropped for you
 let unlockT = 0;
