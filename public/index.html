@@ -1496,9 +1496,10 @@ function netBuild(dt){
         if (g) { g.twin = uid; NET.twins.set(uid, g); const d = Math.hypot(e.x - g.x, e.y - g.y), ps = NET.pairStats; ps.n++; ps.sum += d; ps.max = Math.max(ps.max, d); }
       }
       if (g && !g.dead) {
-        const k = 1 - Math.exp(-dt * 14);
-        g.x += (e.x - g.x) * k; g.y += (e.y - g.y) * k;
-        if (vx || vy) { g.vx = vx; g.vy = vy; }
+        // both sides fire the exact same path, so the instant bullet just keeps flying; it is only pulled
+        // onto the server copy if they really disagree (e.g. you were bumped at the moment you fired)
+        const gap = Math.hypot(e.x - g.x, e.y - g.y);
+        if (gap > 70) { const k = 1 - Math.exp(-dt * 10); g.x += (e.x - g.x) * k; g.y += (e.y - g.y) * k; if (vx || vy) { g.vx = vx; g.vy = vy; } }
         g.r = e.r; g.life = e.life; g.age = 0; g.seen = true;
         continue;   // drawn as the ghost below
       }
