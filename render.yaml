@@ -1,6 +1,20 @@
-# Render Blueprint: free web service. Saved data goes to a free Upstash Redis database
-# (Render's free plan wipes files whenever the server restarts or sleeps).
+# Render Blueprint: free game servers in two regions, sharing one free Upstash Redis database
+# (accounts, gems, skins, Lab tanks and World Rules are the same on every server).
+# Render's free plan wipes files whenever a server restarts or sleeps, so saving goes to Upstash.
+# The secrets are entered once, in the shared group.
+
+envVarGroups:
+  - name: barrel-brawl-shared
+    envVars:
+      - key: ADMIN_PASSCODE
+        sync: false
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false
+
 services:
+  # the first server (Render's default region: Oregon, USA)
   - type: web
     name: barrel-brawl
     runtime: node
@@ -9,9 +23,32 @@ services:
     startCommand: node server.js
     healthCheckPath: /health
     envVars:
-      - key: ADMIN_PASSCODE
-        sync: false
-      - key: UPSTASH_REDIS_REST_URL
-        sync: false
-      - key: UPSTASH_REDIS_REST_TOKEN
-        sync: false
+      - fromGroup: barrel-brawl-shared
+      - key: SERVER_ID
+        value: us-west
+      - key: SERVER_NAME
+        value: US West
+      - key: SERVER_REGION
+        value: Oregon, USA
+      - key: SERVER_FLAG
+        value: "🌎"
+
+  # closest free region to Australia / New Zealand / Asia
+  - type: web
+    name: barrel-brawl-asia
+    runtime: node
+    region: singapore
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /health
+    envVars:
+      - fromGroup: barrel-brawl-shared
+      - key: SERVER_ID
+        value: asia
+      - key: SERVER_NAME
+        value: Asia / Oceania
+      - key: SERVER_REGION
+        value: Singapore (best for Australia)
+      - key: SERVER_FLAG
+        value: "🌏"

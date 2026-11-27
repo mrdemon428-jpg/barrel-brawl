@@ -64,6 +64,27 @@
   .shopBtn small{flex-basis:100%;font-size:13px;margin-top:-4px;opacity:.95}
   .shine{position:absolute;inset:0;background:linear-gradient(110deg,transparent 35%,rgba(255,255,255,.45) 50%,transparent 65%);transform:translateX(-100%);animation:shine 2.8s ease-in-out infinite;pointer-events:none}
   @keyframes shine{0%,40%{transform:translateX(-100%)}80%,100%{transform:translateX(100%)}}
+  .srvBtn{margin-top:12px;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;background:linear-gradient(135deg,#2f9be0,#36c9a8);font-size:22px}
+  .srvBtn:hover{filter:brightness(1.08)}
+  .srvBtn small{flex-basis:100%;font-size:13px;margin-top:-4px;opacity:.95}
+  .srvPanel{width:min(640px,94vw)}
+  .srvList{display:flex;flex-direction:column;gap:10px;margin-top:12px;text-align:left}
+  .srv{background:rgba(44,52,64,.9);border:3px solid var(--ol);border-radius:8px;padding:10px 12px;color:#fff;text-shadow:none}
+  .srv.here{border-color:#8ff08a;box-shadow:0 0 0 2px rgba(143,240,138,.35)}
+  .srvTop{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .srvFlag{font-size:26px;line-height:1}
+  .srvName{font-size:18px;font-weight:900}
+  .srvRegion{font-size:12px;opacity:.75;font-weight:700}
+  .srvGrow{flex:1}
+  .ping{font-size:13px;font-weight:900;padding:3px 8px;border-radius:10px;background:#55595f}
+  .ping.good{background:#3fae4f}.ping.ok{background:#d9a21f}.ping.bad{background:#d9483b}
+  .srvPlayers{font-size:13px;font-weight:800;opacity:.9}
+  .srv button{width:auto;margin:0;padding:6px 14px;font-size:14px}
+  .srvArenas{margin-top:8px;display:flex;flex-direction:column;gap:6px}
+  .arena{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.08);border-radius:6px;padding:6px 8px;font-size:14px}
+  .arena.mine{outline:2px solid #ffd85a}
+  .arena .grow{flex:1}
+  .srvNote{margin-top:10px;font-size:12px;color:#fff;opacity:.85;line-height:1.4}
   .runBox{margin-top:12px;background:rgba(44,52,64,.85);border:3px solid var(--ol);border-radius:6px;padding:8px 10px;color:#fff;font-size:15px;text-shadow:none}
   .runBox b{color:#8ff08a}
 
@@ -227,6 +248,7 @@
       </div>
     </div>
     <button id="shopBtn" class="shopBtn"><span class="shine"></span><span class="gemIco"></span> SKINS SHOP <small>Open crates · unlock skins</small></button>
+    <button id="serversBtn" class="srvBtn" type="button">🌍 SERVERS <small id="serverNow">Pick a server close to you for less lag</small></button>
     <label class="chk"><input id="sandboxChk" type="checkbox"> Sandbox mode (offline practice vs bots, press <b>&nbsp;K&nbsp;</b> to level up, no gems)</label>
     <div id="onlineNote" class="acct"></div>
     <div id="runBox" class="runBox hidden"><b>Saved run:</b> <span id="runInfo"></span></div>
@@ -241,6 +263,16 @@
       <b>R</b> save &amp; return to menu (only when out of combat)<br>
       Upgrade your tank at <b>Lvl 15 / 30 / 45 / 55 / 60</b> by clicking the cards (top-left).
     </div>
+  </div>
+</div>
+
+<div id="serversPanel" class="overlay hidden">
+  <div class="panel srvPanel">
+    <h2>SERVERS</h2>
+    <div class="sub">Lower ping = less lag · same account on every server</div>
+    <div id="srvList" class="srvList"></div>
+    <div class="srvNote">Free servers go to sleep when nobody is playing. Joining a sleeping one wakes it up, which takes about a minute.</div>
+    <div class="btns"><button id="srvRefresh" class="alt">REFRESH</button><button id="srvClose">BACK</button></div>
   </div>
 </div>
 
@@ -913,6 +945,7 @@ function drawMinimap(g){
   }
   const humans = localMode ? 1 : all.filter(t => !t.isBot).length;
   txt(g, localMode ? `${all.length}/${MAX_PLAYERS} tanks · offline` : `${humans} online · ${all.length}/${MAX_PLAYERS} tanks`, x + S / 2, y - 14, 13, '#ffffff');
+  if (!localMode) { const sv = hereServer(); txt(g, `${sv ? sv.name : 'Server'}${NET.ping ? ' · ' + NET.ping + ' ms' : ''}`, x + S / 2, y - 32, 12, NET.ping > 170 ? '#ffb3a8' : '#ffffff'); }
 }
 function drawStats(g){
   const pts = freePoints(player);
@@ -1011,6 +1044,7 @@ window.addEventListener('keydown', e => {
   if (!authEl.classList.contains('hidden')) { if (e.code === 'Enter' || e.code === 'NumpadEnter') authSubmit(); return; }
   if (!labEl.classList.contains('hidden')) return;
   if (!shopEl.classList.contains('hidden')) { if (e.code === 'Escape') closeShop(); return; }
+  if (!srvEl.classList.contains('hidden')) { if (e.code === 'Escape') closeServers(); return; }
   if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
   keys[e.code] = true;
   if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
@@ -1195,7 +1229,10 @@ function onNet(m){
       applyRules(m.data);
       if (!labEl.classList.contains('hidden') && labTab === 'rules') renderRules();
       break;
+    case 'watching': NET.room = m.room; break;
+    case 'hopok': if (SRV.hopWait) { const go = SRV.hopWait; SRV.hopWait = null; go(); } break;
     case 'joined':
+      NET.room = m.room;
       NET.myUid = m.uid; NET.joined = true; NET.pending = []; NET.errX = NET.errY = 0; player = null;
       if (m.welcome) addFeed(m.welcome, '#8ff08a');
       break;
@@ -1402,6 +1439,100 @@ function netBuild(dt){
 }
 
 // ======================================================================
+//  SERVERS  (pick a server near you; same account everywhere)
+// ======================================================================
+const SRV = {list:[], here:'', ping:{}, open:false, hopWait:null};
+const srvEl = $('serversPanel');
+async function pingUrl(url){
+  let best = Infinity;
+  for (let i = 0; i < 3; i++) {
+    const t0 = performance.now();
+    try { const r = await fetch(url + '/ping', {cache:'no-store', mode:'cors'}); if (!r.ok) return null; await r.text(); }
+    catch (e) { return null; }
+    best = Math.min(best, performance.now() - t0);
+  }
+  return Math.round(best);
+}
+const pingClass = ms => ms === null || ms === undefined ? '' : ms < 90 ? 'good' : ms < 170 ? 'ok' : 'bad';
+const srvUrl = s => s.here ? location.origin : (s.url || '');
+function hereServer(){ return SRV.list.find(s => s.here) || null; }
+async function loadServers(){
+  try {
+    const r = await fetch('/servers', {cache:'no-store'});
+    const d = await r.json();
+    SRV.list = d.servers || []; SRV.here = d.here || '';
+  } catch (e) { SRV.list = []; }
+  return SRV.list;
+}
+function renderServers(){
+  const box = $('srvList'); box.textContent = '';
+  if (!SRV.list.length) { box.append(el('div', {class:'srv'}, 'Could not load the server list.')); return; }
+  const sorted = SRV.list.slice().sort((a, b) => (b.here ? 1 : 0) - (a.here ? 1 : 0) || (SRV.ping[a.id] ?? 9999) - (SRV.ping[b.id] ?? 9999));
+  for (const s of sorted) {
+    const ms = SRV.ping[s.id];
+    const pingTxt = !s.awake ? '💤 asleep' : ms === undefined ? '… ms' : ms === null ? '? ms' : ms + ' ms';
+    const btn = s.here ? el('button', {class:'alt', disabled:true}, "YOU'RE HERE")
+      : !s.url ? el('button', {class:'alt', disabled:true}, 'NO LINK')
+      : el('button', {onclick:() => hopTo(s)}, s.awake ? 'JOIN' : 'WAKE UP & JOIN');
+    const row = el('div', {class:'srv' + (s.here ? ' here' : '')},
+      el('div', {class:'srvTop'},
+        el('span', {class:'srvFlag'}, s.flag || '🌐'),
+        el('div', null, el('div', {class:'srvName'}, s.name || s.id), el('div', {class:'srvRegion'}, s.region || '')),
+        el('div', {class:'srvGrow'}),
+        el('span', {class:'ping ' + (s.awake ? pingClass(ms) : '')}, pingTxt),
+        el('span', {class:'srvPlayers'}, `👥 ${s.players || 0} playing`),
+        btn));
+    // arenas on this server: play in or watch a specific one
+    if (s.here && s.arenas && s.arenas.length) {
+      const list = el('div', {class:'srvArenas'});
+      for (const a of s.arenas) {
+        const full = a.players >= MAX_PLAYERS, mine = NET.room === a.id;
+        list.append(el('div', {class:'arena' + (mine ? ' mine' : '')},
+          el('b', null, 'Arena ' + a.id), el('span', null, `${a.players} player${a.players === 1 ? '' : 's'} · ${a.bots} bots`), el('span', {class:'grow'}),
+          el('button', {class:'alt', onclick:() => { send({t:'watch', room:a.id}); closeServers(); }}, 'WATCH'),
+          el('button', {disabled:full || !account, onclick:() => { closeServers(); startGame(false, false, a.id); }}, full ? 'FULL' : 'PLAY HERE')));
+      }
+      row.append(list);
+    }
+    box.append(row);
+  }
+}
+async function openServers(){
+  if (localMode) return;
+  SRV.open = true;
+  menuEl.classList.add('hidden'); srvEl.classList.remove('hidden');
+  $('srvList').textContent = 'Loading servers…';
+  await loadServers();
+  renderServers();
+  // ping every server that is awake (pinging a sleeping one would wake it up)
+  await Promise.all(SRV.list.filter(s => s.awake && srvUrl(s)).map(async s => { SRV.ping[s.id] = await pingUrl(srvUrl(s)); if (SRV.open) renderServers(); }));
+}
+function closeServers(){ SRV.open = false; srvEl.classList.add('hidden'); if (!playing) showMenu(); }
+// switch to another server: save this account here first, then arrive there already logged in
+function hopTo(s){
+  if (!s.url) return;
+  const go = () => { const tok = lsGet('bb_token', null); location.href = s.url + '/' + (tok ? '#t=' + encodeURIComponent(tok) : ''); };
+  $('srvList').textContent = s.awake ? `Taking you to ${s.name}…` : `Waking up ${s.name}… this can take about a minute.`;
+  if (!account || !NET.open) return go();
+  SRV.hopWait = go;
+  send({t:'hop'});
+  setTimeout(() => { if (SRV.hopWait) { SRV.hopWait = null; go(); } }, 4000);
+}
+$('serversBtn').addEventListener('click', openServers);
+$('srvClose').addEventListener('click', closeServers);
+$('srvRefresh').addEventListener('click', () => { SRV.ping = {}; openServers(); });
+// ping to the server you're on (shown on the menu and above the minimap)
+async function updateMyPing(){
+  if (!NET.open) return;
+  const ms = await pingUrl(location.origin);
+  if (ms !== null) NET.ping = ms;
+  const me = hereServer();
+  $('serverNow').textContent = `On: ${me ? (me.flag ? me.flag + ' ' : '') + me.name : 'this server'}${NET.ping ? ' · ' + NET.ping + ' ms' : ''} · tap to switch`;
+}
+loadServers().then(updateMyPing);
+setInterval(updateMyPing, 15000);
+
+// ======================================================================
 //  GAME FLOW
 // ======================================================================
 // ---- Sandbox / Test drive: the whole arena runs here in the browser (offline practice)
@@ -1463,7 +1594,7 @@ function spawnPlayer(){
   if (testDrive) addFeed('Test drive: ' + CLASSES.__test.name + '  ·  Esc = back to Tank Lab', '#ffd85a');
   else addFeed('Sandbox: offline practice, nothing is saved', '#ffd85a');
 }
-function startGame(test, fresh){
+function startGame(test, fresh, room){
   if (!account) return;
   testDrive = !!test;
   sandbox = testDrive || $('sandboxChk').checked;
@@ -1474,7 +1605,7 @@ function startGame(test, fresh){
   if (sandbox) { startLocal(); cv.focus(); return; }
   if (!NET.open) { showMenu(); return; }
   playing = true; NET.joined = false; player = null;
-  send({t:'play', fresh:!!fresh});
+  send({t:'play', fresh:!!fresh, room:room || 0});
   cv.focus();
 }
 function endNetGame(){
@@ -2265,6 +2396,7 @@ function drawPreview(now){
 //  INIT & LOOP
 // ======================================================================
 rebuildTree();
+{ const m = /[#&]t=([a-f0-9]{48})/.exec(location.hash); if (m) { lsSet('bb_token', m[1]); history.replaceState(null, '', location.pathname + location.search); } }
 setAuthMode('login');
 $('authBtn').textContent = 'LOG IN';
 connect();

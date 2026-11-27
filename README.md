@@ -37,8 +37,16 @@ Then open http://localhost:3000. Other people on the same Wi-Fi can join with
    `node server.js`, health check `/health`). Fill in `ADMIN_PASSCODE` and the two Upstash values.
 3. Render gives you a `https://barrel-brawl-….onrender.com` link to share.
 
-Free-plan notes: after 15 minutes with nobody connected the server sleeps, and the next visitor waits
-about a minute while it wakes up. Saved data is safe in Upstash (written at most every 30 s, within
+`render.yaml` sets up **two servers**: US West (Oregon) and Asia / Oceania (Singapore, the closest free
+region to Australia). Both use the shared `barrel-brawl-shared` settings group and the same Upstash
+database, so accounts, gems, skins, Lab tanks and World Rules are the same everywhere. In the game, the
+**🌍 SERVERS** button lists every server with its ping and player count, lets you pick an arena, and
+hops you to another server already logged in. To add a region, copy a service block in `render.yaml`
+and give it its own `SERVER_ID` / `SERVER_NAME`.
+
+Free-plan notes: after 15 minutes with nobody connected a server sleeps, and the next visitor waits
+about a minute while it wakes up. All free services share Render's 750 free hours a month, but
+sleeping servers don't use any. Saved data is safe in Upstash (written at most every 30 s, within
 ~2 s for sign-ups, gems and purchases, and on shutdown).
 
 ## Other hosts
