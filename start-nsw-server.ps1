@@ -6,7 +6,9 @@
 # ======================================================================
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
-$Port = 3000
+# an unusual port, so it never clashes with other programs on this PC (next free one is used if taken)
+$Port = 47010
+while (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) { $Port++ }
 $Host.UI.RawUI.WindowTitle = 'Barrel Brawl - NSW server'
 function Say($text, $color) { if ($color) { Write-Host $text -ForegroundColor $color } else { Write-Host $text } }
 function Stop-WithMessage($text) { Say $text 'Red'; Read-Host 'Press Enter to close'; exit 1 }
@@ -65,7 +67,7 @@ foreach ($pause in 0, 15, 30, 45, 60) {
   if ($pause) { Say "Cloudflare is busy, trying again in $pause seconds..." 'Yellow'; Start-Sleep -Seconds $pause }
   if (Test-Path $log) { Remove-Item $log -Force }
   Say 'Getting a public link from Cloudflare...'
-  $tunnel = Start-Process -FilePath $cf -ArgumentList @('tunnel', '--no-autoupdate', '--url', "http://localhost:$Port") -RedirectStandardError $log -WindowStyle Hidden -PassThru
+  $tunnel = Start-Process -FilePath $cf -ArgumentList @('tunnel', '--no-autoupdate', '--url', "http://127.0.0.1:$Port") -RedirectStandardError $log -WindowStyle Hidden -PassThru
   for ($i = 0; $i -lt 60 -and -not $url; $i++) {
     Start-Sleep -Milliseconds 500
     if (Test-Path $log) {
@@ -87,7 +89,8 @@ $env:SERVER_KIND = 'home'
 $env:PUBLIC_URL = $url
 Say ''
 Say '  NSW server is ONLINE' 'Green'
-Say "  Link: $url" 'Green'
+Say "  Link for other players: $url" 'Green'
+Say "  YOU on this PC (zero lag):  http://127.0.0.1:$Port" 'Cyan'
 Say '  It shows up in everyone''s SERVERS list. Keep this window open while people play.'
 Say '  Close this window (or press Ctrl+C) to switch it off.'
 Say ''
