@@ -61,7 +61,7 @@ function checkKvSettings(){
   if (!KV_URL) bad('UPSTASH_REDIS_REST_TOKEN is set but UPSTASH_REDIS_REST_URL is empty.');
   if (!KV_TOKEN) bad('UPSTASH_REDIS_REST_URL is set but UPSTASH_REDIS_REST_TOKEN is empty.');
   if (/^rediss?:\/\//i.test(KV_URL)) bad('UPSTASH_REDIS_REST_URL starts with redis:// - use the REST URL instead (it starts with https:// and ends in .upstash.io).');
-  if (!/^https:\/\//i.test(KV_URL)) bad('UPSTASH_REDIS_REST_URL must start with https:// (copy it from the REST API section in Upstash). Got: ' + KV_URL.slice(0, 30));
+  if (!/^https:\/\//i.test(KV_URL) && !/^http:\/\/(localhost|127\.0\.0\.1)[:/]/i.test(KV_URL)) bad('UPSTASH_REDIS_REST_URL must start with https:// (copy it from the REST API section in Upstash). Got: ' + KV_URL.slice(0, 30));
   if (/^["']|["']$/.test(KV_TOKEN) || /^["']|["']$/.test(KV_URL)) bad('Remove the quote marks around the Upstash values.');
 }
 function readFileDb(){
