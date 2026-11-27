@@ -50,8 +50,19 @@ let db = {accounts:{}, sessions:{}, custom:{}, rules:{}};
 async function kv(cmd){
   const r = await fetch(KV_URL, {method:'POST', headers:{Authorization:'Bearer ' + KV_TOKEN, 'Content-Type':'application/json'}, body:JSON.stringify(cmd)});
   const body = await r.json().catch(() => ({}));
+  if (r.status === 401 || r.status === 403) throw new Error('Upstash refused the token (' + r.status + '): check UPSTASH_REDIS_REST_TOKEN is the REST token, copied in full');
   if (!r.ok || body.error) throw new Error('Upstash ' + r.status + ' ' + (body.error || ''));
   return body.result;
+}
+// catch the usual copy-paste mistakes before trying to connect
+function checkKvSettings(){
+  if (!process.env.UPSTASH_REDIS_REST_URL && !process.env.UPSTASH_REDIS_REST_TOKEN) return;
+  const bad = msg => { console.error('SETTINGS PROBLEM: ' + msg); process.exit(1); };
+  if (!KV_URL) bad('UPSTASH_REDIS_REST_TOKEN is set but UPSTASH_REDIS_REST_URL is empty.');
+  if (!KV_TOKEN) bad('UPSTASH_REDIS_REST_URL is set but UPSTASH_REDIS_REST_TOKEN is empty.');
+  if (/^rediss?:\/\//i.test(KV_URL)) bad('UPSTASH_REDIS_REST_URL starts with redis:// - use the REST URL instead (it starts with https:// and ends in .upstash.io).');
+  if (!/^https:\/\//i.test(KV_URL)) bad('UPSTASH_REDIS_REST_URL must start with https:// (copy it from the REST API section in Upstash). Got: ' + KV_URL.slice(0, 30));
+  if (/^["']|["']$/.test(KV_TOKEN) || /^["']|["']$/.test(KV_URL)) bad('Remove the quote marks around the Upstash values.');
 }
 function readFileDb(){
   try {
@@ -61,6 +72,7 @@ function readFileDb(){
   return null;
 }
 async function loadDb(){
+  checkKvSettings();
   let saved = null;
   if (useKv) {
     // never start with an empty save when the database is just unreachable: it would overwrite everything
