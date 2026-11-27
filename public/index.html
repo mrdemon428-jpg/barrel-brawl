@@ -1497,12 +1497,12 @@ function predictFire(firing){
     if (p.bt[i] > 0) return;
     p.bt[i] += rr; if (p.bt[i] < 0) p.bt[i] = 0;
     if (b.anim) p.kick[i] = 1;
-    const ang = p.angle + b.a, ca = Math.cos(ang), sa = Math.sin(ang);
-    if (b.kind === 'flame') { if (b.recoil) { rvx -= ca * b.recoil * 6; rvy -= sa * b.recoil * 6; } return; }
-    rvx -= ca * b.recoil * 40; rvy -= sa * b.recoil * 40;
+    const bang = p.angle + b.a, rca = Math.cos(bang), rsa = Math.sin(bang);
+    if (b.kind === 'flame') { if (b.recoil) { rvx -= rca * b.recoil * 6; rvy -= rsa * b.recoil * 6; } return; }
+    rvx -= rca * b.recoil * 40; rvy -= rsa * b.recoil * 40;
     if (b.kind !== 'gun') return;
-    const r = p.r, px = -sa, py = ca, bx = (b.x || 0) * r;
-    const mx = p.x + Math.cos(p.angle) * bx + ca * b.len * r + px * b.y * r, my = p.y + Math.sin(p.angle) * bx + sa * b.len * r + py * b.y * r;
+    const [mx, my, ang] = shotOrigin(p, b), ca = Math.cos(ang), sa = Math.sin(ang);
+    const r = p.r, px = -sa, py = ca;
     const n = b.count || 1, br = r * b.w * 0.5 * b.size;
     const Rn = shotRng(p);   // the same numbered random sequence the server uses for this shot
     const shotNo = p.shots;
@@ -2138,6 +2138,9 @@ const BARREL_FIELDS = [
   BF('a', 'Angle (degrees)', -180, 180, 1, 'gfm'),
   BF('y', 'Side offset', -2, 2, 0.02, 'gfm'),
   BF('x', 'Base distance out from the middle (for bent barrels)', 0, 4, 0.05, 'gfm'),
+  BF('sa', 'Shot angle offset (degrees, shots fly off to the side of the barrel)', -180, 180, 1, 'gfm'),
+  BF('sy', 'Shot side offset (shots come out left/right of the barrel)', -4, 4, 0.02, 'gfm'),
+  BF('sx', 'Shot forward offset (shots come out further out / closer in)', -4, 4, 0.05, 'gfm'),
   BF('len', 'Barrel length', 0.5, 4, 0.05, 'gfm'),
   BF('w', 'Barrel width', 0.15, 2.5, 0.02, 'gfm'),
   BF('w2', 'Muzzle width (0 = straight)', 0, 3, 0.05, 'g'),
@@ -2350,15 +2353,17 @@ function renderEditor(){
 
   // upgrade path
   E.append(el('div', {class:'sec'}, 'UPGRADE PATH'));
-  if (builtin) {
-    const p = PARENT[c.base];
-    E.append(el('p', {class:'hint'}, p ? `Upgrades from ${tankName(p)}. Game tanks keep their place in the upgrade tree; you can change the level it unlocks at.` : 'This is the starting tank everyone spawns as.'));
-    if (p) E.append(numField({label:'Unlock level', min:1, max:60, step:1}, () => d.tier, v => { d.tier = v; onEdit(false); }));
+  if (builtin && c.base === 'default') {
+    E.append(el('p', {class:'hint'}, 'This is the starting tank everyone spawns as.'));
   } else {
+    const self = builtin ? c.base : labSel;
+    if (!d.parent) d.parent = PARENT[self] || 'default';
+    const kids = (CLASSES[self] && CLASSES[self].upg || []).map(tankName);
+    E.append(el('p', {class:'hint'}, `Pick which tank it upgrades from and the level it unlocks at.${kids.length ? ' Upgrades into: ' + kids.join(', ') + ' (they move with it).' : ''}`));
     const ps = el('select');
     const opts = BASE_KEYS.concat(Object.keys(CUSTOM).filter(id => !CUSTOM[id].base));
     for (const k of opts) {
-      if (k === labSel || chainHas(k, labSel)) continue;
+      if (k === labSel || k === self || chainHas(k, labSel) || chainHas(k, self)) continue;
       const draft = CUSTOM[k] && !CUSTOM[k].live;
       ps.append(el('option', {value:k}, 'Upgrades from: ' + tankName(k) + (CUSTOM[k] ? ' (custom' + (draft ? ', draft)' : ')') : '')));
     }

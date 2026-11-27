@@ -376,10 +376,16 @@ function shotRng(t){
     return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
   };
 }
+// shot offsets: sx = further out/in along the barrel, sy = sideways from the barrel, sa = extra angle the shot flies at
+function shotOrigin(t, b){
+  const ang = t.angle + b.a, ca = Math.cos(ang), sa = Math.sin(ang), px = -sa, py = ca, r = t.r, bx = (b.x || 0) * r;
+  const f = (b.len + (b.sx || 0)) * r, s = (b.y + (b.sy || 0)) * r;
+  return [t.x + Math.cos(t.angle) * bx + ca * f + px * s, t.y + Math.sin(t.angle) * bx + sa * f + py * s, ang + (b.sa || 0)];
+}
 function fireBarrel(t, b, i, m){
-  const ang = t.angle + b.a, ca = Math.cos(ang), sa = Math.sin(ang);
-  const px = -sa, py = ca, r = t.r, bx = (b.x || 0) * r;
-  const mx = t.x + Math.cos(t.angle) * bx + ca * b.len * r + px * b.y * r, my = t.y + Math.sin(t.angle) * bx + sa * b.len * r + py * b.y * r;
+  const bang = t.angle + b.a, rca = Math.cos(bang), rsa = Math.sin(bang);   // recoil follows the barrel
+  const [mx, my, ang] = shotOrigin(t, b), ca = Math.cos(ang), sa = Math.sin(ang);
+  const px = -sa, py = ca, r = t.r;
   if (b.anim) t.kick[i] = 1;
   if (t.shield > 0) t.shield = 0;
   if (b.kind === 'flame') {
@@ -390,7 +396,7 @@ function fireBarrel(t, b, i, m){
       vx:Math.cos(a) * sp + t.vx * 0.5, vy:Math.sin(a) * sp + t.vy * 0.5, r0, r:r0, age:0,
       maxLife:0.42 * b.life * m.life * rnd(0.85, 1.1), dmg:3.8 * b.dmg * m.dmg * RULES.dmgMul,
       burnDps:1.8 * b.dmg * m.dmg * m.burn * RULES.dmgMul, burnTime:m.burnTime, dead:false});
-    if (b.recoil) { t.vx -= ca * b.recoil * 6; t.vy -= sa * b.recoil * 6; }
+    if (b.recoil) { t.vx -= rca * b.recoil * 6; t.vy -= rsa * b.recoil * 6; }
     return;
   }
   if (b.kind === 'mine') {
@@ -404,7 +410,7 @@ function fireBarrel(t, b, i, m){
     const max = CLASSES[t.cls].maxMines || 12;
     t.mines = t.mines.filter(q => !q.dead);
     while (t.mines.length > max) { const o = t.mines.shift(); if (!o.dead) { o.dead = true; pushFx(o, 0.2); } }
-    t.vx -= ca * b.recoil * 40; t.vy -= sa * b.recoil * 40;
+    t.vx -= rca * b.recoil * 40; t.vy -= rsa * b.recoil * 40;
     return;
   }
   const n = b.count || 1;
@@ -419,7 +425,7 @@ function fireBarrel(t, b, i, m){
     const knock = (3 + dmg * 0.8 * Math.max(1, br / 12)) * b.knock;
     makeBullet(t, mx + px * lat, my + py * lat, a, sp, br, dmg, 6 * b.pen * m.pen, BULLET_LIFE * RULES.bulletRange * b.life * m.life * lifeK, knock, b.split).shot = t.shots;
   }
-  t.vx -= ca * b.recoil * 40; t.vy -= sa * b.recoil * 40;
+  t.vx -= rca * b.recoil * 40; t.vy -= rsa * b.recoil * 40;
 }
 function splitBullet(p){
   const s = p.split, sp = Math.max(200, Math.hypot(p.vx, p.vy)) * s.spd, base = Math.atan2(p.vy, p.vx);
@@ -1182,7 +1188,7 @@ const entryDef = c => (c && (c.def || c.live)) || {};
 
 function defBarrel(kind){
   const b = {kind, fire:true, a:0, y:0, x:0, len:1.9, w:0.84, w2:0, delay:0, dmg:1, pen:1, spd:1, size:1, life:1, mlife:22, spread:2,
-    count:1, spdVar:0, recoil:1, knock:1, fric:0.95, splitN:0, splitDmg:0.5, anim:true};
+    count:1, spdVar:0, recoil:1, knock:1, fric:0.95, splitN:0, splitDmg:0.5, anim:true, sa:0, sy:0, sx:0};
   if (kind === 'flame') Object.assign(b, {len:1.65, w:0.55, w2:0.95, spread:11.5, recoil:0, anim:false});
   if (kind === 'mine') Object.assign(b, {len:1.5, w:0.8, dmg:2.4, pen:2.6, recoil:0.4});
   return b;
@@ -1203,7 +1209,8 @@ function classToRaw(key, src, asCopy = true){
       fire:b.fire !== 0, a:r1(wrapA(b.a) * 180 / Math.PI), y:r1(b.y), x:r1(b.x || 0), len:r1(b.len), w:r1(b.w), w2:r1(b.w2 || 0), delay:r1(b.delay), dmg:r1(b.dmg), pen:r1(b.pen || 1),
       spd:r1(b.spd), size:r1(b.size), life:b.kind === 'mine' ? 1 : r1(b.life), mlife:b.kind === 'mine' ? b.life : 22,
       spread:r1(b.spread * 180 / Math.PI), count:b.count || 1, spdVar:r1(b.spdVar || 0), recoil:r1(b.recoil !== undefined ? b.recoil : 1),
-      knock:r1(b.knock || 1), fric:b.fric || 0.95, splitN:b.split ? b.split.n : 0, splitDmg:b.split ? b.split.dmg : 0.5, anim:!!b.anim}))};
+      knock:r1(b.knock || 1), fric:b.fric || 0.95, splitN:b.split ? b.split.n : 0, splitDmg:b.split ? b.split.dmg : 0.5, anim:!!b.anim,
+      sa:r1((b.sa || 0) * 180 / Math.PI), sy:r1(b.sy || 0), sx:r1(b.sx || 0)}))};
 }
 function compileDef(d){
   const n = (v, lo, hi, def) => { v = +v; return isFinite(v) ? clamp(v, lo, hi) : def; };
@@ -1215,6 +1222,10 @@ function compileDef(d){
     const recoilOn = b.anim === undefined ? b.kind !== 'flame' : !!b.anim;
     common.anim = recoilOn ? 1 : 0;
     common.x = n(b.x, 0, 4, 0);
+    const so = n(b.sa, -180, 180, 0), sy = n(b.sy, -4, 4, 0), sx = n(b.sx, -4, 4, 0);
+    if (so) common.sa = so * Math.PI / 180;
+    if (sy) common.sy = sy;
+    if (sx) common.sx = sx;
     common.fire = b.fire === false || b.fire === 0 ? 0 : 1;
     if (b.kind === 'flame') return F(Object.assign(common, {w2:n(b.w2, 0.2, 3, 0.95), life:n(b.life, 0.2, 4, 1), spread:n(b.spread, 0, 90, 11.5) * Math.PI / 180, recoil:recoilOn ? n(b.recoil, 0, 15, 0) : 0}));
     if (b.kind === 'mine') return M(Object.assign(common, {pen:n(b.pen, 0.1, 30, 2.6), life:n(b.mlife, 2, 60, 22), recoil:recoilOn ? n(b.recoil, 0, 15, 0.4) : 0, fric:n(b.fric, 0.85, 0.99, 0.95)}));
@@ -1255,6 +1266,19 @@ function rebuildTree(){
     if (!CLASSES[id] || CUSTOM[id].base) continue;
     const p = CUSTOM[id].live.parent;
     if (CLASSES[p] && p[0] !== '_' && p !== id) (CLASSES[p].upg = CLASSES[p].upg || []).push(id);
+  }
+  // edited game tanks with a new "upgrades from" (never into its own branch, and the starting tank stays put)
+  const parentOf = k => { for (const q in CLASSES) if ((CLASSES[q].upg || []).includes(k)) return q; return null; };
+  for (const id in CUSTOM) {
+    const c = CUSTOM[id], k = c && c.live && c.base;
+    if (!k || k === 'default') continue;
+    const np = c.live.parent, op = parentOf(k);
+    if (!np || np === op || !CLASSES[np] || np[0] === '_' || np === k) continue;
+    let q = np, loop = false, guard = 0;
+    while (q && guard++ < 80) { if (q === k) { loop = true; break; } q = parentOf(q); }
+    if (loop) continue;
+    if (op) CLASSES[op].upg = CLASSES[op].upg.filter(u => u !== k);
+    (CLASSES[np].upg = CLASSES[np].upg || []).push(k);
   }
   for (const k in PARENT) delete PARENT[k];
   for (const k in CLASSES) for (const u of (CLASSES[k].upg || [])) PARENT[u] = k;
