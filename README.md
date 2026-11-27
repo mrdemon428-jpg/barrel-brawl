@@ -41,6 +41,14 @@ Good options: Render, Railway or Fly.io. On any of them:
 4. Attach a **persistent disk / volume** and set `DATA_DIR` to its mount path (for example `/data`).
    Without a persistent disk, accounts and Lab tanks are wiped every time the server restarts or redeploys.
 
+### Railway (set up for this repo)
+
+1. New Project → Deploy from GitHub repo → `barrel-brawl` (start command and health check come from `railway.json`).
+2. Attach a **Volume** to the service (any mount path, e.g. `/data`). The server finds it automatically
+   through `RAILWAY_VOLUME_MOUNT_PATH`, so `DATA_DIR` isn't needed.
+3. Variables → add `ADMIN_PASSCODE`.
+4. Settings → Networking → **Generate Domain** to get the public link.
+
 `GET /health` returns `ok` plus the number of people connected, for uptime checks.
 
 ## How it fits together

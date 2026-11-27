@@ -17,7 +17,8 @@ const path = require('path');
 const crypto = require('crypto');
 
 const PORT = +process.env.PORT || 3000;
-const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+// save folder: DATA_DIR if set, else Railway's attached volume, else ./data
+const DATA_DIR = process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || path.join(__dirname, 'data');
 const ADMIN_PASSCODE = process.env.ADMIN_PASSCODE || '';
 const PUB = path.join(__dirname, 'public');
 const STEP = 1 / 60;
@@ -511,4 +512,7 @@ function handle(c, m){
 
 process.on('SIGINT', () => { saveDbNow(); process.exit(0); });
 process.on('SIGTERM', () => { saveDbNow(); process.exit(0); });
-server.listen(PORT, () => console.log(`Barrel Brawl server running on http://localhost:${PORT}`));
+server.listen(PORT, () => {
+  console.log(`Barrel Brawl server running on http://localhost:${PORT}`);
+  console.log(`Saving to ${DB_FILE}`);
+});
