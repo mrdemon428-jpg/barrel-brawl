@@ -59,22 +59,25 @@ foreach ($k in 'ADMIN_PASSCODE', 'UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_T
 
 # 4. Start the tunnel and wait for its link
 $log = Join-Path $env:TEMP 'barrel-brawl-tunnel.log'
-if (Test-Path $log) { Remove-Item $log -Force }
-Say 'Getting a public link from Cloudflare...'
-$tunnel = Start-Process -FilePath $cf -ArgumentList @('tunnel', '--no-autoupdate', '--url', "http://localhost:$Port") -RedirectStandardError $log -WindowStyle Hidden -PassThru
-$url = $null
-for ($i = 0; $i -lt 60 -and -not $url; $i++) {
-  Start-Sleep -Milliseconds 500
-  if (Test-Path $log) {
-    $m = Select-String -Path $log -Pattern 'https://[a-z0-9-]+\.trycloudflare\.com' -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($m) { $url = $m.Matches[0].Value }
+$url = $null; $tunnel = $null
+# Cloudflare sometimes says "too many requests" for a moment: wait and try again
+foreach ($pause in 0, 15, 30, 45, 60) {
+  if ($pause) { Say "Cloudflare is busy, trying again in $pause seconds..." 'Yellow'; Start-Sleep -Seconds $pause }
+  if (Test-Path $log) { Remove-Item $log -Force }
+  Say 'Getting a public link from Cloudflare...'
+  $tunnel = Start-Process -FilePath $cf -ArgumentList @('tunnel', '--no-autoupdate', '--url', "http://localhost:$Port") -RedirectStandardError $log -WindowStyle Hidden -PassThru
+  for ($i = 0; $i -lt 60 -and -not $url; $i++) {
+    Start-Sleep -Milliseconds 500
+    if (Test-Path $log) {
+      $m = Select-String -Path $log -Pattern 'https://[a-z0-9-]+\.trycloudflare\.com' -ErrorAction SilentlyContinue | Select-Object -First 1
+      if ($m) { $url = $m.Matches[0].Value }
+    }
+    if ($tunnel.HasExited) { break }
   }
-  if ($tunnel.HasExited) { break }
-}
-if (-not $url) {
+  if ($url) { break }
   if (-not $tunnel.HasExited) { Stop-Process -Id $tunnel.Id -Force }
-  Stop-WithMessage "Could not get a link from Cloudflare. Check your internet and try again. (Details: $log)"
 }
+if (-not $url) { Stop-WithMessage "Could not get a link from Cloudflare. Check your internet and try again later. (Details: $log)" }
 
 # 5. Run the game server
 $env:PORT = "$Port"
