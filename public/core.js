@@ -1050,6 +1050,8 @@ function update(dt){
 //  ACCESSORIES (data only; drawing is in the page)
 // ======================================================================
 const MAX_ACC = 16;
+// barrels per tank: effectively unlimited (a high safety cap so a typo can't freeze everyone's game)
+const MAX_BARRELS = 1000;
 const ACC_TYPES = {
   spikes: {name:'Spikes',        a:0,    dist:0.95, size:0.55, layer:'under', color:'#9aa0a8', count:8},
   horn:   {name:'Horn',          a:-40,  dist:0.75, size:0.8,  layer:'under', color:'#f2e6c9'},
@@ -1202,7 +1204,7 @@ function classToRaw(key, src, asCopy = true){
 }
 function compileDef(d){
   const n = (v, lo, hi, def) => { v = +v; return isFinite(v) ? clamp(v, lo, hi) : def; };
-  const barrels = (Array.isArray(d.barrels) ? d.barrels : []).slice(0, 24).map(b => {
+  const barrels = (Array.isArray(d.barrels) ? d.barrels : []).slice(0, MAX_BARRELS).map(b => {
     b = b || {};
     const common = {a:n(b.a, -360, 360, 0) * Math.PI / 180, y:n(b.y, -2, 2, 0), len:n(b.len, 0.5, 4, 1.9), w:n(b.w, 0.15, 2.5, 0.84),
       delay:n(b.delay, 0, 1, 0), dmg:n(b.dmg, 0.05, 20, 1), spd:n(b.spd, 0.1, 4, 1), size:n(b.size, 0.2, 4, 1)};

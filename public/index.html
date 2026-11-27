@@ -2176,8 +2176,8 @@ function renderEditor(){
   E.append(el('div', {class:'tools'}, el('button', {class:'grey', onclick:() => { d.statMul = Object.assign({}, NO_STATMUL); onEdit(true); }}, 'Reset stat scaling to 1')));
 
   // barrels
-  E.append(el('div', {class:'sec'}, `BARRELS (${d.barrels.length}/24)`));
-  const full = d.barrels.length >= 24;
+  E.append(el('div', {class:'sec'}, `BARRELS (${d.barrels.length})`));
+  const full = d.barrels.length >= MAX_BARRELS;
   E.append(el('div', {class:'tools'},
     el('button', {disabled:full, onclick:() => addBarrel('gun')}, '+ Gun'),
     el('button', {disabled:full, onclick:() => addBarrel('flame')}, '+ Flame'),
@@ -2201,8 +2201,8 @@ function renderBarrelEditor(E, d, b, full){
     d.barrels[labBarrel] = nb; onEdit(true);
   });
   E.append(kindSel);
-  const ringIn = el('input', {type:'number', min:2, max:24, step:1, value:ringN});
-  ringIn.addEventListener('change', () => { ringN = clamp(Math.round(+ringIn.value || 2), 2, 24); ringIn.value = ringN; });
+  const ringIn = el('input', {type:'number', min:2, max:360, step:1, value:ringN});
+  ringIn.addEventListener('change', () => { ringN = clamp(Math.round(+ringIn.value || 2), 2, 360); ringIn.value = ringN; });
   E.append(el('div', {class:'tools'},
     el('button', {class:'grey', disabled:full, onclick:() => { d.barrels.splice(labBarrel + 1, 0, JSON.parse(JSON.stringify(b))); labBarrel++; onEdit(true); }}, 'Duplicate'),
     el('button', {class:'grey', disabled:full, onclick:() => { const m = JSON.parse(JSON.stringify(b)); m.a = -b.a; m.y = -b.y; d.barrels.splice(labBarrel + 1, 0, m); labBarrel++; onEdit(true); }}, 'Mirror copy'),
@@ -2261,11 +2261,11 @@ function renderAccEditor(E, d){
   for (const f of fields) E.append(numField(f, () => a[f.key] ?? defAcc(a.type)[f.key], v => { a[f.key] = v; onEdit(false); }));
 }
 function addBarrel(kind){
-  const c = curEntry(); if (!c || c.def.barrels.length >= 24) return;
+  const c = curEntry(); if (!c || c.def.barrels.length >= MAX_BARRELS) return;
   c.def.barrels.push(defBarrel(kind)); labBarrel = c.def.barrels.length - 1; onEdit(true);
 }
 function ringCopy(d, b){
-  const n = Math.min(ringN, 24 - d.barrels.length + 1);
+  const n = Math.min(ringN, MAX_BARRELS - d.barrels.length + 1);
   if (n < 2) return;
   for (let i = 1; i < n; i++) {
     const m = JSON.parse(JSON.stringify(b));
@@ -2401,7 +2401,7 @@ $('modalImport').addEventListener('click', () => {
   try { d = JSON.parse($('modalText').value); } catch (e) { $('modalMsg').textContent = 'That text is not valid tank data.'; return; }
   if (!d || typeof d !== 'object' || !Array.isArray(d.barrels)) { $('modalMsg').textContent = 'That text is not valid tank data.'; return; }
   const clean = Object.assign(blankDef(), d);
-  clean.barrels = d.barrels.slice(0, 24).map(b => Object.assign(defBarrel(['gun', 'flame', 'mine'].includes(b && b.kind) ? b.kind : 'gun'), b));
+  clean.barrels = d.barrels.slice(0, MAX_BARRELS).map(b => Object.assign(defBarrel(['gun', 'flame', 'mine'].includes(b && b.kind) ? b.kind : 'gun'), b));
   if (!CLASSES[clean.parent] && !CUSTOM[clean.parent]) clean.parent = 'default';
   clean.name = String(clean.name || 'Imported').slice(0, 20);
   $('labModal').classList.add('hidden');
