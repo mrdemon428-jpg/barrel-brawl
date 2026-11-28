@@ -169,6 +169,7 @@
   .invCard .kd{font-size:11px;font-weight:900;letter-spacing:1px;color:var(--rc,#cfd3da)}
   .invCard .val{display:flex;align-items:center;gap:4px;background:rgba(0,0,0,.35);border-radius:10px;padding:2px 9px;font-size:14px;font-weight:900;margin-top:2px}
   .invCard .val .gemIco{width:16px;height:16px}
+  .invCard .eqb.cnt{left:auto;right:6px;background:#ffb347;color:#2c3440}
   .invCard .eqb{position:absolute;top:6px;left:6px;font-size:10px;font-weight:900;background:#4cbf5a;border:2px solid var(--ol);border-radius:6px;padding:1px 5px}
   .invEmpty{grid-column:1/-1;background:rgba(44,52,64,.9);border-radius:10px;padding:18px;color:#fff;text-shadow:none}
   @media (max-width:640px){ .invHero{grid-template-columns:1fr} }
@@ -444,7 +445,7 @@
     <h2>INVENTORY</h2>
     <div class="sub">Everything you own · what it's worth · what you can trade</div>
     <div class="invHero">
-      <div class="invTotal"><span class="shine"></span><span class="l">TOTAL VALUE</span><b><span class="gemIco"></span><span id="invTotal">0</span></b><small id="invTotalSub"></small></div>
+      <div class="invTotal"><span class="shine"></span><span class="l">TOTAL VALUE (COINS)</span><b><span>🪙</span><span id="invTotal">0</span></b><small id="invTotalSub"></small></div>
       <div id="invStats" class="invStats"></div>
     </div>
     <div class="invBar">
@@ -2994,12 +2995,12 @@ function renderTankShop(){
   $('tsTabShop').classList.toggle('on', tsTab === 'shop');
   $('tsTabMine').classList.toggle('on', tsTab === 'mine');
   $('tsTabDrops').classList.toggle('on', tsTab === 'drops');
-  const own = ownedTanks().filter(k => CLASSES[k]);
+  const own = ownedTanks().filter(k => CLASSES[k]), cnt = k => own.filter(x => x === k).length;
   $('tsCount').textContent = own.length ? `(${own.length})` : '';
   const G = $('tsGrid'); G.textContent = '';
   let keys;
   if (tsTab === 'shop') keys = Object.keys(CLASSES).filter(k => canSeeTank(k) && CLASSES[k].shop).sort((a, b) => CLASSES[a].shop.price - CLASSES[b].shop.price);
-  else if (tsTab === 'mine') keys = own;
+  else if (tsTab === 'mine') keys = [...new Set(own)];
   else keys = Object.keys(CLASSES).filter(k => canSeeTank(k) && CLASSES[k].drop).sort((a, b) => CLASSES[b].drop.chance - CLASSES[a].drop.chance);
   if (!keys.length) G.append(el('div', {class:'tsEmpty'}, tsTab === 'shop' ? 'The shop is empty right now. Check back later!'
     : tsTab === 'mine' ? 'You have no special tanks yet. Buy one in the shop, or kill bosses and special food for a chance at a drop.'
@@ -3008,9 +3009,8 @@ function renderTankShop(){
     const c = CLASSES[k], has = own.includes(k);
     const tags = el('div', null, c.trade ? el('span', {class:'tag tr'}, 'TRADEABLE') : el('span', {class:'tag no'}, 'NOT TRADEABLE'), c.allow ? el('span', {class:'tag pr'}, 'PRIVATE') : null);
     let btn = null;
-    if (tsTab === 'shop') btn = has ? el('button', {class:'alt', disabled:true}, 'OWNED ✓')
-      : el('button', {onclick:() => buyTankUi(k)}, el('span', {class:'gemIco'}), ' ' + c.shop.price.toLocaleString());
-    G.append(el('div', {class:'tsCard' + (has ? ' own' : '')}, tankIconCanvas(k, 104), el('div', {class:'nm'}, c.name),
+    if (tsTab === 'shop') btn = el('button', {onclick:() => buyTankUi(k)}, el('span', {class:'gemIco'}), ' ' + c.shop.price.toLocaleString() + (has ? ` · own ×${cnt(k)}` : ''));
+    G.append(el('div', {class:'tsCard' + (has ? ' own' : '')}, tankIconCanvas(k, 104), el('div', {class:'nm'}, c.name + (cnt(k) > 1 ? ` ×${cnt(k)}` : '')),
       el('div', {class:'inf'}, tsTab === 'drops' ? howToGet(k) : unlockText(k)),
       tsTab === 'mine' ? el('div', {class:'inf'}, howToGet(k)) : null,
       tags, tsTab === 'drops' ? el('div', {class:'inf ' + (has ? 'okc' : '')}, has ? '✓ You own it' : 'Not yet') : null, btn));
@@ -3040,23 +3040,26 @@ let invTab = 'all';
 const RAR_ORDER = {common:0, rare:1, epic:2, legendary:3, mythic:4};
 function inventoryItems(){
   const a = ACCT || {skins:[], tanks:[]}, out = [];
-  for (const id of a.skins || []) { const s = SKIN_BY_ID[id]; if (s) out.push({kind:'skin', id, name:s.name, rar:s.rarity, value:skinValue(id), trade:id !== 'sky', skin:s, eq:a.skin === id}); }
-  for (const k of a.tanks || []) { const c = CLASSES[k]; if (c) out.push({kind:'tank', id:k, name:c.name, rar:null, value:tankValue(k), trade:!!c.trade}); }
+  for (const id of a.skins || []) { const s = SKIN_BY_ID[id]; if (s) out.push({kind:'skin', id, n:1, name:s.name, rar:s.rarity, value:id === 'sky' ? 0 : rapOf('s', id), trade:id !== 'sky', skin:s, eq:a.skin === id}); }
+  for (const k of new Set(a.tanks || [])) {
+    const c = CLASSES[k]; if (!c) continue;
+    const n = a.tanks.filter(x => x === k).length;
+    out.push({kind:'tank', id:k, n, name:c.name, rar:null, value:rapOf('t', k) * n, trade:!!c.trade});
+  }
   return out;
 }
+// total worth in coins: your coins + the RAP (recent Plaza price) of everything you own
+const invTotal = () => (coins() || 0) + inventoryItems().reduce((n, x) => n + x.value, 0);
 function renderInventory(){
   if (invEl.classList.contains('hidden')) return;
-  const items = inventoryItems(), gems = gemBalance;
-  const sum = l => l.reduce((n, x) => n + x.value, 0);
+  const items = inventoryItems(), cn = coins() || 0;
+  const sum = l => l.reduce((n, x) => n + x.value, 0), count = l => l.reduce((n, x) => n + x.n, 0);
   const skins = items.filter(x => x.kind === 'skin'), tks = items.filter(x => x.kind === 'tank'), tr = items.filter(x => x.trade);
-  const total = gems + sum(items);
-  $('invTotal').textContent = total.toLocaleString();
-  $('invTotalSub').textContent = `${items.length} item${items.length === 1 ? '' : 's'} + ${gems.toLocaleString()} gems`;
-  const st = (label, val, note) => el('div', {class:'invStat'}, el('span', null, label), el('b', null, el('span', {class:'gemIco'}), val.toLocaleString(), note ? el('i', null, note) : null));
+  $('invTotal').textContent = (cn + sum(items)).toLocaleString();
+  $('invTotalSub').textContent = `${count(items)} item${count(items) === 1 ? '' : 's'} + ${cn.toLocaleString()} coins · ${gemBalance.toLocaleString()} gems`;
+  const st = (label, val, note) => el('div', {class:'invStat'}, el('span', null, label), el('b', null, '🪙 ' + val.toLocaleString(), note ? el('i', null, note) : null));
   const S = $('invStats'); S.textContent = '';
-  const rapSum = items.reduce((n, x) => n + (x.trade ? rapOf(x.kind === 'skin' ? 's' : 't', x.id) : 0), 0);
-  S.append(st('GEMS', gems), st('SKINS', sum(skins), `${skins.length} owned`), st('TANKS', sum(tks), `${tks.length} owned`), st('TRADEABLE WORTH', gems + sum(tr), `${tr.length} items`));
-  S.append(el('div', {class:'invStat'}, el('span', null, 'COINS'), el('b', null, '🪙 ' + (coins() === null ? 0 : coins()).toLocaleString())), el('div', {class:'invStat'}, el('span', null, 'RAP VALUE (COINS)'), el('b', null, '🪙 ' + ((coins() || 0) + rapSum).toLocaleString(), el('i', null, 'Plaza prices'))));
+  S.append(st('COINS', cn), st('SKINS', sum(skins), `${count(skins)} owned`), st('TANKS', sum(tks), `${count(tks)} owned`), st('TRADEABLE WORTH', cn + sum(tr), `${count(tr)} items`));
   for (const [id, t] of [['invTabAll', 'all'], ['invTabSkins', 'skins'], ['invTabTanks', 'tanks']]) $(id).classList.toggle('on', invTab === t);
   let list = items.filter(x => invTab === 'all' || (invTab === 'skins' ? x.kind === 'skin' : x.kind === 'tank'));
   if ($('invTradeOnly').checked) list = list.filter(x => x.trade);
@@ -3069,11 +3072,12 @@ function renderInventory(){
     let pic;
     if (x.kind === 'skin') { pic = el('canvas', {width:184, height:184, class:'ib'}); drawSkinPreview(pic, x.skin); }
     else { pic = tankIconCanvas(x.id, 92); pic.classList.add('ib'); }
+    const each = x.n > 1 ? x.value / x.n : 0;
     const card = el('div', {class:'invCard' + (x.kind === 'skin' ? ' click' : ''), style:`--rc:${rc}`, title:x.kind === 'skin' ? 'Click to equip' : howToGet(x.id)},
-      x.eq ? el('span', {class:'eqb'}, 'EQUIPPED') : null, pic,
+      x.eq ? el('span', {class:'eqb'}, 'EQUIPPED') : null, x.n > 1 ? el('span', {class:'eqb cnt'}, '×' + x.n) : null, pic,
       el('div', {class:'nm'}, x.name), el('div', {class:'kd'}, x.kind === 'skin' ? RARITY[x.rar].name + ' SKIN' : 'TANK'),
-      el('div', {class:'val'}, el('span', {class:'gemIco'}), x.value.toLocaleString()),
-      x.trade ? el('div', {class:'rapl'}, '🪙 ' + rapOf(x.kind === 'skin' ? 's' : 't', x.id).toLocaleString() + ' RAP') : null,
+      el('div', {class:'val'}, '🪙 ' + x.value.toLocaleString()),
+      el('div', {class:'rapl'}, each ? `RAP ${each.toLocaleString()} each` : x.id === 'sky' ? 'free starter skin' : 'RAP (recent Plaza price)'),
       x.trade ? el('span', {class:'tag tr'}, 'TRADEABLE') : el('span', {class:'tag no'}, x.id === 'sky' ? 'STARTER' : 'NOT TRADEABLE'));
     if (x.kind === 'skin') card.addEventListener('click', () => { equipSkin(x.id); renderInventory(); });
     G.append(card);
@@ -3081,8 +3085,8 @@ function renderInventory(){
 }
 function updateInvNote(){
   if (!ACCT) return;
-  const total = gemBalance + inventoryItems().reduce((n, x) => n + x.value, 0);
-  $('invNote').textContent = `Total value: ${total.toLocaleString()} gems · ${(ACCT.skins || []).length + (ACCT.tanks || []).filter(k => CLASSES[k]).length} items`;
+  const n = (ACCT.skins || []).length + (ACCT.tanks || []).filter(k => CLASSES[k]).length;
+  $('invNote').textContent = `Total value: 🪙 ${invTotal().toLocaleString()} coins · ${n} items`;
 }
 function openInventory(){ if (!account) return; hideMenuPanels(); invEl.classList.remove('hidden'); renderInventory(); }
 function closeInventory(){ invEl.classList.add('hidden'); if (!playing) showMenu(); }
@@ -3098,7 +3102,7 @@ $('invSort').addEventListener('change', renderInventory);
 let unlockT = 0;
 function showUnlock(m){
   $('unlockName').textContent = m.name;
-  $('unlockFrom').textContent = `Dropped by ${m.from} (${m.chance}% chance) · it's yours forever`;
+  $('unlockFrom').textContent = `Dropped by ${m.from} (${m.chance}% chance)` + (m.count > 1 ? ` · you now have ×${m.count}` : ` · it's yours forever`);
   const g = $('unlockCv').getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 160, 160);
   if (CLASSES[m.cls]) drawTankIcon(g, 80, 80, 64, {cls:m.cls, color:myColor(), skin:currentSkin()});
   $('unlockPop').classList.remove('hidden');
@@ -3177,9 +3181,10 @@ function offerChips(offer, editable){
       skinDot(sk), sk.name, el('span', {class:'rar', style:`color:${RARITY[sk.rarity].color}`}, RARITY[sk.rarity].name)));
   }
   // tanks
-  const tks = mine ? ownedTanks().filter(k => CLASSES[k] && CLASSES[k].trade) : offer.tanks;
+  const tks = mine ? ownedTanks().filter(k => CLASSES[k] && CLASSES[k].trade) : offer.tanks, seen = {};
   for (const k of tks) {
-    const on = offer.tanks.includes(k);
+    seen[k] = (seen[k] || 0) + 1;
+    const on = offer.tanks.filter(x => x === k).length >= seen[k];
     box.append(el('span', {class:'trItem' + (on ? ' on' : '') + (editable ? '' : ' ro'), title:'Tank',
       onclick:editable ? () => { const L = TR.draft.tanks, i = L.indexOf(k); if (i >= 0) L.splice(i, 1); else L.push(k); sendOffer(); } : null},
       tankIconCanvas(k, 30), CLASSES[k] ? CLASSES[k].name : k));
@@ -3336,7 +3341,13 @@ function renderWorldEditor(kind){
   const col = el('input', {type:'color', value:/^#[0-9a-f]{6}$/i.test(d.color) ? d.color : '#7ee08a'});
   col.addEventListener('input', () => { d.color = col.value; onWEdit(false); });
   E.append(el('div', {class:'fld'}, el('label', null, kind === 'food' ? 'Main colour' : 'Colour'), col, el('span')));
-  if (kind === 'food') renderFoodLook(E, d);
+  if (kind === 'food') {
+    const ann = d.announce === undefined || d.announce === null ? (+d.chance || 100) < 100 : !!d.announce;
+    const ac = el('input', {type:'checkbox', checked:ann});
+    ac.addEventListener('change', () => { d.announce = ac.checked; onWEdit(false); });
+    E.append(el('label', {class:'fld chkf'}, el('span', null, '📢 Announce in the arena when one spawns'), ac));
+    renderFoodLook(E, d);
+  }
   if (kind === 'boss') {
     const ts = el('select');
     for (const k of Object.keys(CLASSES).filter(k => k[0] !== '_').sort((a, b) => (CLASSES[a].tier || 1) - (CLASSES[b].tier || 1)))
@@ -3517,7 +3528,7 @@ function sellables(){
   const out = [];
   if (!ACCT) return out;
   for (const id of ACCT.skins) if (id !== 'sky' && SKIN_BY_ID[id]) out.push({k:'s', id});
-  for (const k of ACCT.tanks || []) if (CLASSES[k] && CLASSES[k].trade) out.push({k:'t', id:k});
+  for (const k of new Set(ACCT.tanks || [])) if (CLASSES[k] && CLASSES[k].trade) out.push({k:'t', id:k, n:ACCT.tanks.filter(x => x === k).length});
   return out.sort((a, b) => rapOf(b.k, b.id) - rapOf(a.k, a.id));
 }
 function openSell(){
@@ -3538,7 +3549,7 @@ function renderPlazaPop(){
     for (const it of items) {
       const rc = it.k === 's' ? RARITY[SKIN_BY_ID[it.id].rarity].color : '#ffb347';
       G.append(el('div', {class:'invCard click', style:`--rc:${rc}`, onclick:() => { PZ.pick = it; renderPlazaPop(); }},
-        itemPic(it.k, it.id, 70), el('div', {class:'nm'}, itemName(it.k, it.id)),
+        itemPic(it.k, it.id, 70), el('div', {class:'nm'}, itemName(it.k, it.id) + (it.n > 1 ? ` ×${it.n}` : '')),
         el('div', {class:'kd'}, it.k === 's' ? RARITY[SKIN_BY_ID[it.id].rarity].name + ' SKIN' : 'TANK'),
         el('div', {class:'val'}, COIN + ' ' + rapOf(it.k, it.id).toLocaleString(), el('small', null, ' RAP'))));
     }

@@ -414,7 +414,7 @@ function fixAccount(a){
   const caps = {};
   for (const st of REF.STATS) { const v = Math.floor(+(a.statCaps && a.statCaps[st.key]) || 0); if (v > REF.MAXSTAT) caps[st.key] = Math.min(REF.STAT_CAP_MAX, v); }
   a.statCaps = caps;
-  a.tanks = Array.isArray(a.tanks) ? [...new Set(a.tanks.filter(k => typeof k === 'string' && /^[a-z0-9_]{1,44}$/i.test(k)))] : [];
+  a.tanks = Array.isArray(a.tanks) ? a.tanks.filter(k => typeof k === 'string' && /^[a-z0-9_]{1,44}$/i.test(k)).slice(0, 2000) : [];   // duplicates allowed (double ups)
   return a;
 }
 // the admin account is created from ADMIN_PASSCODE; nobody can sign up with that name
@@ -539,6 +539,7 @@ class Room {
     w.HOOKS.beforeUpdate = () => this.applyInputs();
     w.HOOKS.tankDeath = (v, k, killer, gems) => this.onDeath(v, k, killer, gems);
     w.HOOKS.loot = (k, src, gems, name, e) => this.onLoot(k, src, gems, name, e);
+    w.HOOKS.foodSpawn = (s, d) => { for (const c of this.members()) c.send({t:'feed', m:`📦 A ${d.name} has appeared${s.nest ? ' in the nest' : ''}!`, c:'#ffd166'}); };
     w.HOOKS.bossSpawn = t => { for (const c of this.members()) c.send({t:'feed', m:`⚠ BOSS: ${t.name} has appeared!`, c:'#d58cff'}); };
   }
   // killed some food or a boss: gems from Lab food, and a roll for every tank that drops from it
@@ -546,17 +547,20 @@ class Room {
     const c = k && k.client, a = c && c.acct && db.accounts[c.acct];
     if (!a) return;
     if (gems > 0) { a.gems += gems; markAcct(c.acct); c.send({t:'gem', n:gems, x:Math.round(e ? e.x : k.x), y:Math.round(e ? e.y : k.y)}); c.sendAcct(); }
-    const C = this.w.CLASSES;
+    const C = this.w.CLASSES, table = [], got = [];
     for (const key in C) {
       const d = C[key].drop;
-      if (!d || d.from !== src || key[0] === '_' || a.tanks.includes(key)) continue;
+      if (!d || d.from !== src || key[0] === '_') continue;
+      table.push(`${C[key].name} ${d.chance}%`);
       if (Math.random() * 100 >= d.chance) continue;
-      a.tanks.push(key); markAcct(c.acct, true);
-      c.send({t:'unlock', cls:key, name:C[key].name, from:name, chance:d.chance});
-      c.sendAcct();
+      a.tanks.push(key); got.push(key);   // double ups are fine: you get another copy
+      const n = a.tanks.filter(x => x === key).length;
+      c.send({t:'unlock', cls:key, name:C[key].name, from:name, chance:d.chance, count:n});
       for (const o of this.members()) o.send({t:'feed', m:`🎉 ${a.name} got the ${C[key].name} tank from ${name}!`, c:'#ffd166'});
       console.log(`Drop: ${a.name} got ${C[key].name} from ${name} (${d.chance}%)`);
     }
+    if (got.length) { markAcct(c.acct, true); c.sendAcct(); }
+    else if (table.length) c.send({t:'feed', m:`📦 ${name}: no tank this time · ${table.join(' · ')}`, c:'#cfd8e3'});
   }
   members(){ const out = []; for (const c of clients) if (c.room === this) out.push(c); return out; }
   seats(){ let n = 0; for (const c of clients) if (c.room === this && c.inGame) n++; return n; }
@@ -873,9 +877,10 @@ function checkOffer(a, to, o){
     out.skins.push(id);
   }
   for (const k of (o && Array.isArray(o.tanks) ? o.tanks : []).slice(0, TRADE_MAX_ITEMS)) {
-    if (typeof k !== 'string' || out.tanks.includes(k) || !(a.tanks || []).includes(k)) continue;
+    if (typeof k !== 'string') continue;
+    const have = (a.tanks || []).filter(x => x === k).length, offered = out.tanks.filter(x => x === k).length;
+    if (offered >= have) continue;   // can offer as many copies as you own
     if (!tradeableTank(k)) { why.push(`${(REF.CLASSES[k] || {}).name || 'that tank'} can't be traded`); continue; }
-    if ((to.tanks || []).includes(k)) { why.push(`${to.name} already has ${REF.CLASSES[k].name}`); continue; }
     out.tanks.push(k);
   }
   return {offer:out, why};
@@ -1027,7 +1032,7 @@ function spawnPlaza(c){
   sendListings(room, c);
   c.sendAcct();
 }
-function giveItem(a, k, id){ if (k === 's') { if (!a.skins.includes(id)) a.skins.push(id); } else if (!a.tanks.includes(id)) a.tanks.push(id); }
+function giveItem(a, k, id){ if (k === 's') { if (!a.skins.includes(id)) a.skins.push(id); } else a.tanks.push(id); }
 function takeItem(a, k, id){
   const L = k === 's' ? a.skins : a.tanks, i = L.indexOf(id);
   if (i < 0) return false;
@@ -1075,7 +1080,7 @@ function handlePlaza(c, a, m){
     const seller = db.accounts[L.seller];
     if (!seller) return reply(false, 'The seller left.');
     if ((a.coins || 0) < L.price) return reply(false, `You need ${(L.price - (a.coins || 0)).toLocaleString()} more coins.`);
-    if (L.k === 's' ? a.skins.includes(L.item) : a.tanks.includes(L.item)) return reply(false, 'You already own that.');
+    if (L.k === 's' && a.skins.includes(L.item)) return reply(false, 'You already own that skin.');
     a.coins -= L.price; seller.coins = (seller.coins || 0) + L.price;
     giveItem(a, L.k, L.item); r.listings.delete(L.id);
     markAcct(c.acct, true); markAcct(L.seller, true);
@@ -1110,7 +1115,6 @@ function buyTank(c, a, k){
   const C = REF.CLASSES[k], reply = (ok, text) => c.send({t:'buyTank', ok, msg:text, cls:k});
   if (!C || k[0] === '_' || !C.shop) return reply(false, 'That tank is not in the shop.');
   if (C.allow && !C.allow.includes(c.acct) && c.acct !== ADMIN_KEY) return reply(false, 'That tank is private.');
-  if (a.tanks.includes(k)) return reply(false, 'You already own ' + C.name + '.');
   if (a.gems < C.shop.price) return reply(false, `You need ${C.shop.price - a.gems} more gems.`);
   a.gems -= C.shop.price; a.tanks.push(k);
   markAcct(c.acct, true);

@@ -218,6 +218,7 @@ function compileFood(d){
     mass:Math.max(1, Math.pow(R / 22, 2) * 1.3), cr:sides ? clamp(Math.cos(Math.PI / sides) * 1.15, 0.65, 0.95) : 1,
     amount:Math.round(n(d.amount, 0, 400, 25)), area:['out', 'nest', 'any'].includes(d.area) ? d.area : 'out', custom:true,
     chance:n(d.chance, 0, 100, 100),   // 100 = always topped up; lower = that % chance every 30s to add one
+    announce:d.announce === undefined || d.announce === null ? null : !!d.announce,   // null = announce only rare food
     look:compileLook(d, sides)};
 }
 // how Lab food is drawn: body (polygon / star / circle) + outline + up to 12 decoration layers
@@ -312,6 +313,7 @@ function gQuery(x, y, r, fn){
 //  ENTITY CREATION
 // ======================================================================
 const foodNest = d => d.area === 'nest' ? true : d.area === 'any' ? Math.random() < 0.2 : false;
+function foodAppeared(s, d){ if (HOOKS.foodSpawn && (d.announce === null ? d.chance < 100 : d.announce)) HOOKS.foodSpawn(s, d); }
 function spawnShape(kind, nest){
   const d = SHAPE[kind];
   let x = CX, y = CY;
@@ -381,10 +383,9 @@ function canUseClass(t, u){
   if (!c) return false;
   if (!c.allow && !c.locked) return true;
   if (t.isBot || !t.acctKey) return false;
-  if (t.acctKey === ADMIN_KEY) return true;
-  if (c.allow && !c.allow.includes(t.acctKey)) return false;
-  // shop / drop tanks: you have to own it (bought, dropped or traded to you)
+  // shop / drop tanks: you have to own it (bought, dropped or traded to you) - nobody skips this, not even the admin
   if (c.locked) { const own = t.owned || (HOOKS.ownedOf && HOOKS.ownedOf(t)) || []; if (!own.includes(u)) return false; }
+  if (c.allow && t.acctKey !== ADMIN_KEY && !c.allow.includes(t.acctKey)) return false;
   return true;
 }
 function availableUpgrades(t){
@@ -1102,10 +1103,10 @@ function spawnLoop(dt){
     const want = Math.round(d.amount * sm);
     if (d.chance < 100) {   // rare food: a roll every 30 seconds
       if (foodTimers[k] === undefined) foodTimers[k] = gameTime + 30;
-      if (gameTime >= foodTimers[k]) { foodTimers[k] = gameTime + 30; if ((cc[k] || 0) < want && Math.random() * 100 < d.chance) spawnShape(k, foodNest(d)); }
+      if (gameTime >= foodTimers[k]) { foodTimers[k] = gameTime + 30; if ((cc[k] || 0) < want && Math.random() * 100 < d.chance) foodAppeared(spawnShape(k, foodNest(d)), d); }
       continue;
     }
-    for (let i = 0, n = cc[k] || 0; i < 3 && n < want; i++, n++) spawnShape(k, foodNest(d));
+    for (let i = 0, n = cc[k] || 0; i < 3 && n < want; i++, n++) foodAppeared(spawnShape(k, foodNest(d)), d);
   }
   // bosses: at most RULES.maxBosses alive at once, and at least RULES.bossGap seconds between any two appearing
   let alive = 0; for (const t of tanks) if (t.boss && t.alive) alive++;
