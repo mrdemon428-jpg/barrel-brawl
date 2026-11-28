@@ -105,6 +105,15 @@
   .arena .grow{flex:1}
   .srvNote{margin-top:10px;font-size:12px;color:#fff;opacity:.85;line-height:1.4}
   #killedBy .kept{margin-top:6px;font-size:17px;color:#8ff08a}
+  .askWrap{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;background:rgba(20,22,28,.45);animation:askFade .15s ease-out}
+  @keyframes askFade{from{opacity:0}}
+  .askPanel{width:min(420px,90vw);background:#2c3440;border:5px solid var(--ol);border-radius:16px;padding:18px 20px 16px;color:#fff;text-align:center;box-shadow:0 14px 40px rgba(0,0,0,.45);animation:popIn2 .18s ease-out}
+  @keyframes popIn2{from{transform:scale(.85);opacity:0}}
+  .askPanel .askT{font-size:22px;font-weight:900;margin-bottom:6px}
+  .askPanel .askM{font-size:16px;font-weight:700;line-height:1.4;text-shadow:none;opacity:.95}
+  .askPanel .btns button{font-size:19px;margin-top:16px}
+  .askPanel button.danger{background:#e8555a}
+  .askPanel button.danger:hover{background:#f06a6e}
   .plazaBtn{background:linear-gradient(135deg,#c9a35a,#ffd166 55%,#ff9f43);margin-top:10px}
   .capsBtn{background:linear-gradient(135deg,#ff5a5a,#ff9f43)}
   .coinPill{margin-left:6px;background:#3a3020}
@@ -475,6 +484,7 @@
   </div>
 </div>
 <div id="tradeToast" class="tradeToast hidden"><div id="ttText"></div><div class="ttBtns"><button id="ttYes" type="button">ACCEPT</button><button id="ttNo" class="alt" type="button">DECLINE</button></div></div>
+<div id="askBox" class="askWrap hidden"><div class="askPanel"><div id="askTitle" class="askT">ARE YOU SURE?</div><div id="askText" class="askM"></div><div class="btns"><button id="askNo" class="alt" type="button">CANCEL</button><button id="askYes" type="button">YES</button></div></div></div>
 <div id="unlockPop" class="unlockPop hidden"><canvas id="unlockCv" width="160" height="160"></canvas><div class="upT">NEW TANK!</div><div id="unlockName" class="upN"></div><div id="unlockFrom" class="upF"></div><button id="unlockOk" type="button">NICE!</button></div>
 
 <div id="death" class="overlay hidden">
@@ -1415,6 +1425,7 @@ cv.addEventListener('contextmenu', e => e.preventDefault());
 window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.down = false; });
 window.addEventListener('keydown', e => {
   const tag = document.activeElement ? document.activeElement.tagName : '';
+  if (!$('askBox').classList.contains('hidden')) { if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); askDone(true); } if (e.code === 'Escape') askDone(false); return; }
   if (!authEl.classList.contains('hidden')) { if (e.code === 'Enter' || e.code === 'NumpadEnter') authSubmit(); return; }
   if (!labEl.classList.contains('hidden')) return;
   if (!plazaPop.classList.contains('hidden')) { if (e.code === 'Escape') closePlazaPop(); return; }
@@ -1502,6 +1513,24 @@ function login(m){
   if (FR.pendingJoin) { const k = FR.pendingJoin; FR.pendingJoin = null; setTimeout(() => joinFriend({key:k, here:true}), 300); }
 }
 const getAcct = () => ACCT;
+// in-game "are you sure?" box (instead of the browser's popup). Resolves true / false.
+let askResolve = null;
+function askConfirm(msg, opts){
+  opts = opts || {};
+  if (askResolve) askResolve(false);
+  $('askTitle').textContent = opts.title || 'ARE YOU SURE?';
+  $('askText').textContent = msg;
+  const yes = $('askYes');
+  yes.textContent = opts.ok || 'YES'; yes.className = opts.danger ? 'danger' : '';
+  $('askNo').textContent = opts.cancel || 'CANCEL';
+  $('askBox').classList.remove('hidden');
+  for (const k in keys) keys[k] = false;
+  return new Promise(res => { askResolve = res; });
+}
+function askDone(v){ $('askBox').classList.add('hidden'); const r = askResolve; askResolve = null; if (r) r(v); }
+$('askYes').addEventListener('click', () => askDone(true));
+$('askNo').addEventListener('click', () => askDone(false));
+$('askBox').addEventListener('click', e => { if (e.target === $('askBox')) askDone(false); });
 HOOKS.ownedOf = t => t === player && ACCT ? ACCT.tanks || [] : [];
 const currentSkin = () => SKIN_BY_ID[ACCT && ACCT.skin] || SKIN_BY_ID.sky;
 function showAuth(){
@@ -2074,7 +2103,7 @@ function renderFriends(){
     box.append(el('div', {class:'srv fr'}, el('div', {class:'srvTop'},
       el('div', null, el('div', {class:'who'}, '@' + f.name), el('div', {class:'st'}, ...friendStatus(f))), el('div', {class:'srvGrow'}),
       canJoin ? el('button', {onclick:() => joinFriend(f)}, 'JOIN') : null,
-      el('button', {class:'alt small', title:'Remove friend', onclick:() => { if (confirm(`Remove ${f.name} from your friends?`)) send({t:'friendRemove', name:f.name}); }}, '✕'))));
+      el('button', {class:'alt small', title:'Remove friend', onclick:() => askConfirm(`Remove ${f.name} from your friends?`, {ok:'REMOVE', danger:true}).then(ok => { if (ok) send({t:'friendRemove', name:f.name}); })}, '✕'))));
   }
 }
 function openFriends(){
@@ -2195,7 +2224,7 @@ function leaveToMenu(){
   send({t:'leave'});   // the server checks the combat timer and saves your level
 }
 $('newRunBtn').addEventListener('click', () => {
-  if (confirm('Start a new run? Your saved run will be deleted.')) startGame(false, true);
+  askConfirm('Start a new run? Your saved run will be deleted.', {ok:'NEW RUN', danger:true}).then(ok => { if (ok) startGame(false, true); });
 });
 
 // ======================================================================
@@ -2802,19 +2831,19 @@ function unpublishTank(){
   saveCustom(); rebuildTree(); renderList(); renderEditor();
 }
 // throw away your edit of a game tank and go back to the original
-function restoreBuiltin(){
+async function restoreBuiltin(){
   const c = curEntry(); if (!c || !c.base) return;
   const k = c.base;
-  if (!c.fresh && !confirm(`Throw away your edit and put the original ${BASE_CLASS[k].name} back?`)) return;
+  if (!c.fresh && !(await askConfirm(`Throw away your edit and put the original ${BASE_CLASS[k].name} back?`, {ok:'RESTORE', danger:true}))) return;
   const wasLive = !!c.live;
   delete CUSTOM[labSel];
   saveCustom();
   if (wasLive) rebuildTree();
   editBuiltin(k);
 }
-function deleteTank(){
+async function deleteTank(){
   const c = curEntry(); if (!c) return;
-  if (!confirm(`Delete "${c.def.name}" for good? This can't be undone.`)) return;
+  if (!(await askConfirm(`Delete "${c.def.name}" for good? This can't be undone.`, {ok:'DELETE', danger:true}))) return;
   const wasLive = !!c.live;
   delete CUSTOM[labSel];
   saveCustom();
@@ -2875,10 +2904,10 @@ function renderRules(){
   const fileIn = el('input', {type:'file', accept:'.json,application/json', class:'hidden'});
   fileIn.addEventListener('change', () => {
     const f = fileIn.files && fileIn.files[0]; if (!f) return;
-    f.text().then(txt => {
+    f.text().then(async txt => {
       let d; try { d = JSON.parse(txt); } catch (e) { d = null; }
       if (!d || d.game !== 'barrel-brawl' || (typeof d.custom !== 'object' && typeof d.rules !== 'object')) { fmsg.textContent = 'That is not a Barrel Brawl backup file.'; fmsg.className = 'status err'; return; }
-      if (!confirm('Load this backup? It replaces all Lab tanks and World Rules on the server for everyone.')) return;
+      if (!(await askConfirm('Load this backup? It replaces all Lab tanks and World Rules on the server for everyone.', {ok:'LOAD BACKUP', danger:true}))) return;
       send({t:'restore', data:{custom:d.custom || {}, rules:d.rules || {}}});
       fmsg.textContent = 'Sending to the server…'; fmsg.className = 'status';
     });
@@ -2987,10 +3016,10 @@ function renderTankShop(){
       tags, tsTab === 'drops' ? el('div', {class:'inf ' + (has ? 'okc' : '')}, has ? '✓ You own it' : 'Not yet') : null, btn));
   }
 }
-function buyTankUi(k){
+async function buyTankUi(k){
   const c = CLASSES[k];
   if (gemBalance < c.shop.price) return tsMsg(`You need ${(c.shop.price - gemBalance).toLocaleString()} more gems. Destroy tanks to earn gems!`, false);
-  if (!confirm(`Buy ${c.name} for ${c.shop.price.toLocaleString()} gems?`)) return;
+  if (!(await askConfirm(`Buy ${c.name} for ${c.shop.price.toLocaleString()} gems?`, {title:'BUY TANK', ok:'BUY'}))) return;
   send({t:'buyTank', cls:k}); tsMsg('Buying…', true);
 }
 // only one menu window at a time
@@ -3091,8 +3120,8 @@ function openTrade(){
   send({t:'tradePlayers'});
   renderTrade();
 }
-function closeTrade(){
-  if (TR.cur) { if (!confirm('Cancel this trade?')) return; send({t:'tradeCancel'}); }
+async function closeTrade(){
+  if (TR.cur) { if (!(await askConfirm('Cancel this trade?', {ok:'CANCEL TRADE', cancel:'KEEP TRADING', danger:true}))) return; send({t:'tradeCancel'}); }
   trEl.classList.add('hidden'); if (!playing) showMenu();
 }
 function askTrade(name){ name = cleanName(name); if (name) { send({t:'tradeAsk', name}); trMsg('Sending…', true); } }
@@ -3301,7 +3330,7 @@ function renderWorldEditor(kind){
     el('button', {id:'pubBtn', onclick:() => { c.live = JSON.parse(JSON.stringify(c.def)); saveCustom(); rebuildTree(); renderList(); refreshWStatus(); }}, 'Publish'),
     el('button', {id:'unpubBtn', class:'grey', onclick:() => { c.live = null; saveCustom(); rebuildTree(); renderList(); renderEditor(); }}, 'Unpublish'),
     el('button', {class:'grey', onclick:() => { const nid = 'c_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); CUSTOM[nid] = {kind, def:Object.assign(JSON.parse(JSON.stringify(d)), {name:(d.name + ' 2').slice(0, 20)}), live:null, author:account ? account.name : '', updated:Date.now()}; labWSel[kind] = nid; saveCustom(); renderList(); renderEditor(); }}, 'Duplicate'),
-    el('button', {class:'red', onclick:() => { if (!confirm(`Delete "${d.name}" for good?`)) return; const wasLive = !!c.live; delete CUSTOM[id]; labWSel[kind] = null; saveCustom(); if (wasLive) rebuildTree(); pickWorldSel(kind); renderList(); renderEditor(); }}, 'Delete')));
+    el('button', {class:'red', onclick:async () => { if (!(await askConfirm(`Delete "${d.name}" for good?`, {ok:'DELETE', danger:true}))) return; const wasLive = !!c.live; delete CUSTOM[id]; labWSel[kind] = null; saveCustom(); if (wasLive) rebuildTree(); pickWorldSel(kind); renderList(); renderEditor(); }}, 'Delete')));
   E.append(el('div', {id:'labStatusLine', class:'status'}));
   E.append(el('div', {class:'sec'}, 'LOOK'));
   const col = el('input', {type:'color', value:/^#[0-9a-f]{6}$/i.test(d.color) ? d.color : '#7ee08a'});
@@ -3446,7 +3475,7 @@ function renderCaps(){
     B.append(el('div', {class:'capRow'},
       el('span', {class:'capDot', style:`background:${st.color}`}),
       el('div', {class:'capName'}, el('b', null, st.name), el('small', null, `Max level ${cur}${cur > MAXSTAT ? ` (+${cur - MAXSTAT})` : ''}`)), pips,
-      el('button', {disabled:max || c === null, onclick:() => { if (confirm(`Raise ${st.name} to ${cur + 1} for ${cost.toLocaleString()} coins?`)) send({t:'buyCap', k:st.key}); }},
+      el('button', {disabled:max || c === null, onclick:() => askConfirm(`Raise ${st.name} to ${cur + 1} for ${cost.toLocaleString()} coins?`, {title:'RAISE STAT CAP', ok:'BUY'}).then(ok => { if (ok) send({t:'buyCap', k:st.key}); })},
         max ? 'MAXED' : `${cur}→${cur + 1}  ${COIN} ${cost.toLocaleString()}`)));
   }
 }

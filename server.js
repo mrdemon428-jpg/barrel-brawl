@@ -1237,7 +1237,7 @@ function handle(c, m){
     case 'buyCap':
       return buyCap(c, a, String(m.k || ''));
     case 'view':   // scroll zoom: how much you see (checked against your tank when sending updates)
-      c.viewZ = num(m.z, 0.3, 5) || 1;
+      c.viewZ = num(m.z, 0.3, 12) || 1;
       return;
     case 'sell': case 'buy': case 'unlist':
       return handlePlaza(c, a, m);

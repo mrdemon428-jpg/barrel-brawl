@@ -109,7 +109,7 @@ const capOf = (t, k) => Math.max(MAXSTAT, Math.min(STAT_CAP_MAX, Math.floor((t.c
 const capSum = t => { let n = 0; for (const s of STATS) n += capOf(t, s.key); return n; };
 // zoom: scroll to zoom in / out; tanks with a wider view (snipers) can zoom out much further
 const ZOOM_IN_MAX = 0.6;
-const maxZoomOut = cls => 1.25 + Math.max(0, ((CLASSES[cls] && CLASSES[cls].fov) || 1) - 1) * 4;
+const maxZoomOut = cls => 2.5 + Math.max(0, ((CLASSES[cls] && CLASSES[cls].fov) || 1) - 1) * 6;
 
 // ======================================================================
 //  TANK CLASSES
