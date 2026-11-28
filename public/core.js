@@ -98,7 +98,16 @@ function applyRules(saved){
 }
 Object.assign(RULES, cleanRules({}));
 // a point every level to 28, then every 3rd level forever (until every stat is maxed)
-function pointsAt(l){ const p = Math.min(l, 28) - 1 + Math.max(0, Math.floor(l / 3) - 9); return Math.max(0, Math.min(p, 8 * MAXSTAT)); }
+function pointsAt(l, cap){ const p = Math.min(l, 28) - 1 + Math.max(0, Math.floor(l / 3) - 9); return Math.max(0, Math.min(p, cap === undefined ? 8 * MAXSTAT : cap)); }
+// stat caps: 7 for everyone; each stat can be raised further with coins (7>8: 49, 8>9: 99, 9>10: 299, 10>11: 799 ...)
+const STAT_CAP_MAX = 30;
+const STAT_CAP_COST = [49, 99, 299, 799, 1999, 4999, 9999, 24999, 49999, 99999];
+const capCost = cur => { const i = cur - MAXSTAT; if (i < 0) return 0; return i < STAT_CAP_COST.length ? STAT_CAP_COST[i] : STAT_CAP_COST[STAT_CAP_COST.length - 1] * Math.pow(2, i - STAT_CAP_COST.length + 1); };
+const capOf = (t, k) => Math.max(MAXSTAT, Math.min(STAT_CAP_MAX, Math.floor((t.caps && +t.caps[k]) || MAXSTAT)));
+const capSum = t => { let n = 0; for (const s of STATS) n += capOf(t, s.key); return n; };
+// zoom: scroll to zoom in / out; tanks with a wider view (snipers) can zoom out much further
+const ZOOM_IN_MAX = 0.6;
+const maxZoomOut = cls => 1.25 + Math.max(0, ((CLASSES[cls] && CLASSES[cls].fov) || 1) - 1) * 4;
 
 // ======================================================================
 //  TANK CLASSES
@@ -195,6 +204,7 @@ const SHAPE_TARGET = { out:{sq:720, tri:250, pent:45}, nest:{pent:70, tri:20} };
 // custom food (made in Tank Lab) is added to SHAPE with custom:true; bosses made in Tank Lab live in BOSSES
 const BOSSES = {};
 const bossTimers = {};   // boss id -> game time the next one may appear
+const foodTimers = {};   // rare food id -> game time of its next 30-second roll
 let ANY_UPG = [];        // tanks set to "upgrades from: any tank"
 let lastBossAt = -1e9;   // when the last boss appeared (World Rules: gap between bosses)
 function compileFood(d){
@@ -205,6 +215,7 @@ function compileFood(d){
     xp:n(d.xp, 0, 1e6, 60), gems:Math.round(n(d.gems, 0, 10000, 0)), col:/^#[0-9a-f]{6}$/i.test(d.color) ? d.color : '#7ee08a',
     mass:Math.max(1, Math.pow(R / 22, 2) * 1.3), cr:sides ? clamp(Math.cos(Math.PI / sides) * 1.15, 0.65, 0.95) : 1,
     amount:Math.round(n(d.amount, 0, 400, 25)), area:['out', 'nest', 'any'].includes(d.area) ? d.area : 'out', custom:true,
+    chance:n(d.chance, 0, 100, 100),   // 100 = always topped up; lower = that % chance every 30s to add one
     look:compileLook(d, sides)};
 }
 // how Lab food is drawn: body (polygon / star / circle) + outline + up to 12 decoration layers
@@ -239,6 +250,11 @@ let tanks = [], shapes = [], projs = [], flames = [], fx = [];
 const MAX_PLAYERS = 8, botSkill = 1;
 let humanSlots = 1;   // seats taken by real players (the server updates this)
 let noBots = false;   // private arenas: players only
+// Trading Plaza: a peaceful market (no shooting, no damage, no bots) in a square in the middle of the map
+let PLAZA = false;
+const PLAZA_HALF = 1700;
+function setPlaza(on){ PLAZA = !!on; }
+const plazaBounds = () => PLAZA ? [CX - PLAZA_HALF, CX + PLAZA_HALF] : [0, WORLD];
 const botTarget = () => noBots ? 0 : Math.max(0, MAX_PLAYERS - humanSlots);
 // level you come back at after dying (e.g. 40% kept: Lvl 50 -> Lvl 20)
 const keptLevel = L => Math.max(1, Math.round(L * RULES.keepLevels / 100));
@@ -248,17 +264,19 @@ let botQueue = [];
 function resetWorld(){
   tanks = []; shapes = []; projs = []; flames = []; fx = []; botQueue = [];
   for (const k in bossTimers) delete bossTimers[k];
+  for (const k in foodTimers) delete foodTimers[k];
   lastBossAt = -1e9;
   for (const k in PROF) delete PROF[k];
 }
 function initWorld(){
+  if (PLAZA) return;   // the market has nothing to shoot
   for (let i = 0; i < SHAPE_TARGET.out.sq * RULES.shapeMul; i++) spawnShape('sq', false);
   for (let i = 0; i < SHAPE_TARGET.out.tri * RULES.shapeMul; i++) spawnShape('tri', false);
   for (let i = 0; i < SHAPE_TARGET.out.pent * RULES.shapeMul; i++) spawnShape('pent', false);
   for (let i = 0; i < SHAPE_TARGET.nest.pent * RULES.shapeMul; i++) spawnShape('pent', true);
   for (let i = 0; i < SHAPE_TARGET.nest.tri * RULES.shapeMul; i++) spawnShape('tri', true);
   if (RULES.alpha) spawnShape('alpha', true);
-  for (const k in SHAPE) { const d = SHAPE[k]; if (d.custom) for (let i = 0; i < d.amount * RULES.shapeMul; i++) spawnShape(k, foodNest(d)); }
+  for (const k in SHAPE) { const d = SHAPE[k]; if (d.custom && d.chance >= 100) for (let i = 0; i < d.amount * RULES.shapeMul; i++) spawnShape(k, foodNest(d)); }
   alphaTimer = 60;
   for (let i = 0; i < botTarget(); i++) makeBot(1 + Math.floor(Math.pow(Math.random(), 1.4) * 52));
 }
@@ -318,6 +336,7 @@ function newTank(name, isBot, color){
   return t;
 }
 function placeTank(t){
+  if (PLAZA) { t.x = CX + rnd(-PLAZA_HALF + 200, PLAZA_HALF - 200); t.y = CY + rnd(-PLAZA_HALF + 200, PLAZA_HALF - 200); return; }
   let best = null, bestD = -1;
   for (let i = 0; i < 30; i++) {
     const x = rnd(250, WORLD - 250), y = rnd(250, WORLD - 250);
@@ -346,12 +365,12 @@ function refreshTank(t){
   const mh = (50 + 2 * (E - 1) + RULES.sHp * t.stats.hp * statMulOf(t).hp) * (c.hpMul || 1) * (bm ? bm.hp : 1);
   if (mh !== t.maxHp) { t.hp = t.hp / t.maxHp * mh; t.maxHp = mh; }
 }
-const freePoints = t => pointsAt(t.level) - t.spent;
+const freePoints = t => pointsAt(t.level, capSum(t)) - t.spent;
 // per-tank stat scaling (1 = normal); built-in tanks have none unless edited in Tank Lab
 const NO_STATMUL = {regen:1, hp:1, body:1, range:1, pen:1, dmg:1, rate:1, spd:1};
 const statMulOf = t => (CLASSES[t.cls] && CLASSES[t.cls].statMul) || NO_STATMUL;
 function addStat(t, k){
-  if (freePoints(t) > 0 && t.stats[k] < MAXSTAT) { t.stats[k]++; t.spent++; refreshTank(t); return true; }
+  if (freePoints(t) > 0 && t.stats[k] < capOf(t, k)) { t.stats[k]++; t.spent++; refreshTank(t); return true; }
   return false;
 }
 // private custom tanks: only listed accounts (and the admin) may pick them; bots never do
@@ -407,13 +426,13 @@ function tankShoot(t, dt){
   const R = (c.reload || 0.6) * m.reload;
   const firing = t.firing;
   if (firing && !t.wasFiring) {
-    c.barrels.forEach((b, i) => { const rr = b.kind === 'flame' ? c.flameRate : R; t.bt[i] = Math.max(t.bt[i], b.delay * rr); });
+    c.barrels.forEach((b, i) => { const rr = (b.kind === 'flame' ? c.flameRate : R) / (b.rate || 1); t.bt[i] = Math.max(t.bt[i], b.delay * rr); });
   }
   t.wasFiring = firing;
   for (let i = 0; i < c.barrels.length; i++) {
     const b = c.barrels[i];
     if (b.fire === 0) continue;   // decoration-only barrel
-    const rr = b.kind === 'flame' ? c.flameRate : R;
+    const rr = (b.kind === 'flame' ? c.flameRate : R) / (b.rate || 1);   // each barrel can fire faster / slower
     t.bt[i] -= dt;
     if (firing) {
       if (t.bt[i] <= 0) { fireBarrel(t, b, i, m); t.bt[i] += rr; if (t.bt[i] < 0) t.bt[i] = 0; }
@@ -505,7 +524,7 @@ function pushFx(e, dur){
     shapeKind:e.kind, t:0, dur:dur || 0.25});
 }
 function hurt(e, amt, src){
-  if (e.dead || amt <= 0) return;
+  if (e.dead || amt <= 0 || PLAZA) return;
   if (e.type === 'tank') {
     if (!e.alive || e.shield > 0) return;
     e.lastHurt = gameTime;
@@ -964,10 +983,11 @@ function moveStep(t, ix, iy, dt){
   t.vx = t.vx * 0.9 + ix * ms * 0.1;
   t.vy = t.vy * 0.9 + iy * ms * 0.1;
   t.x += t.vx * dt; t.y += t.vy * dt;
-  if (t.x < t.r) { t.x = t.r; if (t.vx < 0) t.vx = 0; }
-  if (t.y < t.r) { t.y = t.r; if (t.vy < 0) t.vy = 0; }
-  if (t.x > WORLD - t.r) { t.x = WORLD - t.r; if (t.vx > 0) t.vx = 0; }
-  if (t.y > WORLD - t.r) { t.y = WORLD - t.r; if (t.vy > 0) t.vy = 0; }
+  const [lo, hi] = plazaBounds();
+  if (t.x < lo + t.r) { t.x = lo + t.r; if (t.vx < 0) t.vx = 0; }
+  if (t.y < lo + t.r) { t.y = lo + t.r; if (t.vy < 0) t.vy = 0; }
+  if (t.x > hi - t.r) { t.x = hi - t.r; if (t.vx > 0) t.vx = 0; }
+  if (t.y > hi - t.r) { t.y = hi - t.r; if (t.vy > 0) t.vy = 0; }
 }
 function updateTank(t, dt){
   refreshTank(t);
@@ -980,7 +1000,7 @@ function updateTank(t, dt){
   for (let i = 0; i < steps; i++) {
     if (t.nextInput) t.nextInput();
     moveStep(t, t.input.x, t.input.y, dt);
-    tankShoot(t, dt);
+    if (!PLAZA) tankShoot(t, dt);
   }
   const regen = t.maxHp * (0.003 + RULES.sRegen / 100 * t.stats.regen * statMulOf(t).regen) * (gameTime - t.lastHurt > 10 ? 2.5 : 1) * RULES.regenMul;
   t.hp = Math.min(t.maxHp, t.hp + regen * dt);
@@ -1057,6 +1077,7 @@ function updateFlames(dt){
   }
 }
 function spawnLoop(dt){
+  if (PLAZA) return;
   let cnt = {sq:0, tri:0, pent:0, ntri:0, npent:0, alpha:0};
   const cc = {};
   for (const s of shapes) {
@@ -1077,6 +1098,11 @@ function spawnLoop(dt){
   for (const k in SHAPE) {
     const d = SHAPE[k]; if (!d.custom) continue;
     const want = Math.round(d.amount * sm);
+    if (d.chance < 100) {   // rare food: a roll every 30 seconds
+      if (foodTimers[k] === undefined) foodTimers[k] = gameTime + 30;
+      if (gameTime >= foodTimers[k]) { foodTimers[k] = gameTime + 30; if ((cc[k] || 0) < want && Math.random() * 100 < d.chance) spawnShape(k, foodNest(d)); }
+      continue;
+    }
     for (let i = 0, n = cc[k] || 0; i < 3 && n < want; i++, n++) spawnShape(k, foodNest(d));
   }
   // bosses: at most RULES.maxBosses alive at once, and at least RULES.bossGap seconds between any two appearing
@@ -1302,7 +1328,7 @@ const entryDef = c => (c && (c.def || c.live)) || {};
 
 function defBarrel(kind){
   const b = {kind, fire:true, a:0, y:0, x:0, len:1.9, w:0.84, w2:0, delay:0, dmg:1, pen:1, spd:1, size:1, life:1, mlife:22, spread:2,
-    count:1, spdVar:0, recoil:1, knock:1, fric:0.95, splitN:0, splitDmg:0.5, anim:true, sa:0, sy:0, sx:0};
+    count:1, spdVar:0, recoil:1, knock:1, fric:0.95, splitN:0, splitDmg:0.5, anim:true, sa:0, sy:0, sx:0, rate:1};
   if (kind === 'flame') Object.assign(b, {len:1.65, w:0.55, w2:0.95, spread:11.5, recoil:0, anim:false});
   if (kind === 'mine') Object.assign(b, {len:1.5, w:0.8, dmg:2.4, pen:2.6, recoil:0.4});
   return b;
@@ -1324,7 +1350,7 @@ function classToRaw(key, src, asCopy = true){
       spd:r1(b.spd), size:r1(b.size), life:b.kind === 'mine' ? 1 : r1(b.life), mlife:b.kind === 'mine' ? b.life : 22,
       spread:r1(b.spread * 180 / Math.PI), count:b.count || 1, spdVar:r1(b.spdVar || 0), recoil:r1(b.recoil !== undefined ? b.recoil : 1),
       knock:r1(b.knock || 1), fric:b.fric || 0.95, splitN:b.split ? b.split.n : 0, splitDmg:b.split ? b.split.dmg : 0.5, anim:!!b.anim,
-      sa:r1((b.sa || 0) * 180 / Math.PI), sy:r1(b.sy || 0), sx:r1(b.sx || 0)}))};
+      sa:r1((b.sa || 0) * 180 / Math.PI), sy:r1(b.sy || 0), sx:r1(b.sx || 0), rate:r1(b.rate || 1)}))};
 }
 function compileDef(d){
   const n = (v, lo, hi, def) => { v = +v; return isFinite(v) ? clamp(v, lo, hi) : def; };
@@ -1340,6 +1366,8 @@ function compileDef(d){
     if (so) common.sa = so * Math.PI / 180;
     if (sy) common.sy = sy;
     if (sx) common.sx = sx;
+    const rate = n(b.rate, 0.1, 10, 1);
+    if (rate !== 1) common.rate = rate;
     common.fire = b.fire === false || b.fire === 0 ? 0 : 1;
     if (b.kind === 'flame') return F(Object.assign(common, {w2:n(b.w2, 0.2, 3, 0.95), life:n(b.life, 0.2, 4, 1), spread:n(b.spread, 0, 90, 11.5) * Math.PI / 180, recoil:recoilOn ? n(b.recoil, 0, 15, 0) : 0}));
     if (b.kind === 'mine') return M(Object.assign(common, {pen:n(b.pen, 0.1, 30, 2.6), life:n(b.mlife, 2, 60, 22), recoil:recoilOn ? n(b.recoil, 0, 15, 0.4) : 0, fric:n(b.fric, 0.85, 0.99, 0.95)}));
@@ -1448,7 +1476,8 @@ function coreApi(){
     get gameTime(){ return gameTime; }, get humanSlots(){ return humanSlots; }, set humanSlots(v){ humanSlots = v; }, get noBots(){ return noBots; }, set noBots(v){ noBots = !!v; }, keptLevel,
     update, moveStep, initWorld, resetWorld, newTank, placeTank, setClass, refreshTank, addStat, freePoints, availableUpgrades, canUseClass,
     lvlScore, levelFor, viewRange, applyRules, cleanRules, setCustom, cleanCustom, publicCustom, rollCrate, pointsAt, effLvl,
-    BOSSES, makeBoss, sourceName, compileFood, get CUSTOM(){ return CUSTOM; },
+    BOSSES, makeBoss, sourceName, compileFood, capCost, capOf, maxZoomOut, STAT_CAP_MAX, ZOOM_IN_MAX, setPlaza, get plaza(){ return PLAZA; }, PLAZA_HALF, CX, CY,
+    skinValue, tankValue, get CUSTOM(){ return CUSTOM; },
   };
 }
 

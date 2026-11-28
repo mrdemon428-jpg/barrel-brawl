@@ -105,6 +105,34 @@
   .arena .grow{flex:1}
   .srvNote{margin-top:10px;font-size:12px;color:#fff;opacity:.85;line-height:1.4}
   #killedBy .kept{margin-top:6px;font-size:17px;color:#8ff08a}
+  .plazaBtn{background:linear-gradient(135deg,#c9a35a,#ffd166 55%,#ff9f43);margin-top:10px}
+  .capsBtn{background:linear-gradient(135deg,#ff5a5a,#ff9f43)}
+  .coinPill{margin-left:6px;background:#3a3020}
+  .coinPill .ci{font-size:18px}
+  .capsPanel{width:min(720px,95vw)}
+  .capRow{display:flex;align-items:center;gap:10px;background:rgba(44,52,64,.92);border:3px solid var(--ol);border-radius:10px;padding:8px 10px;margin-top:8px;color:#fff;text-shadow:none;text-align:left}
+  .capDot{width:16px;height:16px;border-radius:50%;border:2px solid var(--ol);flex:none}
+  .capName{min-width:150px}
+  .capName b{display:block;font-size:15px}.capName small{font-size:11px;opacity:.75}
+  .capPips{flex:1;display:flex;gap:3px;flex-wrap:wrap}
+  .capPips i{width:12px;height:16px;border-radius:3px;background:#55595f;border:1px solid rgba(0,0,0,.35)}
+  .capPips i.base{opacity:.55}.capPips i.next{background:transparent;border:2px dashed #ffd166}
+  .capRow button{width:auto;margin:0;font-size:14px;padding:6px 12px;background:#f5b342;white-space:nowrap}
+  .plazaPop{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:55;width:min(640px,94vw);max-height:86vh;overflow:auto;box-sizing:border-box;background:#2c3440;border:5px solid #c9a35a;border-radius:16px;padding:14px 16px;color:#fff;text-shadow:none;box-shadow:0 12px 40px rgba(0,0,0,.45)}
+  .pzTop{display:flex;align-items:center;gap:10px}
+  .pzTop h3{margin:0;font-size:22px;flex:1;text-align:left}
+  .pzTop button{width:auto;margin:0;padding:4px 12px;font-size:16px}
+  .pzHint{font-size:13px;opacity:.85;margin-top:6px;text-align:left}
+  .pzGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-top:10px}
+  .pzGrid .invCard canvas{width:70px;height:70px}
+  .pzItem{display:flex;gap:16px;align-items:center;margin-top:12px;text-align:left}
+  .pzItem canvas{background:radial-gradient(circle,rgba(255,255,255,.2),transparent 70%);border-radius:50%;flex:none}
+  .pzName{font-size:24px;font-weight:900}
+  .pzRap{font-size:13px;opacity:.85;margin-top:2px}
+  .pzBig{font-size:30px;font-weight:900;color:#ffe08a;margin-top:6px}
+  .pzPrice{display:flex;align-items:center;gap:8px;margin-top:10px;font-weight:900}
+  .pzPrice input{width:160px;font-size:22px;padding:6px 10px;border:3px solid var(--ol);border-radius:6px;font-family:inherit;font-weight:900}
+  .invCard .rapl{font-size:11px;font-weight:900;color:#ffe08a}
   .invBtn{background:linear-gradient(135deg,#5b6cff,#9b5cff 50%,#ff5fa8);margin-top:10px}
   .invPanel{width:min(900px,95vw)}
   .invHero{display:grid;grid-template-columns:minmax(220px,1.1fr) 2fr;gap:12px;margin-top:6px}
@@ -340,14 +368,16 @@
       <div class="menuInfo">
         <div class="who">Logged in as <b id="whoName"></b> <span id="adminBadge" class="badge hidden">ADMIN</span></div>
         <div id="acctStats" class="acct"></div>
-        <div class="gemPill big"><span class="gemIco"></span><b id="menuGems">0</b><span class="gemLbl">gems</span></div>
+        <div class="gemPill big"><span class="gemIco"></span><b id="menuGems">0</b><span class="gemLbl">gems</span></div><div class="gemPill big coinPill"><span class="ci">🪙</span><b id="menuCoins">—</b><span class="gemLbl">coins</span></div>
       </div>
     </div>
     <button id="shopBtn" class="shopBtn"><span class="shine"></span><span class="gemIco"></span> SKINS SHOP <small>Open crates · unlock skins</small></button>
+    <button id="plazaBtn" class="shopBtn plazaBtn"><span class="shine"></span>🏪 TRADING PLAZA <small>No fighting · sell items on the ground · buy with coins · up to 100 players</small></button>
     <button id="invBtn" class="shopBtn invBtn"><span class="shine"></span>🎒 INVENTORY <small id="invNote">Your skins, tanks and gems · total value</small></button>
     <button id="tankShopBtn" class="shopBtn tankShopBtn"><span class="shine"></span>🛒 TANK SHOP <small>Buy special tanks with gems · see the tanks you own</small></button>
     <button id="serversBtn" class="srvBtn" type="button">🌍 SERVERS <small id="serverNow">Pick a server close to you for less lag</small></button>
     <button id="friendsBtn" class="srvBtn frBtn" type="button">👥 FRIENDS <small id="friendsNote">Add friends · join them · private arenas</small></button>
+    <button id="capsBtn" class="srvBtn capsBtn" type="button">💪 STAT CAPS <small id="capsNote">Push stats past 7 with coins</small></button>
     <button id="tradeBtn" class="srvBtn trBtn" type="button">🤝 TRADE <small id="tradeNote">Swap gems, skins and tanks with players on this server</small></button>
     <label class="chk"><input id="sandboxChk" type="checkbox"> Sandbox mode (offline practice vs bots, press <b>&nbsp;K&nbsp;</b> to level up, no gems)</label>
     <div id="onlineNote" class="acct"></div>
@@ -416,6 +446,23 @@
     <div id="invGrid" class="invGrid"></div>
     <div class="btns"><button id="invClose">BACK</button></div>
   </div>
+</div>
+
+<div id="capsPanel" class="overlay hidden">
+  <div class="panel srvPanel capsPanel">
+    <h2>STAT CAPS</h2>
+    <div class="sub">Every stat stops at 7 · spend coins to let it go higher (for every tank you play)</div>
+    <div class="gemPill"><span>🪙</span><b id="capsCoins">0</b></div>
+    <div id="capsMsg" class="frMsg"></div>
+    <div id="capsList"></div>
+    <div class="srvNote">Costs: 7→8 49 · 8→9 99 · 9→10 299 · 10→11 799 · 11→12 1,999 · 12→13 4,999 · then more. You still need the stat points from levelling up to fill the new levels.</div>
+    <div class="btns"><button id="capsClose">BACK</button></div>
+  </div>
+</div>
+<div id="plazaPop" class="plazaPop hidden">
+  <div class="pzTop"><h3 id="pzTitle">SELL</h3><div class="gemPill"><span>🪙</span><b id="pzCoins">0</b></div><button id="pzClose" class="alt" type="button">✕</button></div>
+  <div id="pzMsg" class="frMsg"></div>
+  <div id="pzBody"></div>
 </div>
 
 <div id="tradePanel" class="overlay hidden">
@@ -897,11 +944,21 @@ function hpBar(g, x, y, w, f){
   rrect(g, x - w / 2 + 2, y + 2, Math.max(5, (w - 4) * clamp(f, 0, 1)), 5, 2.5); g.fillStyle = '#86e27a'; g.fill();
 }
 
+// scroll to zoom: in down to ZOOM_IN_MAX, out as far as your tank allows (snipers much further)
+let userZoom = 1, zoomShownAt = -99;
+cv.addEventListener('wheel', e => {
+  e.preventDefault();
+  const cls = player && player.alive && CLASSES[player.cls] ? player.cls : 'default';
+  userZoom = clamp(userZoom * Math.pow(1.1, Math.sign(e.deltaY)), ZOOM_IN_MAX, maxZoomOut(cls));
+  zoomShownAt = gameTime;
+}, {passive:false});
 function updateCamera(dt){
   let tx = cam.x, ty = cam.y, fov = 1.15;
   if (player && player.alive) {
     tx = player.x; ty = player.y;
-    fov = CLASSES[player.cls].fov || 1;   // same zoom at every level
+    userZoom = clamp(userZoom, ZOOM_IN_MAX, maxZoomOut(player.cls));
+    fov = (CLASSES[player.cls].fov || 1) * userZoom;   // same zoom at every level; scroll to change it
+    if (!localMode && NET.joined && Math.abs(userZoom - (NET.zoomSent || 1)) > 0.005 && performance.now() - (NET.zoomAt || 0) > 150) { NET.zoomSent = userZoom; NET.zoomAt = performance.now(); send({t:'view', z:Math.round(userZoom * 1000) / 1000}); }
   } else if (deathInfo && playing) {
     tx = deathInfo.x; ty = deathInfo.y;
   } else if (!localMode) {
@@ -944,6 +1001,7 @@ function draw(){
   g.stroke();
   g.strokeStyle = COL.nestEdge; g.lineWidth = 4;
   g.beginPath(); g.arc(CX, CY, NEST_R, 0, TAU); g.stroke();
+  if (PLAZA) { drawPlazaFloor(g); drawListings(g, vis); }
 
   // mines (on the ground)
   for (const p of projs) if (p.type === 'mine' && vis(p.x, p.y, p.r + 4)) drawMine(g, p);
@@ -1038,6 +1096,7 @@ function drawHUD(g){
     if (autoFire) labels.push('Auto Fire: ON');
     if (autoSpin) labels.push('Auto Spin: ON');
     if (sandbox) labels.push('Sandbox · K = level up');
+    if (gameTime - zoomShownAt < 1.5) labels.push(`Zoom ×${userZoom.toFixed(2)} (max ×${maxZoomOut(player.cls).toFixed(2)})`);
     for (const l of labels) {
       g.font = `bold 15px ${FONT}`;
       const w = g.measureText(l).width + 22;
@@ -1066,7 +1125,7 @@ function drawHUD(g){
     drawGem(g, x + 18, y + 15, 20);
     txt(g, label, x + 32, y + 15.5, 18, '#ffffff', 'left');
     // combat timer
-    if (!sandbox && !testDrive) {
+    if (!sandbox && !testDrive && !PLAZA) {
       const left = Math.max(0, player.combatUntil - gameTime);
       const msg = left > 0 ? `IN COMBAT ${Math.ceil(left)}s · leaving now loses this run` : 'SAFE · press R to save & go to menu';
       g.font = `bold 15px ${FONT}`;
@@ -1076,10 +1135,11 @@ function drawHUD(g){
       txt(g, msg, W / 2, cy + 13.5, 15, '#fff');
     }
   }
-  if (player && player.alive) { drawStats(g); drawUpgrades(g); drawBars(g); }
+  if (player && player.alive) { if (PLAZA) drawPlazaHud(g); else { drawStats(g); drawUpgrades(g); drawBars(g); } }
   cv.style.cursor = hudHit(mouse.x, mouse.y) ? 'pointer' : 'crosshair';
 }
 const rankSort = (a, b) => b.level - a.level || b.score - a.score;
+const shortNum = n => n >= 1e9 ? (n / 1e9).toFixed(1) + 'B' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'K' : n.toLocaleString();
 // the nearest boss on screen gets a big health bar
 function drawBossBar(g){
   if (!player || !player.alive) return;
@@ -1106,14 +1166,15 @@ function drawTankIcon(g, x, y, R, t){
 function drawLeaderboard(g){
   const lw = 250, lx = W - lw - 16, ly = 14, rh = 30, gap = 4;
   txt(g, 'Scoreboard', lx + lw / 2, ly + 14, 24, '#ffffff');
-  const top = boardList().filter(t => t.alive !== false && !t.boss).sort(rankSort).slice(0, 10);
+  const top = boardList().filter(t => t.alive !== false && !t.boss).sort(PLAZA ? (p, q) => (q.value || 0) - (p.value || 0) : rankSort).slice(0, 10);
+  if (PLAZA) txt(g, 'by inventory value', lx + lw / 2, ly + 34 + top.length * (rh + gap) + 6, 11, '#ffffff');
   const maxL = top.length ? Math.max(1, top[0].level) : 1;
   const MEDAL = ['#ffcf4a', '#d4dae3', '#e09a5a'];
   top.forEach((t, i) => {
     const y = ly + 34 + i * (rh + gap), me = isMe(t);
     // row + level bar
     rrect(g, lx, y, lw, rh, rh / 2); g.fillStyle = 'rgba(56,60,67,.82)'; g.fill();
-    rrect(g, lx + 2, y + 2, Math.max(rh - 4, (lw - 4) * t.level / maxL), rh - 4, (rh - 4) / 2);
+    rrect(g, lx + 2, y + 2, Math.max(rh - 4, (lw - 4) * (PLAZA ? (t.value || 0) / Math.max(1, top[0].value || 1) : t.level / maxL)), rh - 4, (rh - 4) / 2);
     g.fillStyle = me ? COL.player : COL.enemy; g.globalAlpha = 0.85; g.fill(); g.globalAlpha = 1;
     if (me) { rrect(g, lx, y, lw, rh, rh / 2); g.strokeStyle = '#ffffff'; g.lineWidth = 2; g.stroke(); }
     // rank badge
@@ -1127,7 +1188,7 @@ function drawLeaderboard(g){
     g.beginPath(); g.arc(ix, by, IR, 0, TAU); g.fillStyle = '#e4e7ec'; g.fill(); g.strokeStyle = COL.ol; g.lineWidth = 2; g.stroke();
     g.save(); g.beginPath(); g.arc(ix, by, IR - 1, 0, TAU); g.clip(); drawTankIcon(g, ix, by, IR - 1.5, t); g.restore();
     // name (cut to fit) and level
-    const lvTxt = 'Lvl ' + t.level;
+    const lvTxt = PLAZA ? '🪙 ' + shortNum(t.value || 0) : 'Lvl ' + t.level;
     g.font = `bold 14px ${FONT}`;
     const lvW = g.measureText(lvTxt).width, room = lw - (ix - lx) - IR - 8 - lvW - 18;
     let name = t.name;
@@ -1159,7 +1220,8 @@ function drawMinimap(g){
     g.restore();
   }
   const humans = localMode ? 1 : all.filter(t => !t.isBot).length;
-  txt(g, localMode ? `${all.length}/${MAX_PLAYERS} tanks · offline` : `${humans} online · ${all.length}/${MAX_PLAYERS} tanks`, x + S / 2, y - 14, 13, '#ffffff');
+  txt(g, localMode ? `${all.length}/${MAX_PLAYERS} tanks · offline` : PLAZA ? `🏪 ${humans} in the Trading Plaza` : `${humans} online · ${all.length}/${MAX_PLAYERS} tanks`, x + S / 2, y - 14, 13, '#ffffff');
+  if (PLAZA) { const k2 = S / WORLD; g.strokeStyle = '#c9a35a'; g.lineWidth = 2; g.strokeRect(x + (CX - PLAZA_HALF) * k2, y + (CY - PLAZA_HALF) * k2, PLAZA_HALF * 2 * k2, PLAZA_HALF * 2 * k2); }
   if (!localMode) { const sv = hereServer(); const pg = player && NET.rtt ? Math.round(NET.rtt * 1000) : NET.ping; txt(g, `${sv ? sv.name : 'Server'}${pg ? ' · ' + pg + ' ms' : ''}`, x + S / 2, y - 32, 12, pg > 170 ? '#ffb3a8' : '#ffffff'); }
 }
 function drawStats(g){
@@ -1180,16 +1242,16 @@ function drawStats(g){
   const py = H - 16 - STATS.length * (rowH + gap) + gap;
   g.globalAlpha = pts > 0 ? 1 : 0.6;
   STATS.forEach((s, i) => {
-    const y = py + i * (rowH + gap), lvl = player.stats[s.key];
+    const y = py + i * (rowH + gap), lvl = player.stats[s.key], cap = capOf(player, s.key);
     rrect(g, px, y, pw, rowH, rowH / 2); g.fillStyle = '#4a4e55'; g.fill();
-    const segX = px + 3, segW = (pw - 30) / MAXSTAT;
+    const segX = px + 3, segW = (pw - 30) / cap;
     if (lvl > 0) { rrect(g, segX, y + 3, segW * lvl, rowH - 6, (rowH - 6) / 2); g.fillStyle = s.color; g.fill(); }
     g.strokeStyle = '#4a4e55'; g.lineWidth = 2.5; g.beginPath();
-    for (let k = 1; k < MAXSTAT; k++) { g.moveTo(segX + k * segW, y + 2); g.lineTo(segX + k * segW, y + rowH - 2); }
+    for (let k = 1; k < cap; k++) { g.moveTo(segX + k * segW, y + 2); g.lineTo(segX + k * segW, y + rowH - 2); }
     g.stroke();
-    txt(g, s.name, segX + segW * MAXSTAT / 2, y + rowH / 2 + 0.5, 12, '#fff');
-    txt(g, `[${i + 1}]`, segX + segW * MAXSTAT - 4, y + rowH / 2 + 0.5, 10, '#fff', 'right');
-    const can = pts > 0 && lvl < MAXSTAT;
+    txt(g, cap > MAXSTAT ? `${s.name} ${lvl}/${cap}` : s.name, segX + segW * cap / 2, y + rowH / 2 + 0.5, 12, '#fff');
+    txt(g, `[${i + 1}]`, segX + segW * cap - 4, y + rowH / 2 + 0.5, 10, '#fff', 'right');
+    const can = pts > 0 && lvl < cap;
     const bx = px + pw - 13, by = y + rowH / 2;
     g.beginPath(); g.arc(bx, by, 8, 0, TAU); g.fillStyle = can ? s.color : '#6b6f76'; g.fill();
     g.strokeStyle = COL.ol; g.lineWidth = 2.5;
@@ -1241,7 +1303,7 @@ function drawBars(g){
 function doStat(k, max){
   if (!player || !player.alive) return;
   if (localMode) { if (max) { while (addStat(player, k)); } else addStat(player, k); return; }
-  if (freePoints(player) > 0 && player.stats[k] < MAXSTAT) send({t:'stat', k, max:!!max});
+  if (freePoints(player) > 0 && player.stats[k] < capOf(player, k)) send({t:'stat', k, max:!!max});
 }
 function doUpgrade(u){
   if (!player || !player.alive) return;
@@ -1344,6 +1406,7 @@ cv.addEventListener('mousedown', e => {
   if (e.button !== 0) return;
   const h = hudHit(e.clientX, e.clientY);
   if (h) { h.act(); mouse.onHud = true; return; }
+  if (PLAZA && player && player.alive) { const L = listingAt(e.clientX, e.clientY); if (L) { openListing(L); return; } }
   mouse.onHud = false;
   mouse.down = true;
 });
@@ -1354,6 +1417,8 @@ window.addEventListener('keydown', e => {
   const tag = document.activeElement ? document.activeElement.tagName : '';
   if (!authEl.classList.contains('hidden')) { if (e.code === 'Enter' || e.code === 'NumpadEnter') authSubmit(); return; }
   if (!labEl.classList.contains('hidden')) return;
+  if (!plazaPop.classList.contains('hidden')) { if (e.code === 'Escape') closePlazaPop(); return; }
+  if (!capsEl.classList.contains('hidden')) { if (e.code === 'Escape') closeCaps(); return; }
   if (!shopEl.classList.contains('hidden')) { if (e.code === 'Escape') closeShop(); return; }
   if (!srvEl.classList.contains('hidden')) { if (e.code === 'Escape') closeServers(); return; }
   if (!frEl.classList.contains('hidden')) { if (e.code === 'Enter' && document.activeElement === $('frName')) addFriend(); if (e.code === 'Escape') closeFriends(); return; }
@@ -1367,6 +1432,7 @@ window.addEventListener('keydown', e => {
   if (testDrive && localMode && e.code === 'Escape') { endLocal(); deathEl.classList.add('hidden'); openLab(); return; }
   if (!player || !player.alive) return;
   if (e.code === 'KeyR' && !e.repeat) { leaveToMenu(); return; }
+  if (PLAZA && e.code === 'KeyE' && !e.repeat) { keys[e.code] = false; plazaE(); return; }
   if (e.code === 'KeyE' && !e.repeat) { autoFire = !autoFire; addFeed('Auto Fire: ' + (autoFire ? 'ON' : 'OFF'), '#b7adff'); }
   if (e.code === 'KeyC' && !e.repeat) { autoSpin = !autoSpin; addFeed('Auto Spin: ' + (autoSpin ? 'ON' : 'OFF'), '#b7adff'); }
   if (e.code === 'KeyK' && sandbox && localMode) { player.score = Math.max(player.score, lvlScore(player.level + 1)); refreshTank(player); }
@@ -1472,6 +1538,8 @@ function showMenu(){
   }
   $('playBtn').textContent = run ? 'CONTINUE' : 'PLAY';
   updateTradeNote(); updateInvNote();
+  $('menuCoins').textContent = coins() === null ? '—' : coins().toLocaleString();
+  $('capsNote').textContent = coins() === null ? 'Push stats past 7 with coins (visit the Plaza for 500 free coins)' : 'Push stats past 7 with coins';
   menuEl.classList.remove('hidden');
 }
 $('tabLogin').addEventListener('click', () => setAuthMode('login'));
@@ -1537,7 +1605,8 @@ function onNet(m){
       break;
     case 'acct':
       ACCT = m.a; gemBalance = ACCT.gems;
-      renderTankShop(); renderTrade(); renderInventory();
+      renderTankShop(); renderTrade(); renderInventory(); renderCaps(); renderPlazaPop();
+      if (player) player.caps = ACCT.statCaps;
       if (!menuEl.classList.contains('hidden')) showMenu();
       if (!shopEl.classList.contains('hidden')) { refreshGems(); if (shopTab === 'skins' && !opening) renderSkins(); }
       break;
@@ -1557,6 +1626,8 @@ function onNet(m){
     case 'hopok': if (SRV.hopWait) { const go = SRV.hopWait; SRV.hopWait = null; go(); } break;
     case 'joined':
       NET.room = m.room;
+      setPlaza(!!m.plaza); NET.plaza = !!m.plaza; NET.listings = []; NET.zoomSent = 1;
+      if (m.plaza) { autoFire = false; }
       if (m.priv) addFeed(`🔒 Private arena (${m.priv}'s) · friends only`, '#d9b8ff');
       NET.myUid = m.uid; NET.joined = true; NET.pending = []; NET.ghosts = []; NET.twins.clear(); NET.errX = NET.errY = 0; player = null;
       if (m.welcome) addFeed(m.welcome, '#8ff08a');
@@ -1570,6 +1641,10 @@ function onNet(m){
       break;
     case 'crate': onCrateResult(m); break;
     case 'buyTank': tsMsg(m.msg, m.ok); break;
+    case 'buyCap': capsMsg(m.msg, m.ok); break;
+    case 'rap': RAP = m.data || {}; renderInventory(); renderPlazaPop(); break;
+    case 'listings': NET.listings = m.list || []; renderPlazaPop(); break;
+    case 'plazaMsg': onPlazaMsg(m); break;
     case 'unlock': showUnlock(m); break;
     case 'tradePlayers': TR.players = m.list; renderTrade(); break;
     case 'tradeInvite': showTradeInvite(m); break;
@@ -1619,7 +1694,7 @@ function onSnap(m){
     keep.add(a[0]);
     o.name = a[1]; o.level = a[2]; o.score = a[3]; o.cls = CLASSES[a[4]] ? a[4] : 'default'; o.isBot = !!a[6]; o.x = a[7]; o.y = a[8]; o.alive = true;
     tankLook(o, a[5]);
-    o.boss = !!a[9];
+    o.boss = !!a[9]; o.value = a[11] || 0;
     if (o.boss) { o.color = a[10] || '#9b4dff'; o.skin = null; }
     return o;
   });
@@ -1633,7 +1708,7 @@ function applyMe(m){
   if (!player || player.uid !== me.u) {
     const skin = currentSkin();
     player = newTank(playerName, false, skin.base);
-    player.uid = me.u; player.skin = skin; player.acctKey = account ? account.key : null; player.shield = 0; player.hpFrac = 1;
+    player.uid = me.u; player.skin = skin; player.acctKey = account ? account.key : null; player.caps = ACCT ? ACCT.statCaps : null; player.shield = 0; player.hpFrac = 1;
     player.x = me.x; player.y = me.y; player.vx = me.vx; player.vy = me.vy;
     NET.pending = []; NET.errX = NET.errY = 0;
     cam.x = me.x; cam.y = me.y;
@@ -1677,13 +1752,13 @@ function predictFire(firing){
   if (!c) return [0, 0, 0];
   const m = getMods(p), R = (c.reload || 0.6) * m.reload;
   if (!p.bt || p.bt.length !== c.barrels.length) p.bt = c.barrels.map(() => 0);
-  if (firing && !p.wasFiring) c.barrels.forEach((b, i) => { const rr = b.kind === 'flame' ? c.flameRate : R; p.bt[i] = Math.max(p.bt[i], b.delay * rr); });
+  if (firing && !p.wasFiring) c.barrels.forEach((b, i) => { const rr = (b.kind === 'flame' ? c.flameRate : R) / (b.rate || 1); p.bt[i] = Math.max(p.bt[i], b.delay * rr); });
   p.wasFiring = firing;
   let rvx = 0, rvy = 0, shots = 0;
   const now = performance.now() / 1000;
   c.barrels.forEach((b, i) => {
     if (b.fire === 0) return;
-    const rr = b.kind === 'flame' ? c.flameRate : R;
+    const rr = (b.kind === 'flame' ? c.flameRate : R) / (b.rate || 1);
     p.bt[i] -= STEP;
     if (!firing) { if (p.bt[i] < 0) p.bt[i] = 0; return; }
     if (p.bt[i] > 0) return;
@@ -1721,7 +1796,7 @@ function netInputStep(dt){
     const [ix, iy] = readMove();
     if (autoSpin) player.angle += STEP * 1.4;
     else player.angle = aimAt(player.angle, W / 2, H / 2);
-    const fire = wantFire();
+    const fire = !PLAZA && wantFire();   // nobody shoots in the Trading Plaza
     moveStep(player, ix, iy, STEP);
     const [rvx, rvy, shots] = predictFire(fire);
     player.vx += rvx; player.vy += rvy;
@@ -2080,7 +2155,7 @@ function spawnPlayer(){
   const skin = currentSkin();
   player = newTank(playerName, false, skin.base);
   player.skin = skin;
-  player.acctKey = account ? account.key : null;
+  player.acctKey = account ? account.key : null; player.caps = ACCT ? ACCT.statCaps : null;
   player.score = Math.max(keep, lvlScore(clamp(Math.round(RULES.startLevel), 1, MAXLVL)));
   if (testDrive && CLASSES.__test) {
     player.score = Math.max(player.score, lvlScore(CLASSES.__test.tier));
@@ -2096,6 +2171,7 @@ function spawnPlayer(){
 }
 function startGame(test, fresh, room){
   if (!account) return;
+  setPlaza(false); NET.plaza = false; NET.listings = [];
   testDrive = !!test;
   sandbox = testDrive || $('sandboxChk').checked;
   if (localMode) endLocal();
@@ -2109,6 +2185,7 @@ function startGame(test, fresh, room){
   cv.focus();
 }
 function endNetGame(){
+  setPlaza(false); NET.plaza = false; NET.listings = []; plazaPop.classList.add('hidden');
   playing = false; NET.joined = false; player = null; deathInfo = null; NET.pending = []; NET.ghosts = []; NET.twins.clear();
   deathEl.classList.add('hidden');
 }
@@ -2338,12 +2415,13 @@ const BARREL_FIELDS = [
   BF('w2', 'Muzzle width (0 = straight)', 0, 3, 0.05, 'g'),
   BF('w2', 'Nozzle width', 0.2, 3, 0.05, 'f'),
   BF('delay', 'Fire delay (part of reload)', 0, 1, 0.05, 'gfm'),
-  BF('dmg', 'Damage ×', 0.05, 20, 0.05, 'gfm'),
-  BF('pen', 'Bullet penetration ×', 0.1, 30, 0.1, 'g'),
+  BF('rate', 'Fire rate modifier × (2 = this barrel shoots twice as fast)', 0.1, 10, 0.05, 'gfm'),
+  BF('dmg', 'Damage modifier ×', 0.05, 20, 0.05, 'gfm'),
+  BF('pen', 'Bullet penetration modifier ×', 0.1, 30, 0.1, 'g'),
   BF('pen', 'Mine toughness ×', 0.1, 30, 0.1, 'm'),
-  BF('spd', 'Projectile speed ×', 0.1, 4, 0.05, 'gfm'),
+  BF('spd', 'Range / bullet speed modifier ×', 0.1, 4, 0.05, 'gfm'),
   BF('size', 'Projectile size ×', 0.2, 4, 0.05, 'gfm'),
-  BF('life', 'Bullet range ×', 0.1, 5, 0.05, 'g'),
+  BF('life', 'Bullet lifetime (extra range) ×', 0.1, 5, 0.05, 'g'),
   BF('life', 'Flame length ×', 0.2, 4, 0.05, 'f'),
   BF('mlife', 'Mine lifetime (seconds)', 2, 60, 1, 'm'),
   BF('fric', 'Mine glide (higher = slides further)', 0.85, 0.99, 0.005, 'm'),
@@ -2751,7 +2829,7 @@ function renderInfo(){
   let dps = 0, ppsec = 0, range = 0, flameDps = 0, mineDmg = 0;
   for (const b of c.barrels) {
     if (b.fire === 0) continue;
-    if (b.kind === 'gun') { const n = b.count || 1; dps += 3.5 * b.dmg * n / c.reload; ppsec += n / c.reload; range = Math.max(range, BULLET_SPD * b.spd * BULLET_LIFE * b.life); }
+    if (b.kind === 'gun') { const n = b.count || 1, rt = b.rate || 1; dps += 3.5 * b.dmg * n / c.reload * rt; ppsec += n / c.reload * rt; range = Math.max(range, BULLET_SPD * b.spd * BULLET_LIFE * b.life); }
     else if (b.kind === 'flame') { flameDps += 38 * b.dmg; range = Math.max(range, 600 * b.spd * 0.42 * b.life * 0.85); }
     else { mineDmg = Math.max(mineDmg, 3.5 * b.dmg); ppsec += 1 / c.reload; }
   }
@@ -2916,7 +2994,7 @@ function buyTankUi(k){
   send({t:'buyTank', cls:k}); tsMsg('Buying…', true);
 }
 // only one menu window at a time
-function hideMenuPanels(){ for (const e of [menuEl, tsEl, trEl, frEl, srvEl, invEl]) e.classList.add('hidden'); }
+function hideMenuPanels(){ for (const e of [menuEl, tsEl, trEl, frEl, srvEl, invEl, capsEl]) e.classList.add('hidden'); }
 function openTankShop(){ if (!account) return; hideMenuPanels(); tsEl.classList.remove('hidden'); tsMsg(''); renderTankShop(); }
 function closeTankShop(){ tsEl.classList.add('hidden'); if (!playing) showMenu(); }
 $('tankShopBtn').addEventListener('click', openTankShop);
@@ -2947,7 +3025,9 @@ function renderInventory(){
   $('invTotalSub').textContent = `${items.length} item${items.length === 1 ? '' : 's'} + ${gems.toLocaleString()} gems`;
   const st = (label, val, note) => el('div', {class:'invStat'}, el('span', null, label), el('b', null, el('span', {class:'gemIco'}), val.toLocaleString(), note ? el('i', null, note) : null));
   const S = $('invStats'); S.textContent = '';
+  const rapSum = items.reduce((n, x) => n + (x.trade ? rapOf(x.kind === 'skin' ? 's' : 't', x.id) : 0), 0);
   S.append(st('GEMS', gems), st('SKINS', sum(skins), `${skins.length} owned`), st('TANKS', sum(tks), `${tks.length} owned`), st('TRADEABLE WORTH', gems + sum(tr), `${tr.length} items`));
+  S.append(el('div', {class:'invStat'}, el('span', null, 'COINS'), el('b', null, '🪙 ' + (coins() === null ? 0 : coins()).toLocaleString())), el('div', {class:'invStat'}, el('span', null, 'RAP VALUE (COINS)'), el('b', null, '🪙 ' + ((coins() || 0) + rapSum).toLocaleString(), el('i', null, 'Plaza prices'))));
   for (const [id, t] of [['invTabAll', 'all'], ['invTabSkins', 'skins'], ['invTabTanks', 'tanks']]) $(id).classList.toggle('on', invTab === t);
   let list = items.filter(x => invTab === 'all' || (invTab === 'skins' ? x.kind === 'skin' : x.kind === 'tank'));
   if ($('invTradeOnly').checked) list = list.filter(x => x.trade);
@@ -2964,6 +3044,7 @@ function renderInventory(){
       x.eq ? el('span', {class:'eqb'}, 'EQUIPPED') : null, pic,
       el('div', {class:'nm'}, x.name), el('div', {class:'kd'}, x.kind === 'skin' ? RARITY[x.rar].name + ' SKIN' : 'TANK'),
       el('div', {class:'val'}, el('span', {class:'gemIco'}), x.value.toLocaleString()),
+      x.trade ? el('div', {class:'rapl'}, '🪙 ' + rapOf(x.kind === 'skin' ? 's' : 't', x.id).toLocaleString() + ' RAP') : null,
       x.trade ? el('span', {class:'tag tr'}, 'TRADEABLE') : el('span', {class:'tag no'}, x.id === 'sky' ? 'STARTER' : 'NOT TRADEABLE'));
     if (x.kind === 'skin') card.addEventListener('click', () => { equipSkin(x.id); renderInventory(); });
     G.append(card);
@@ -3139,7 +3220,8 @@ const FOOD_FIELDS = [
   {key:'xp',      label:'XP (score) for killing it',       min:0,   max:100000, step:5},
   {key:'gems',    label:'Gems for killing it',             min:0,   max:10000,  step:1},
   {key:'contact', label:'Damage when a tank bumps into it', min:0,  max:100,    step:0.5},
-  {key:'amount',  label:'How many in each arena',          min:0,   max:400,    step:1},
+  {key:'amount',  label:'How many in each arena (most at once)', min:0, max:400, step:1},
+  {key:'chance',  label:'Spawn chance every 30 seconds (%) · 100 = always keep it full', min:0, max:100, step:0.5},
 ];
 const BOSS_FIELDS = [
   {key:'level',   label:'Level',                           min:1,   max:300,     step:1},
@@ -3340,6 +3422,193 @@ function drawWorldPreview(g, w, h, dt){
   }
 }
 
+// ======================================================================
+//  COINS · RAP · STAT CAPS
+// ======================================================================
+let RAP = {};   // item key -> recent average price in coins (only items that have sold; others use their gem value)
+const coins = () => ACCT && ACCT.coins !== null && ACCT.coins !== undefined ? ACCT.coins : null;
+const rapKey = (k, id) => (k === 's' ? 's:' : 't:') + id;
+const rapOf = (k, id) => RAP[rapKey(k, id)] || (k === 's' ? skinValue(id) : tankValue(id));
+const COIN = '🪙';
+const capsEl = $('capsPanel');
+function capsMsg(t, ok){ const m = $('capsMsg'); m.textContent = t || ''; m.className = 'frMsg ' + (ok ? 'ok' : 'err'); }
+function renderCaps(){
+  if (capsEl.classList.contains('hidden')) return;
+  const c = coins();
+  $('capsCoins').textContent = c === null ? '—' : c.toLocaleString();
+  const B = $('capsList'); B.textContent = '';
+  if (c === null) B.append(el('div', {class:'srv here'}, '🏪 Visit the Trading Plaza once to get your first 500 coins. Then come back here to raise your stat caps.'));
+  const caps = (ACCT && ACCT.statCaps) || {};
+  for (const st of STATS) {
+    const cur = Math.max(MAXSTAT, caps[st.key] || MAXSTAT), max = cur >= STAT_CAP_MAX, cost = max ? 0 : capCost(cur);
+    const pips = el('div', {class:'capPips'});
+    for (let i = 1; i <= Math.min(cur + 1, STAT_CAP_MAX); i++) pips.append(el('i', {class:i <= MAXSTAT ? 'base' : i <= cur ? 'own' : 'next', style:i <= cur ? `background:${st.color}` : ''}));
+    B.append(el('div', {class:'capRow'},
+      el('span', {class:'capDot', style:`background:${st.color}`}),
+      el('div', {class:'capName'}, el('b', null, st.name), el('small', null, `Max level ${cur}${cur > MAXSTAT ? ` (+${cur - MAXSTAT})` : ''}`)), pips,
+      el('button', {disabled:max || c === null, onclick:() => { if (confirm(`Raise ${st.name} to ${cur + 1} for ${cost.toLocaleString()} coins?`)) send({t:'buyCap', k:st.key}); }},
+        max ? 'MAXED' : `${cur}→${cur + 1}  ${COIN} ${cost.toLocaleString()}`)));
+  }
+}
+function openCaps(){ if (!account) return; hideMenuPanels(); capsEl.classList.remove('hidden'); capsMsg(''); renderCaps(); }
+function closeCaps(){ capsEl.classList.add('hidden'); if (!playing) showMenu(); }
+$('capsBtn').addEventListener('click', openCaps);
+$('capsClose').addEventListener('click', closeCaps);
+
+// ======================================================================
+//  TRADING PLAZA  (client side: items on the ground, E to sell / buy)
+// ======================================================================
+NET.listings = [];
+const plazaPop = $('plazaPop');
+const PZ = {mode:null, listing:null, pick:null};
+function plazaMsg(t, ok){ const m = $('pzMsg'); m.textContent = t || ''; m.className = 'frMsg ' + (ok ? 'ok' : 'err'); }
+function nearestListing(range){
+  if (!player || !player.alive) return null;
+  let best = null, bd = range || 150;
+  for (const L of NET.listings) { const d = Math.hypot(L.x - player.x, L.y - player.y); if (d < bd) { bd = d; best = L; } }
+  return best;
+}
+function listingAt(sx, sy){
+  const wx = cam.x + (sx - W / 2) / cam.zoom, wy = cam.y + (sy - H / 2) / cam.zoom;
+  return NET.listings.find(L => Math.hypot(L.x - wx, L.y - wy) < 46) || null;
+}
+const itemName = (k, id) => k === 's' ? (SKIN_BY_ID[id] || {}).name || id : (CLASSES[id] || {}).name || id;
+function itemPic(k, id, css){
+  if (k === 't') return tankIconCanvas(id, css);
+  const cv2 = el('canvas', {width:css * 2, height:css * 2}); cv2.style.width = css + 'px'; cv2.style.height = css + 'px';
+  if (SKIN_BY_ID[id]) drawSkinPreview(cv2, SKIN_BY_ID[id]);
+  return cv2;
+}
+function plazaE(){
+  const L = nearestListing(150);
+  if (L) openListing(L); else openSell();
+}
+function closePlazaPop(){ plazaPop.classList.add('hidden'); PZ.mode = null; cv.focus(); }
+function sellables(){
+  const out = [];
+  if (!ACCT) return out;
+  for (const id of ACCT.skins) if (id !== 'sky' && SKIN_BY_ID[id]) out.push({k:'s', id});
+  for (const k of ACCT.tanks || []) if (CLASSES[k] && CLASSES[k].trade) out.push({k:'t', id:k});
+  return out.sort((a, b) => rapOf(b.k, b.id) - rapOf(a.k, a.id));
+}
+function openSell(){
+  PZ.mode = 'sell'; PZ.pick = null; plazaPop.classList.remove('hidden'); plazaMsg(''); renderPlazaPop();
+}
+function openListing(L){ PZ.mode = 'buy'; PZ.listing = L.id; plazaPop.classList.remove('hidden'); plazaMsg(''); renderPlazaPop(); }
+function renderPlazaPop(){
+  if (plazaPop.classList.contains('hidden')) return;
+  const B = $('pzBody'); B.textContent = '';
+  const c = coins();
+  $('pzCoins').textContent = c === null ? '—' : c.toLocaleString();
+  if (PZ.mode === 'sell' && !PZ.pick) {
+    $('pzTitle').textContent = 'SELL AN ITEM';
+    const items = sellables();
+    if (!items.length) { B.append(el('div', {class:'invEmpty'}, 'You have nothing tradeable to sell. Skins from crates and tradeable tanks can be sold here.')); return; }
+    B.append(el('div', {class:'pzHint'}, 'Click the item you want to sell. It goes on the ground right where you are standing.'));
+    const G = el('div', {class:'pzGrid'});
+    for (const it of items) {
+      const rc = it.k === 's' ? RARITY[SKIN_BY_ID[it.id].rarity].color : '#ffb347';
+      G.append(el('div', {class:'invCard click', style:`--rc:${rc}`, onclick:() => { PZ.pick = it; renderPlazaPop(); }},
+        itemPic(it.k, it.id, 70), el('div', {class:'nm'}, itemName(it.k, it.id)),
+        el('div', {class:'kd'}, it.k === 's' ? RARITY[SKIN_BY_ID[it.id].rarity].name + ' SKIN' : 'TANK'),
+        el('div', {class:'val'}, COIN + ' ' + rapOf(it.k, it.id).toLocaleString(), el('small', null, ' RAP'))));
+    }
+    B.append(G);
+    return;
+  }
+  if (PZ.mode === 'sell') {
+    const it = PZ.pick, rap = rapOf(it.k, it.id);
+    $('pzTitle').textContent = 'LIST FOR SALE';
+    const inp = el('input', {type:'number', min:1, step:1, value:Math.max(1, rap)});
+    const go = () => { const p = Math.floor(+inp.value); if (!(p >= 1)) return plazaMsg('Type a price of at least 1 coin.', false); send({t:'sell', k:it.k, item:it.id, price:p}); };
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+    B.append(el('div', {class:'pzItem'}, itemPic(it.k, it.id, 120),
+      el('div', null, el('div', {class:'pzName'}, itemName(it.k, it.id)), el('div', {class:'pzRap'}, `RAP (recent average price): ${COIN} ${rap.toLocaleString()}`),
+        el('label', {class:'pzPrice'}, 'Your price', el('span', null, COIN), inp))));
+    B.append(el('div', {class:'trActs'}, el('button', {class:'alt', onclick:() => { PZ.pick = null; renderPlazaPop(); }}, 'BACK'), el('button', {class:'gold', onclick:go}, 'OK · PUT IT ON THE GROUND')));
+    setTimeout(() => { inp.focus(); inp.select(); }, 30);
+    return;
+  }
+  const L = NET.listings.find(x => x.id === PZ.listing);
+  if (!L) { $('pzTitle').textContent = 'ITEM'; B.append(el('div', {class:'invEmpty'}, 'This item is gone (sold or taken back).')); return; }
+  const mine = account && L.sk === account.key, rap = rapOf(L.k, L.item);
+  $('pzTitle').textContent = mine ? 'YOUR ITEM' : 'BUY ITEM';
+  const deal = L.price < rap ? `${Math.round((1 - L.price / rap) * 100)}% under RAP` : L.price > rap ? `${Math.round((L.price / rap - 1) * 100)}% over RAP` : 'same as RAP';
+  B.append(el('div', {class:'pzItem'}, itemPic(L.k, L.item, 120),
+    el('div', null, el('div', {class:'pzName'}, itemName(L.k, L.item)), el('div', {class:'pzRap'}, `${L.k === 's' ? 'Skin' : 'Tank'} · sold by @${L.seller}`),
+      el('div', {class:'pzBig'}, COIN + ' ' + L.price.toLocaleString()),
+      el('div', {class:'pzRap'}, `RAP ${COIN} ${rap.toLocaleString()} · ${rap ? deal : ''}`))));
+  B.append(el('div', {class:'trActs'}, el('button', {class:'alt', onclick:closePlazaPop}, 'CLOSE'),
+    mine ? el('button', {class:'red', onclick:() => send({t:'unlist', id:L.id})}, 'TAKE IT BACK')
+         : el('button', {class:'gold', disabled:c === null || c < L.price, onclick:() => send({t:'buy', id:L.id})}, c !== null && c < L.price ? 'NOT ENOUGH COINS' : `BUY FOR ${COIN} ${L.price.toLocaleString()}`)));
+}
+function onPlazaMsg(m){
+  if (!plazaPop.classList.contains('hidden')) {
+    plazaMsg(m.msg, m.ok);
+    if (m.ok && PZ.mode === 'sell') setTimeout(closePlazaPop, 900);
+    if (m.ok && PZ.mode === 'buy') setTimeout(closePlazaPop, 1200);
+  } else addFeed(m.msg, m.ok ? '#8ff08a' : '#ff8f8f');
+}
+$('pzClose').addEventListener('click', closePlazaPop);
+// the market floor + items on the ground (world coordinates)
+function drawPlazaFloor(g){
+  const lo = CX - PLAZA_HALF, sz = PLAZA_HALF * 2;
+  g.fillStyle = 'rgba(40,44,52,.55)';
+  g.fillRect(0, 0, WORLD, lo); g.fillRect(0, lo + sz, WORLD, WORLD - lo - sz); g.fillRect(0, lo, lo, sz); g.fillRect(lo + sz, lo, WORLD - lo - sz, sz);
+  g.fillStyle = '#efe6d2'; g.fillRect(lo, lo, sz, sz);
+  // tiles
+  const T = 200;
+  for (let y = lo; y < lo + sz; y += T) for (let x = lo; x < lo + sz; x += T) { if (((x - lo) / T + (y - lo) / T) % 2) { g.fillStyle = 'rgba(255,240,205,.22)'; g.fillRect(x, y, T, T); } }
+  g.strokeStyle = '#c9a35a'; g.lineWidth = 14; g.strokeRect(lo, lo, sz, sz);
+  g.strokeStyle = '#7a5a20'; g.lineWidth = 4; g.strokeRect(lo - 7, lo - 7, sz + 14, sz + 14);
+  txt(g, '🏪 TRADING PLAZA', CX, lo + 70, 54, 'rgba(255,255,255,.75)');
+}
+function drawListings(g, vis){
+  const near = nearestListing(150);
+  for (const L of NET.listings) {
+    if (!vis(L.x, L.y, 120)) continue;
+    const isNear = L === near, bob = Math.sin(gameTime * 2.4 + L.id) * 3;
+    // shadow + pedestal
+    g.beginPath(); g.ellipse(L.x, L.y + 30, 34, 10, 0, 0, TAU); g.fillStyle = 'rgba(0,0,0,.18)'; g.fill();
+    g.beginPath(); g.arc(L.x, L.y, 36, 0, TAU); g.fillStyle = '#fff7e6'; g.fill();
+    g.lineWidth = isNear ? 6 : 4; g.strokeStyle = isNear ? '#ffd166' : '#c9a35a'; g.stroke();
+    if (isNear) { g.beginPath(); g.arc(L.x, L.y, 44 + Math.sin(gameTime * 6) * 3, 0, TAU); g.strokeStyle = 'rgba(255,209,102,.6)'; g.lineWidth = 3; g.stroke(); }
+    if (L.k === 's') { const sk = SKIN_BY_ID[L.item]; if (sk) drawTankShape(g, L.x, L.y + bob, 17, -0.7, 'default', sk.base, null, 3, 0, 1, -1, sk); }
+    else if (CLASSES[L.item]) drawTankShape(g, L.x, L.y + bob, 13, -0.7, L.item, COL.player, null, 2.5, 0, 1, -1, null);
+    // price tag
+    const label = COIN + ' ' + L.price.toLocaleString();
+    g.font = `bold 17px ${FONT}`;
+    const w = g.measureText(label).width + 22;
+    rrect(g, L.x - w / 2, L.y - 70, w, 26, 13); g.fillStyle = 'rgba(44,52,64,.92)'; g.fill(); g.strokeStyle = '#ffd166'; g.lineWidth = 2.5; g.stroke();
+    txt(g, label, L.x, L.y - 56.5, 17, '#ffe08a');
+    txt(g, itemName(L.k, L.item), L.x, L.y + 52, 14, '#ffffff');
+    txt(g, '@' + L.seller, L.x, L.y + 69, 11, 'rgba(255,255,255,.75)');
+    if (isNear) txt(g, account && L.sk === account.key ? 'E: take back' : 'E: buy', L.x, L.y - 88, 15, '#ffffff');
+  }
+}
+function drawPlazaHud(g){
+  const c = coins();
+  const bw = Math.min(440, W * 0.46), by = H - 64;
+  txt(g, player.name, W / 2, by - 6, 32, '#ffffff');
+  const label = `${COIN} ${c === null ? 0 : c.toLocaleString()} coins`;
+  g.font = `bold 20px ${FONT}`;
+  const w = g.measureText(label).width + 36;
+  rrect(g, W / 2 - w / 2, by + 18, w, 34, 17); g.fillStyle = 'rgba(44,52,64,.88)'; g.fill(); g.strokeStyle = '#ffd166'; g.lineWidth = 3; g.stroke();
+  txt(g, label, W / 2, by + 35.5, 20, '#ffe08a');
+  const near = nearestListing(150);
+  const hint = near ? (account && near.sk === account.key ? 'Press E to take your item back' : 'Press E (or click it) to buy') : 'Press E to sell an item here  ·  walk to items to buy  ·  R to leave';
+  g.font = `bold 15px ${FONT}`;
+  const hw = g.measureText(hint).width + 30;
+  rrect(g, W / 2 - hw / 2, H - 146, hw, 26, 13); g.fillStyle = 'rgba(201,163,90,.9)'; g.fill();
+  txt(g, hint, W / 2, H - 132.5, 15, '#fff');
+  void bw;
+}
+$('plazaBtn').addEventListener('click', () => {
+  if (!account) return;
+  if (!NET.open) return;
+  startNet({t:'play', plaza:true});
+});
+
 // live preview: draws the tank and simulates its projectiles at preview scale
 function drawPreview(now){
   const w = prevCv.clientWidth, h = prevCv.clientHeight;
@@ -3363,10 +3632,10 @@ function drawPreview(now){
   const r = Math.min(w, h) * 0.2 / Math.max(1.4, ext) * Math.sqrt(c.size);
   if (prev.mx !== null) prev.ang = Math.atan2(prev.my - cy, prev.mx - cx); else prev.ang += dt * 0.5;
   const k = r / 25, ang = prev.ang;
-  if (prev.bt.length !== c.barrels.length) prev.bt = c.barrels.map(b => b.delay * (b.kind === 'flame' ? c.flameRate : c.reload));
+  if (prev.bt.length !== c.barrels.length) prev.bt = c.barrels.map(b => b.delay * (b.kind === 'flame' ? c.flameRate : c.reload) / (b.rate || 1));
   if (prev.fire) c.barrels.forEach((b, i) => {
     if (b.fire === 0) return;
-    const rr = b.kind === 'flame' ? c.flameRate : c.reload;
+    const rr = (b.kind === 'flame' ? c.flameRate : c.reload) / (b.rate || 1);
     prev.bt[i] -= dt;
     if (prev.bt[i] > 0) return;
     prev.bt[i] += rr; if (prev.bt[i] < 0) prev.bt[i] = 0;

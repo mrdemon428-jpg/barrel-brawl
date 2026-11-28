@@ -67,7 +67,7 @@ const SERVER = {
   kind:process.env.SERVER_KIND === 'home' ? 'home' : 'cloud',
 };
 // FILE mode: everything lives here. UPSTASH mode: accounts are a cache of the ones used on this server.
-let db = {accounts:{}, sessions:{}, custom:{}, rules:{}, friends:{}};
+let db = {accounts:{}, sessions:{}, custom:{}, rules:{}, friends:{}, rap:{}};
 async function kv(cmd){
   const r = await fetch(KV_URL, {method:'POST', headers:{Authorization:'Bearer ' + KV_TOKEN, 'Content-Type':'application/json'}, body:JSON.stringify(cmd)});
   const body = await r.json().catch(() => ({}));
@@ -133,7 +133,9 @@ async function loadDb(){
   }
   db.custom = REF.cleanCustom(db.custom, true);
   db.rules = REF.cleanRules(db.rules);
-  REF.setCustom(db.custom, false);
+  REF.setCustom(db.custom, false); REF.applyRules(db.rules);
+  if (!db.rap || typeof db.rap !== 'object') db.rap = {};
+  if (useKv) await loadRap();
 }
 // ---- FILE mode: write the whole file shortly after any change
 let saveTimer = null;
@@ -249,7 +251,7 @@ async function dropSession(token){
 // ---- server list: every server writes its own line (name, link, players) once a minute
 let serverCache = {at:0, list:null};
 function serverInfo(){
-  const arenas = rooms.map(r => ({id:r.id, players:r.seats(), bots:r.w.tanks.filter(t => t.isBot && t.alive).length, priv:r.priv ? 1 : 0, owner:r.ownerName || ''}));
+  const arenas = rooms.map(r => ({id:r.id, players:r.seats(), bots:r.w.tanks.filter(t => t.isBot && t.alive).length, priv:r.priv ? 1 : 0, plaza:r.plaza ? 1 : 0, owner:r.ownerName || ''}));
   // logged-in players here, so friends on any server can see where you are (kept out of the public /servers page)
   const online = [];
   for (const c of clients) if (c.acct) online.push({k:c.acct, n:(db.accounts[c.acct] || {}).name || c.acct, room:c.room ? c.room.id : 0, playing:!!(c.tank && c.tank.alive)});
@@ -294,7 +296,7 @@ async function pollShared(){
     db.custom = REF.cleanCustom(cs ? JSON.parse(cs) : {}, true);
     db.rules = REF.cleanRules(rs ? JSON.parse(rs) : {});
     for (const r of rooms) { r.w.applyRules(db.rules); r.w.setCustom(db.custom, false); }
-    REF.setCustom(db.custom, false);
+    REF.setCustom(db.custom, false); REF.applyRules(db.rules);
     broadcastCustom(null);
     for (const c of clients) c.send({t:'rules', data:db.rules});
     console.log('Picked up Lab / rules changes from another server.');
@@ -407,6 +409,11 @@ function fixAccount(a){
   a.best = +a.best || 0; a.games = +a.games || 0; a.kills = +a.kills || 0;
   if (a.run && !(+a.run.score >= 0)) a.run = null;
   // tanks you own (bought in the Tank Shop, dropped by a boss / food, or traded to you)
+  // coins (Trading Plaza money; you get 500 the first time you go in) and stat caps bought with coins
+  if (a.coins !== undefined && a.coins !== null) a.coins = Math.max(0, Math.floor(+a.coins || 0));
+  const caps = {};
+  for (const st of REF.STATS) { const v = Math.floor(+(a.statCaps && a.statCaps[st.key]) || 0); if (v > REF.MAXSTAT) caps[st.key] = Math.min(REF.STAT_CAP_MAX, v); }
+  a.statCaps = caps;
   a.tanks = Array.isArray(a.tanks) ? [...new Set(a.tanks.filter(k => typeof k === 'string' && /^[a-z0-9_]{1,44}$/i.test(k)))] : [];
   return a;
 }
@@ -423,7 +430,7 @@ async function prepareAccounts(){
     markAcct(ADMIN_KEY, true);
   }
 }
-const publicAcct = a => ({name:a.name, gems:a.gems, skins:a.skins, skin:a.skin, tanks:a.tanks || [], best:a.best, games:a.games, kills:a.kills,
+const publicAcct = a => ({name:a.name, gems:a.gems, coins:a.coins === undefined ? null : a.coins, statCaps:a.statCaps || {}, skins:a.skins, skin:a.skin, tanks:a.tanks || [], best:a.best, games:a.games, kills:a.kills,
   run:a.run ? {score:a.run.score, kills:a.run.kills || 0} : null});
 const fails = {};   // name -> {n, until}
 
@@ -519,12 +526,14 @@ class Room {
     this.id = ++roomSeq;
     // private arena: only the owner and the owner's friends can join (normal levels / saving still apply)
     this.priv = !!(opts && opts.priv); this.owner = opts && opts.owner || null; this.ownerName = opts && opts.ownerName || '';
+    this.plaza = !!(opts && opts.plaza); this.listings = new Map();   // Trading Plaza: items for sale on the ground
     const w = this.w = makeWorld();
     w.HOOKS.noFx = true;
     w.applyRules(db.rules);
     w.setCustom(db.custom, false);
     w.humanSlots = 0;
-    w.noBots = this.priv;   // private arenas: just you and your friends
+    w.noBots = this.priv || this.plaza;   // private arenas: just you and your friends; the Plaza: real people only
+    w.setPlaza(this.plaza);
     w.initWorld();
     this.tick = 0; this.acc = 0; this.empty = 0;
     w.HOOKS.beforeUpdate = () => this.applyInputs();
@@ -592,6 +601,7 @@ class Room {
   }
   step(dt){
     this.acc += dt;
+    this.w.setPlaza(this.plaza);
     let n = 0;
     while (this.acc >= STEP && n < 5) {
       this.w.humanSlots = this.seats();
@@ -604,14 +614,15 @@ class Room {
   sendSnapshots(){
     const w = this.w, tanks = w.tanks;
     // scoreboard + minimap: every tank in this arena
-    const board = tanks.filter(t => t.alive).map(t => [t.uid, t.name, t.level, Math.floor(t.score), t.cls, t.skinId || '', t.isBot ? 1 : 0, Math.round(t.x), Math.round(t.y), t.boss ? 1 : 0, t.boss ? t.color : '']);
+    const board = tanks.filter(t => t.alive).map(t => [t.uid, t.name, t.level, Math.floor(t.score), t.cls, t.skinId || '', t.isBot ? 1 : 0, Math.round(t.x), Math.round(t.y), t.boss ? 1 : 0, t.boss ? t.color : '',
+      this.plaza && t.client ? invValue(t.client.acct) : 0]);   // the Plaza scoreboard ranks inventory value
     let leader = null;
     for (const t of tanks) if (t.alive && !t.boss && (!leader || t.level > leader.level || (t.level === leader.level && t.score > leader.score))) leader = t;
     for (const c of clients) {
       if (c.room !== this || c.local || c.sock.busy) continue;
       const me = c.tank && c.tank.alive ? c.tank : null;
       let cx, cy, fov;
-      if (me) { cx = me.x; cy = me.y; fov = w.CLASSES[me.cls].fov || 1; }
+      if (me) { cx = me.x; cy = me.y; fov = (w.CLASSES[me.cls].fov || 1) * Math.max(REF.ZOOM_IN_MAX, Math.min(w.maxZoomOut(me.cls), c.viewZ || 1)); }   // scroll zoom
       else if (c.deathPos && w.gameTime < c.deathPos.until) { cx = c.deathPos.x; cy = c.deathPos.y; fov = 1.15; }
       else {
         c.specT -= SNAP_EVERY * STEP;
@@ -651,8 +662,8 @@ class Room {
   }
 }
 function pickRoom(pref){
-  if (pref && pref.seats() < REF.MAX_PLAYERS) return pref;
-  for (const r of rooms) if (!r.priv && r.seats() < REF.MAX_PLAYERS) return r;
+  if (pref && !pref.plaza && pref.seats() < REF.MAX_PLAYERS) return pref;
+  for (const r of rooms) if (!r.priv && !r.plaza && r.seats() < REF.MAX_PLAYERS) return r;
   const r = new Room(); rooms.push(r); console.log('Opened arena', r.id); return r;
 }
 
@@ -686,6 +697,7 @@ setInterval(() => {
 // ======================================================================
 const inCombat = c => !!(c.tank && c.tank.alive && c.room.w.gameTime < c.tank.combatUntil);
 function saveRun(c, urgent){
+  if (c.room && c.room.plaza) return;   // walking around the Plaza never touches your battle run
   const a = db.accounts[c.acct], t = c.tank;
   if (!a || !t || !t.alive) return;
   a.run = {score:t.score, kills:t.kills, time:c.room.w.gameTime - t.born, savedAt:now()};
@@ -703,7 +715,7 @@ function spawn(c, fresh, roomId){
   const run = !fresh && a.run ? a.run : null;
   const skin = REF.SKIN_BY_ID[a.skin] || REF.SKIN_BY_ID.sky;
   const t = w.newTank(a.name, false, skin.base);
-  t.skinId = skin.id; t.acctKey = c.acct; t.client = c; t.owned = a.tanks;
+  t.skinId = skin.id; t.acctKey = c.acct; t.client = c; t.owned = a.tanks; t.caps = a.statCaps;
   // load this player's next input (called by the game once per input step)
   t.nextInput = () => { const inp = c.inputQ.shift(); if (!inp) return; t.input.x = inp[1]; t.input.y = inp[2]; t.angle = inp[3]; t.firing = !!inp[4]; c.ack = inp[0]; };
   t.score = w.lvlScore(Math.max(1, Math.min(60, Math.round(w.RULES.startLevel))));
@@ -719,6 +731,7 @@ function spawn(c, fresh, roomId){
   c.sendAcct();
 }
 function leaveGame(c, why){
+  if (c.room && c.room.plaza) returnListings(c);   // your unsold items come back to you
   if (c.tank && c.tank.alive) {
     if (why === 'leave' && inCombat(c)) return false;
     if (inCombat(c)) {   // left mid-fight: counts like dying (you keep the usual share of your levels)
@@ -729,6 +742,7 @@ function leaveGame(c, why){
     removeTank(c);
   }
   c.inGame = false; c.deathScore = 0;
+  if (c.room && c.room.plaza && why !== 'disconnect') c.room = rooms[0];   // back in the menu you watch a normal arena again
   return true;
 }
 function broadcastCustom(except){
@@ -750,6 +764,7 @@ function applyCustom(data, from){
 function applyRulesAll(data){
   db.rules = REF.cleanRules(data);
   markShared();
+  REF.applyRules(db.rules);
   for (const r of rooms) r.w.applyRules(db.rules);
   for (const c of clients) c.send({t:'rules', data:db.rules});
 }
@@ -781,6 +796,7 @@ async function loginAs(c, key, token){
   c.acct = key; c.admin = key === ADMIN_KEY;
   heartbeatSoon();
   c.send({t:'auth', ok:true, token, key, name:a.name, admin:c.admin, acct:publicAcct(a), server:SERVER.id});
+  c.send({t:'rap', data:rapTable()});
   if (c.admin) c.send({t:'custom', full:true, data:db.custom});
 }
 async function handleAuth(c, m){
@@ -949,6 +965,146 @@ function handleTrade(c, a, m){
       return;
   }
 }
+// ======================================================================
+//  TRADING PLAZA  (no fighting: walk around, press E to put an item on the ground with a price, others buy it with coins)
+//  RAP = recent average price in coins, per item, shared by every server. Before anything sells it starts at the item's gem value.
+// ======================================================================
+const PLAZA_SEATS = 100, MAX_LISTINGS = 6, BUY_RANGE = 240;
+const itemKey = (k, id) => (k === 's' ? 's:' : 't:') + id;
+function rapOf(key){
+  const r = db.rap[key];
+  if (r && r.rap > 0) return r.rap;
+  return key[0] === 's' ? REF.skinValue(key.slice(2)) : REF.tankValue(key.slice(2));
+}
+async function loadRap(){
+  if (!useKv) return;
+  const all = await kv(['HGETALL', P + 'rap']);
+  if (Array.isArray(all)) for (let i = 0; i + 1 < all.length; i += 2) { try { db.rap[all[i]] = JSON.parse(all[i + 1]); } catch (e) {} }
+}
+const rapTable = () => { const out = {}; for (const k in db.rap) if (db.rap[k] && db.rap[k].rap > 0) out[k] = db.rap[k].rap; return out; };
+function sendRapAll(){ const m = {t:'rap', data:rapTable()}; for (const c of clients) if (c.acct) c.send(m); }
+function recordSale(key, price){
+  const r = db.rap[key] || {rap:0, n:0};
+  r.rap = r.n > 0 && r.rap > 0 ? Math.round(r.rap * 0.7 + price * 0.3) : price;
+  r.n++; r.last = price; r.at = now();
+  db.rap[key] = r;
+  if (useKv) kv(['HSET', P + 'rap', key, JSON.stringify(r)]).catch(() => {}); else saveFile();
+  sendRapAll();
+}
+// coins + what everything you own (and have on sale) is worth
+function invValue(key){
+  const a = db.accounts[key]; if (!a) return 0;
+  let v = a.coins || 0;
+  for (const id of a.skins) if (id !== 'sky') v += rapOf('s:' + id);
+  for (const k of a.tanks) if (REF.CLASSES[k]) v += rapOf('t:' + k);
+  for (const r of rooms) if (r.plaza) for (const L of r.listings.values()) if (L.seller === key) v += rapOf(itemKey(L.k, L.item));
+  return v;
+}
+const listingView = r => [...r.listings.values()].map(L => ({id:L.id, x:L.x, y:L.y, k:L.k, item:L.item, price:L.price, seller:L.sellerName, sk:L.seller}));
+function sendListings(r, only){ const m = {t:'listings', list:listingView(r)}; if (only) only.send(m); else for (const c of r.members()) c.send(m); }
+let listingSeq = 0;
+function pickPlaza(){
+  for (const r of rooms) if (r.plaza && r.seats() < PLAZA_SEATS) return r;
+  const r = new Room({plaza:true}); rooms.push(r); console.log('Opened Trading Plaza', r.id); return r;
+}
+function spawnPlaza(c){
+  const a = db.accounts[c.acct]; if (!a) return;
+  if (c.tank && c.tank.alive) leaveGame(c, 'disconnect');
+  const room = c.room = pickPlaza(), w = room.w;
+  const first = a.coins === undefined || a.coins === null;
+  if (first) a.coins = 500;
+  const skin = REF.SKIN_BY_ID[a.skin] || REF.SKIN_BY_ID.sky;
+  const t = w.newTank(a.name, false, skin.base);
+  t.skinId = skin.id; t.acctKey = c.acct; t.client = c; t.owned = a.tanks; t.caps = a.statCaps; t.shield = 0;
+  t.nextInput = () => { const inp = c.inputQ.shift(); if (!inp) return; t.input.x = inp[1]; t.input.y = inp[2]; t.angle = inp[3]; t.firing = false; c.ack = inp[0]; };
+  w.setPlaza(true); w.placeTank(t); w.refreshTank(t); t.hp = t.maxHp;
+  w.tanks.push(t);
+  c.tank = t; c.inGame = true; c.inputQ = []; c.deathPos = null; c.local = false;
+  markAcct(c.acct, first);
+  heartbeatSoon();
+  c.send({t:'joined', uid:t.uid, room:room.id, plaza:true, welcome:first ? 'Welcome to the Trading Plaza! Here are 500 coins to start · E = sell an item · walk to items to buy' : 'Trading Plaza · E = sell an item · walk up to items on the ground to buy'});
+  c.send({t:'rap', data:rapTable()});
+  sendListings(room, c);
+  c.sendAcct();
+}
+function giveItem(a, k, id){ if (k === 's') { if (!a.skins.includes(id)) a.skins.push(id); } else if (!a.tanks.includes(id)) a.tanks.push(id); }
+function takeItem(a, k, id){
+  const L = k === 's' ? a.skins : a.tanks, i = L.indexOf(id);
+  if (i < 0) return false;
+  L.splice(i, 1);
+  if (k === 's' && a.skin === id) a.skin = 'sky';
+  return true;
+}
+function returnListings(c){
+  const r = c.room; if (!r || !r.plaza) return;
+  const a = db.accounts[c.acct]; let n = 0;
+  for (const [id, L] of r.listings) if (L.seller === c.acct) { if (a) giveItem(a, L.k, L.item); r.listings.delete(id); n++; }
+  if (n) { if (a) markAcct(c.acct, true); sendListings(r); }
+}
+function handlePlaza(c, a, m){
+  const r = c.room, t = c.tank, reply = (ok, text) => c.send({t:'plazaMsg', ok, msg:text});
+  if (!r || !r.plaza || !t || !t.alive) return reply(false, 'You have to be in the Trading Plaza.');
+  if (m.t === 'sell') {
+    const k = m.k === 't' ? 't' : 's', id = String(m.item || ''), price = Math.floor(+m.price);
+    if (!(price >= 1 && price <= 1e9)) return reply(false, 'Pick a price between 1 and 1,000,000,000 coins.');
+    if (k === 's' ? (id === 'sky' || !a.skins.includes(id)) : (!a.tanks.includes(id) || !tradeableTank(id))) return reply(false, "You can't sell that.");
+    if ([...r.listings.values()].filter(L => L.seller === c.acct).length >= MAX_LISTINGS) return reply(false, `You can have ${MAX_LISTINGS} items on sale at once.`);
+    // put it on the ground where you stand (nudged so items don't sit on top of each other)
+    let x = t.x, y = t.y;
+    for (let tries = 0; tries < 12 && [...r.listings.values()].some(L => Math.hypot(L.x - x, L.y - y) < 80); tries++) { const an = tries * 2.4; x = t.x + Math.cos(an) * 80 * (1 + tries / 4); y = t.y + Math.sin(an) * 80 * (1 + tries / 4); }
+    const lo = REF.CX - REF.PLAZA_HALF + 40, hi = REF.CX + REF.PLAZA_HALF - 40;
+    x = Math.max(lo, Math.min(hi, x)); y = Math.max(lo, Math.min(hi, y));
+    takeItem(a, k, id);
+    const L = {id:++listingSeq, seller:c.acct, sellerName:a.name, k, item:id, price, x:Math.round(x), y:Math.round(y)};
+    r.listings.set(L.id, L);
+    markAcct(c.acct, true); c.sendAcct();
+    sendListings(r);
+    return reply(true, 'Your item is on the ground for ' + price.toLocaleString() + ' coins. Walk up to it to take it back.');
+  }
+  const L = r.listings.get(+m.id);
+  if (!L) return reply(false, 'That item is gone (someone bought it, or it was taken back).');
+  if (m.t === 'unlist') {
+    if (L.seller !== c.acct) return;
+    r.listings.delete(L.id); giveItem(a, L.k, L.item);
+    markAcct(c.acct, true); c.sendAcct(); sendListings(r);
+    return reply(true, 'Item taken back.');
+  }
+  if (m.t === 'buy') {
+    if (L.seller === c.acct) return reply(false, "That's your own item.");
+    if (Math.hypot(t.x - L.x, t.y - L.y) > BUY_RANGE) return reply(false, 'Walk closer to the item.');
+    const seller = db.accounts[L.seller];
+    if (!seller) return reply(false, 'The seller left.');
+    if ((a.coins || 0) < L.price) return reply(false, `You need ${(L.price - (a.coins || 0)).toLocaleString()} more coins.`);
+    if (L.k === 's' ? a.skins.includes(L.item) : a.tanks.includes(L.item)) return reply(false, 'You already own that.');
+    a.coins -= L.price; seller.coins = (seller.coins || 0) + L.price;
+    giveItem(a, L.k, L.item); r.listings.delete(L.id);
+    markAcct(c.acct, true); markAcct(L.seller, true);
+    const name = L.k === 's' ? (REF.SKIN_BY_ID[L.item] || {}).name : (REF.CLASSES[L.item] || {}).name;
+    recordSale(itemKey(L.k, L.item), L.price);
+    console.log(`Plaza: ${a.name} bought ${name} from ${seller.name} for ${L.price} coins`);
+    c.sendAcct();
+    for (const o of clients) if (o.acct === L.seller) { o.sendAcct(); o.send({t:'feed', m:`🪙 ${a.name} bought your ${name} for ${L.price.toLocaleString()} coins!`, c:'#ffd166'}); }
+    for (const o of r.members()) if (o !== c && o.acct !== L.seller) o.send({t:'feed', m:`🪙 ${a.name} bought ${name} for ${L.price.toLocaleString()} coins`, c:'#cfd8e3'});
+    sendListings(r);
+    return reply(true, `You bought ${name} for ${L.price.toLocaleString()} coins!`);
+  }
+}
+// stat caps past 7, bought with coins
+function buyCap(c, a, k){
+  const reply = (ok, text) => c.send({t:'buyCap', ok, msg:text});
+  if (!REF.STATS.some(st => st.key === k)) return;
+  if (a.coins === undefined || a.coins === null) return reply(false, 'Visit the Trading Plaza once to get your first 500 coins.');
+  const cur = Math.max(REF.MAXSTAT, a.statCaps[k] || REF.MAXSTAT);
+  if (cur >= REF.STAT_CAP_MAX) return reply(false, 'That stat is already at the highest cap.');
+  const cost = REF.capCost(cur);
+  if (a.coins < cost) return reply(false, `You need ${(cost - a.coins).toLocaleString()} more coins.`);
+  a.coins -= cost; a.statCaps[k] = cur + 1;
+  markAcct(c.acct, true);
+  const st = REF.STATS.find(x => x.key === k);
+  console.log(`Caps: ${a.name} raised ${st.name} to ${cur + 1} for ${cost} coins`);
+  reply(true, `${st.name} can now go up to ${cur + 1}!`);
+  c.sendAcct();
+}
 // Tank Shop: tanks the admin put in the shop (Tank Lab), paid with gems
 function buyTank(c, a, k){
   const C = REF.CLASSES[k], reply = (ok, text) => c.send({t:'buyTank', ok, msg:text, cls:k});
@@ -994,6 +1150,7 @@ function handle(c, m){
     case 'play': {
       if (c.tank && c.tank.alive) return;
       c.local = false;
+      if (m.plaza) return spawnPlaza(c);
       const r = rooms.find(x => x.id === +m.room);
       if (r && r.priv) {
         mayJoin(r, c.acct).then(ok => {
@@ -1077,6 +1234,13 @@ function handle(c, m){
       return c.sendAcct();
     case 'buyTank':
       return buyTank(c, a, String(m.cls || ''));
+    case 'buyCap':
+      return buyCap(c, a, String(m.k || ''));
+    case 'view':   // scroll zoom: how much you see (checked against your tank when sending updates)
+      c.viewZ = num(m.z, 0.3, 5) || 1;
+      return;
+    case 'sell': case 'buy': case 'unlist':
+      return handlePlaza(c, a, m);
     case 'tradePlayers': case 'tradeAsk': case 'tradeAnswer': case 'tradeOffer': case 'tradeLock': case 'tradeConfirm': case 'tradeCancel':
       return handleTrade(c, a, m);
     // ---- admin (Tank Lab)
@@ -1116,7 +1280,7 @@ process.on('SIGTERM', shutdown);
   await loadDb();
   await prepareAccounts();
   rooms.push(new Room());
-  if (useKv) { heartbeat(); setInterval(heartbeat, 120000); setInterval(pollShared, 120000); }
+  if (useKv) { heartbeat(); setInterval(heartbeat, 120000); setInterval(pollShared, 120000); setInterval(() => loadRap().then(sendRapAll, () => {}), 90000); }
   // HOST=127.0.0.1 keeps a home server private to this PC (the Cloudflare link is how others reach it)
   server.listen(PORT, process.env.HOST || undefined, () => console.log(`Barrel Brawl server running on http://localhost:${PORT}`));
 })();
