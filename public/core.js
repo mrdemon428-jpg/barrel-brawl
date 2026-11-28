@@ -219,6 +219,7 @@ function compileFood(d){
     amount:Math.round(n(d.amount, 0, 400, 25)), area:['out', 'nest', 'any'].includes(d.area) ? d.area : 'out', custom:true,
     chance:n(d.chance, 0, 100, 100),   // 100 = always topped up; lower = that % chance every 30s to add one
     announce:d.announce === undefined || d.announce === null ? null : !!d.announce,   // null = announce only rare food
+    roll:!!d.roll,   // rolling animation of everything it can drop when you break it
     look:compileLook(d, sides)};
 }
 // how Lab food is drawn: body (polygon / star / circle) + outline + up to 12 decoration layers

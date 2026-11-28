@@ -217,6 +217,32 @@
   .unlockPop .upT{font-size:30px;color:#ffd166}
   .unlockPop .upN{font-size:26px}
   .unlockPop .upF{font-size:14px;opacity:.9;margin-top:4px}
+  .rollWrap{position:fixed;left:50%;top:12%;transform:translateX(-50%);z-index:65;width:min(760px,96vw);background:radial-gradient(ellipse at 50% 0%,#3e3470,#232a35 70%);border:5px solid var(--ol);border-radius:16px;padding:12px 0 12px;color:#fff;text-align:center;font-weight:900;box-shadow:0 0 0 5px rgba(255,209,102,.35),0 14px 40px rgba(0,0,0,.55);pointer-events:none;animation:rollIn .3s cubic-bezier(.2,1.4,.4,1)}
+  @keyframes rollIn{from{transform:translateX(-50%) translateY(-30px) scale(.8);opacity:0}}
+  .rollWrap.out{animation:rollOut .35s ease-in forwards}
+  @keyframes rollOut{to{transform:translateX(-50%) translateY(-24px) scale(.9);opacity:0}}
+  .rollT{font-size:24px;color:#ffd166;letter-spacing:1px;text-shadow:0 2px 0 #00000055}
+  .rollSub{font-size:13px;opacity:.85;margin-bottom:8px}
+  .rollWin{position:relative;height:132px;overflow:hidden;background:#161b22;border-top:4px solid var(--ol);border-bottom:4px solid var(--ol);-webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)}
+  .rollStrip{position:absolute;left:0;top:10px;display:flex;gap:8px;will-change:transform}
+  .rollCard{flex:none;width:100px;height:108px;border-radius:10px;background:linear-gradient(180deg,#3a4250,#2a303a);border:3px solid #0006;border-bottom:7px solid var(--rc);display:flex;flex-direction:column;align-items:center;justify-content:flex-start;box-sizing:border-box;overflow:hidden;transition:transform .25s,box-shadow .25s}
+  .rollCard canvas{width:72px;height:72px}
+  .rollCard .rcN{font-size:12px;line-height:1.1;max-width:94px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rollCard .rcP{font-size:11px;color:var(--rc)}
+  .rollCard.none{background:linear-gradient(180deg,#30343b,#24272c);color:#8d96a3}
+  .rollCard.none .rcX{font-size:40px;height:72px;line-height:72px}
+  .rollCard.hit{transform:scale(1.1);box-shadow:0 0 22px 6px var(--rc)}
+  .rollNeedle{position:absolute;left:50%;top:0;bottom:0;width:4px;margin-left:-2px;background:#ffd166;box-shadow:0 0 10px #ffd166;z-index:2}
+  .rollNeedle:before,.rollNeedle:after{content:'';position:absolute;left:-9px;border:11px solid transparent}
+  .rollNeedle:before{top:-2px;border-top-color:#ffd166}
+  .rollNeedle:after{bottom:-2px;border-bottom-color:#ffd166}
+  .rollRes{height:30px;font-size:22px;margin-top:8px;transition:transform .2s}
+  .rollRes.pop{animation:resPop .5s cubic-bezier(.2,1.6,.4,1)}
+  @keyframes resPop{from{transform:scale(.3);opacity:0}}
+  .rollOdds{display:flex;flex-wrap:wrap;justify-content:center;gap:5px;padding:0 10px;font-size:12px}
+  .rollOdds span{background:#0004;border-radius:6px;padding:2px 7px;border-bottom:3px solid var(--rc)}
+  .rollSkip{pointer-events:auto;position:absolute;right:10px;top:8px;font-size:12px;padding:4px 10px;margin:0;width:auto}
+  .rollSpark{position:fixed;z-index:66;width:9px;height:9px;border-radius:2px;pointer-events:none}
   .dropRow{background:#fff;border:2px solid #c5c9d0;border-radius:6px;padding:6px 8px;margin-top:6px;font-size:14px;color:#383c43}
   @media (max-width:640px){ .trCols{grid-template-columns:1fr} }
   .runBox{margin-top:12px;background:rgba(44,52,64,.85);border:3px solid var(--ol);border-radius:6px;padding:8px 10px;color:#fff;font-size:15px;text-shadow:none}
@@ -486,6 +512,7 @@
 </div>
 <div id="tradeToast" class="tradeToast hidden"><div id="ttText"></div><div class="ttBtns"><button id="ttYes" type="button">ACCEPT</button><button id="ttNo" class="alt" type="button">DECLINE</button></div></div>
 <div id="askBox" class="askWrap hidden"><div class="askPanel"><div id="askTitle" class="askT">ARE YOU SURE?</div><div id="askText" class="askM"></div><div class="btns"><button id="askNo" class="alt" type="button">CANCEL</button><button id="askYes" type="button">YES</button></div></div></div>
+<div id="rollBox" class="rollWrap hidden"><button id="rollSkip" class="rollSkip alt" type="button">SKIP ⏩</button><div id="rollTitle" class="rollT"></div><div id="rollSub" class="rollSub"></div><div class="rollWin"><div id="rollStrip" class="rollStrip"></div><div class="rollNeedle"></div></div><div id="rollRes" class="rollRes"></div><div id="rollOdds" class="rollOdds"></div></div>
 <div id="unlockPop" class="unlockPop hidden"><canvas id="unlockCv" width="160" height="160"></canvas><div class="upT">NEW TANK!</div><div id="unlockName" class="upN"></div><div id="unlockFrom" class="upF"></div><button id="unlockOk" type="button">NICE!</button></div>
 
 <div id="death" class="overlay hidden">
@@ -1676,6 +1703,7 @@ function onNet(m){
     case 'listings': NET.listings = m.list || []; renderPlazaPop(); break;
     case 'plazaMsg': onPlazaMsg(m); break;
     case 'unlock': showUnlock(m); break;
+    case 'crateRoll': queueRoll(m); break;
     case 'tradePlayers': TR.players = m.list; renderTrade(); break;
     case 'tradeInvite': showTradeInvite(m); break;
     case 'trade': onTrade(m); break;
@@ -3111,6 +3139,100 @@ function showUnlock(m){
 }
 $('unlockOk').addEventListener('click', () => $('unlockPop').classList.add('hidden'));
 
+// ---- crate roll: a case-opening reel of everything the food can drop, landing on what you got
+const rarityCol = p => p >= 50 ? '#9fb3c8' : p >= 20 ? '#5fd35f' : p >= 8 ? '#3aa0ff' : p >= 3 ? '#b25cff' : p >= 1 ? '#ff4fa0' : '#ffd166';
+let rollQ = [], rolling = null, rollAC = null;
+function rollTick(f, vol){
+  try {
+    rollAC = rollAC || new (window.AudioContext || window.webkitAudioContext)();
+    const o = rollAC.createOscillator(), g = rollAC.createGain(), t = rollAC.currentTime;
+    o.type = 'square'; o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+    o.connect(g).connect(rollAC.destination); o.start(t); o.stop(t + 0.08);
+  } catch (e) {}
+}
+function queueRoll(m){ rollQ.push(m); if (!rolling) nextRoll(); }
+function rollCard(it){
+  const col = it ? rarityCol(it.chance) : '#5b6370';
+  const c = el('div', {class:'rollCard' + (it ? '' : ' none')}); c.style.setProperty('--rc', col);
+  if (it) {
+    const cv = el('canvas', {width:144, height:144}), g = cv.getContext('2d');
+    if (CLASSES[it.cls]) drawTankIcon(g, 72, 72, 56, {cls:it.cls, color:myColor(), skin:currentSkin()});
+    c.append(cv, el('div', {class:'rcN'}, it.name), el('div', {class:'rcP'}, it.chance + '%'));
+  } else c.append(el('div', {class:'rcX'}, '✖'), el('div', {class:'rcN'}, 'NOTHING'), el('div', {class:'rcP'}, ' '));
+  return c;
+}
+// one spin: lands on 'target' (an item, or null for nothing)
+function spinTo(m, target, n, of){
+  return new Promise(done => {
+    const strip = $('rollStrip'), items = m.items, W = 108, COUNT = 60, AT = 50;
+    // card weights: rarer items show up less, but always show up; "nothing" cards only if you can miss
+    const pool = [];
+    for (const it of items) for (let i = 0, k = Math.max(1, Math.round(Math.sqrt(it.chance) * 2)); i < k; i++) pool.push(it);
+    const canMiss = items.every(it => it.chance < 100);
+    if (canMiss) for (let i = 0, k = Math.max(3, Math.round(pool.length * 0.6)); i < k; i++) pool.push(null);
+    const seq = [];
+    for (let i = 0; i < COUNT; i++) seq.push(pool[Math.floor(Math.random() * pool.length)]);
+    seq[AT] = target;
+    // near miss: put the rarest thing right next to where it stops
+    const rare = items.slice().sort((x, y) => x.chance - y.chance)[0];
+    if (rare && rare !== target && Math.random() < 0.7) seq[AT + (Math.random() < 0.5 ? -1 : 1)] = rare;
+    strip.replaceChildren(...seq.map(rollCard));
+    const winW = strip.parentNode.clientWidth;
+    const end = AT * W + 50 - winW / 2 + (Math.random() - 0.5) * 70;   // land somewhere on the card, not dead centre
+    const T = n > 0 ? 3200 : 5200, t0 = performance.now();
+    let lastIdx = -1, x = 0;
+    rolling.skip = () => { rolling.skipped = true; };
+    $('rollRes').textContent = n > 0 ? `AND ANOTHER ROLL… (${n + 1}/${of})` : ''; $('rollRes').classList.remove('pop'); $('rollRes').style.color = '#ffd166';
+    const step = now => {
+      let p = Math.min(1, (now - t0) / T); if (rolling.skipped) p = 1;
+      const e = 1 - Math.pow(1 - p, 4);   // fast start, long slow finish
+      x = end * e; strip.style.transform = `translateX(${-x}px)`;
+      const idx = Math.floor((x + winW / 2) / W);
+      if (idx !== lastIdx && !rolling.skipped) { lastIdx = idx; rollTick(520 + Math.random() * 60, 0.035); }
+      if (p < 1) return requestAnimationFrame(step);
+      const hit = strip.children[AT]; hit.classList.add('hit');
+      done(hit);
+    };
+    requestAnimationFrame(step);
+  });
+}
+function sparks(card, col){
+  const r = card.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  for (let i = 0; i < 46; i++) {
+    const s = el('div', {class:'rollSpark'}); s.style.background = i % 3 ? col : '#fff'; s.style.left = cx + 'px'; s.style.top = cy + 'px';
+    document.body.append(s);
+    const a = Math.random() * Math.PI * 2, v = 80 + Math.random() * 220;
+    s.animate([{transform:'translate(0,0) rotate(0)', opacity:1}, {transform:`translate(${Math.cos(a) * v}px,${Math.sin(a) * v + 60}px) rotate(${Math.random() * 720}deg)`, opacity:0}],
+      {duration:900 + Math.random() * 500, easing:'cubic-bezier(.1,.8,.3,1)'}).onfinish = () => s.remove();
+  }
+}
+async function nextRoll(){
+  const m = rollQ.shift(); if (!m) { rolling = null; return; }
+  rolling = {skipped:false, skip:() => {}};
+  const box = $('rollBox'); box.classList.remove('hidden', 'out');
+  $('rollTitle').textContent = '📦 ' + m.from.toUpperCase();
+  $('rollSub').textContent = m.preview ? 'Preview roll (nothing is given)' : 'Rolling for everything inside…';
+  $('rollOdds').replaceChildren(...m.items.slice().sort((x, y) => y.chance - x.chance).map(it => { const s = el('span', null, `${it.name} ${it.chance}%`); s.style.setProperty('--rc', rarityCol(it.chance)); return s; }));
+  const targets = m.won.length ? m.won : [null];
+  for (let i = 0; i < targets.length; i++) {
+    rolling.skipped = false;
+    const it = targets[i], card = await spinTo(m, it, i, targets.length), res = $('rollRes');
+    res.classList.add('pop');
+    if (it) {
+      res.textContent = `🎉 ${it.name}!` + (it.count > 1 ? ` (×${it.count})` : ''); res.style.color = rarityCol(it.chance);
+      sparks(card, rarityCol(it.chance)); [660, 880, 1320].forEach((f, j) => setTimeout(() => rollTick(f, 0.06), j * 90));
+    } else { res.textContent = 'Nothing this time…'; res.style.color = '#cfd8e3'; rollTick(180, 0.05); }
+    await new Promise(r => setTimeout(r, rolling.skipped ? 700 : 1500));
+  }
+  box.classList.add('out');
+  await new Promise(r => setTimeout(r, 350));
+  box.classList.add('hidden');
+  if (!m.preview) for (const it of m.won) showUnlock({cls:it.cls, name:it.name, from:m.from, chance:it.chance, count:it.count});
+  if (!m.won.length && !m.preview) addFeed(`📦 ${m.from}: no tank this time`, '#cfd8e3');
+  nextRoll();
+}
+$('rollSkip').addEventListener('click', () => rolling && rolling.skip());
+
 // ======================================================================
 //  TRADING  (gems, skins and tradeable tanks, with players on the same server)
 // ======================================================================
@@ -3346,6 +3468,17 @@ function renderWorldEditor(kind){
     const ac = el('input', {type:'checkbox', checked:ann});
     ac.addEventListener('change', () => { d.announce = ac.checked; onWEdit(false); });
     E.append(el('label', {class:'fld chkf'}, el('span', null, '📢 Announce in the arena when one spawns'), ac));
+    const rc = el('input', {type:'checkbox', checked:!!d.roll});
+    rc.addEventListener('change', () => { d.roll = rc.checked; onWEdit(false); });
+    E.append(el('label', {class:'fld chkf'}, el('span', null, '🎰 Rolling animation when you break it (spins through every tank it can drop)'), rc));
+    E.append(el('div', {class:'btns'}, el('button', {class:'grey', type:'button', onclick:() => {
+      const items = [];
+      for (const k in CLASSES) { const dr = CLASSES[k].drop; if (dr && dr.from === id && k[0] !== '_') items.push({cls:k, name:CLASSES[k].name, chance:dr.chance}); }
+      for (const k in CUSTOM) { const t = CUSTOM[k], dr = t && !t.kind && t.def && t.def.drop; if (dr && dr.from === id && !items.some(x => x.cls === k)) items.push({cls:k, name:t.def.name, chance:+dr.chance || 0}); }
+      if (!items.length) { $('labStatusLine').textContent = 'No tanks drop from this yet: set one up in a tank UPGRADE PATH.'; return; }
+      const won = items.filter(it => Math.random() * 100 < it.chance).sort((x, y) => x.chance - y.chance);
+      queueRoll({from:d.name || 'Food', items, won, preview:true});
+    }}, '▶ Preview the roll')));
     renderFoodLook(E, d);
   }
   if (kind === 'boss') {

@@ -547,20 +547,23 @@ class Room {
     const c = k && k.client, a = c && c.acct && db.accounts[c.acct];
     if (!a) return;
     if (gems > 0) { a.gems += gems; markAcct(c.acct); c.send({t:'gem', n:gems, x:Math.round(e ? e.x : k.x), y:Math.round(e ? e.y : k.y)}); c.sendAcct(); }
-    const C = this.w.CLASSES, table = [], got = [];
+    const C = this.w.CLASSES, table = [], got = [], items = [], won = [];
+    const lab = this.w.CUSTOM[src], roll = !!(lab && lab.live && lab.live.roll);   // Lab toggle: rolling animation
     for (const key in C) {
       const d = C[key].drop;
       if (!d || d.from !== src || key[0] === '_') continue;
-      table.push(`${C[key].name} ${d.chance}%`);
+      table.push(`${C[key].name} ${d.chance}%`); items.push({cls:key, name:C[key].name, chance:d.chance});
       if (Math.random() * 100 >= d.chance) continue;
       a.tanks.push(key); got.push(key);   // double ups are fine: you get another copy
       const n = a.tanks.filter(x => x === key).length;
-      c.send({t:'unlock', cls:key, name:C[key].name, from:name, chance:d.chance, count:n});
-      for (const o of this.members()) o.send({t:'feed', m:`🎉 ${a.name} got the ${C[key].name} tank from ${name}!`, c:'#ffd166'});
+      const msg = {t:'feed', m:`🎉 ${a.name} got the ${C[key].name} tank from ${name}!`, c:'#ffd166'};
+      if (roll) { won.push({cls:key, name:C[key].name, chance:d.chance, count:n}); setTimeout(() => { for (const o of this.members()) o.send(msg); }, 6500); }
+      else { c.send({t:'unlock', cls:key, name:C[key].name, from:name, chance:d.chance, count:n}); for (const o of this.members()) o.send(msg); }
       console.log(`Drop: ${a.name} got ${C[key].name} from ${name} (${d.chance}%)`);
     }
+    if (roll && items.length) { won.sort((x, y) => x.chance - y.chance); c.send({t:'crateRoll', from:name, items, won}); }
     if (got.length) { markAcct(c.acct, true); c.sendAcct(); }
-    else if (table.length) c.send({t:'feed', m:`📦 ${name}: no tank this time · ${table.join(' · ')}`, c:'#cfd8e3'});
+    else if (table.length && !roll) c.send({t:'feed', m:`📦 ${name}: no tank this time · ${table.join(' · ')}`, c:'#cfd8e3'});
   }
   members(){ const out = []; for (const c of clients) if (c.room === this) out.push(c); return out; }
   seats(){ let n = 0; for (const c of clients) if (c.room === this && c.inGame) n++; return n; }
