@@ -366,6 +366,53 @@
   .uchip i{font-style:normal;cursor:pointer;background:#ee6b6e;color:#fff;border-radius:50%;width:18px;height:18px;display:inline-flex;align-items:center;justify-content:center;font-weight:900}
   .rules{display:block;overflow:auto;background:#eef0f3}
   .rulesBox{max-width:620px;margin:24px auto;padding:0 16px}
+  /* website bits on the login / menu screens */
+  .siteBanner{display:block;margin:0 0 14px;padding:9px 12px;border:4px solid var(--ol);border-radius:10px;color:#2c3037;font-weight:900;font-size:15px;text-decoration:none;text-shadow:none;box-shadow:0 4px 0 rgba(0,0,0,.18)}
+  a.siteBanner:hover{filter:brightness(1.06)}
+  .newsCard{display:flex;gap:10px;align-items:center;text-align:left;background:rgba(255,255,255,.94);border:4px solid var(--ol);border-radius:10px;padding:8px 12px;margin:14px 0 0;color:#2c3037;text-decoration:none;text-shadow:none;box-shadow:0 4px 0 rgba(0,0,0,.18)}
+  .newsCard:hover{transform:translateY(-1px)}
+  .newsCard .ni{font-size:26px}
+  .newsCard b{display:block;font-size:15px;line-height:1.25}
+  .newsCard small{display:block;color:#666c75;font-size:12px;font-weight:700}
+  .siteFoot{margin-top:12px;font-size:14px;line-height:1.9}
+  .siteFoot a{color:#fff;margin:0 7px;white-space:nowrap}
+  /* Tank Developer -> Website */
+  .siteBody{display:grid;grid-template-columns:250px minmax(0,1fr);min-height:0}
+  .siteNav{border-right:3px solid #c5c9d0;overflow:auto;padding:8px 10px 30px;background:#eef0f3}
+  .siteNav .grp{font-size:12px;font-weight:900;color:#6b7078;margin:14px 4px 4px;letter-spacing:1px}
+  #lab .siteNav .it{display:block;width:100%;text-align:left;background:#fff;color:#2c3037;border:2px solid #c5c9d0;border-radius:6px;padding:7px 10px;margin:4px 0;font-weight:800;text-shadow:none;box-shadow:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #lab .siteNav .it small{display:block;font-size:11px;font-weight:600;color:#6b7078}
+  #lab .siteNav .it.on{border-color:#2ea8e6;background:#e8f5fd}
+  #lab .siteNav .it.add{background:#dff3e2;border-style:dashed;color:#2f8f3a}
+  .siteMain{overflow:auto;padding:0 22px 50px}
+  .siteBar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;position:sticky;top:0;background:#e3e6ea;padding:10px 0;z-index:2;border-bottom:3px solid #c5c9d0;margin-bottom:6px}
+  .siteBar .status{margin:0 0 0 6px;font-weight:800}
+  .siteHelp{color:#5b6068;font-size:13px;line-height:1.5;font-weight:500}
+  .sf{display:block;margin:10px 0}
+  .sf>span{display:block;font-size:13px;font-weight:800;color:#4a4e55;margin-bottom:4px}
+  .sf input[type=text],.sf input[type=url],.sf input[type=date],.sf textarea{width:100%;box-sizing:border-box;padding:7px 9px;border:2px solid #9aa0a8;border-radius:6px;font:inherit;font-weight:500;background:#fff;color:#2c3037}
+  .sf input[type=color]{width:70px;height:34px;border:2px solid #9aa0a8;border-radius:6px;padding:1px;background:#fff}
+  .sf textarea{min-height:120px;resize:vertical;line-height:1.5}
+  .sf textarea.body{min-height:340px;font-family:Consolas,"Courier New",monospace;font-size:13px}
+  .sf input,.sf textarea,.linkRow input{text-align:left}
+  .sf small{display:block;color:#6b7078;font-weight:500;margin-top:3px;font-size:12px}
+  .sfRow{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}.sfRow .sf{flex:1;min-width:160px}
+  .sfChk{display:flex;gap:8px;align-items:center;margin:10px 0;font-weight:800;color:#4a4e55}
+  .siteCols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
+  @media (max-width:1100px){ .siteCols{grid-template-columns:1fr} }
+  .mdBar{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:5px}
+  #lab .mdBar button{padding:3px 9px;font-size:13px;background:#7c8189}
+  .prevLbl{font-size:13px;font-weight:800;color:#4a4e55;margin:10px 0 4px}
+  .mdPrev{background:#fff;border:3px solid #383c43;border-radius:10px;padding:14px 18px;font-weight:400;font-size:15px;line-height:1.55;user-select:text;-webkit-user-select:text;overflow-wrap:break-word;min-height:120px}
+  .mdPrev>:first-child{margin-top:0}
+  .mdPrev h2{font-size:24px;margin:.9em 0 .4em}.mdPrev h3{font-size:19px;margin:.9em 0 .4em}.mdPrev h4{font-size:16px;margin:.9em 0 .4em}
+  .mdPrev img{max-width:100%;border-radius:8px;border:2px solid #383c43}
+  .mdPrev a{color:#2ea8e6;font-weight:700}
+  .mdPrev blockquote{margin:10px 0;padding:6px 14px;border-left:5px solid #2ea8e6;background:#f2f4f7}
+  .mdPrev hr{border:0;border-top:3px solid #d5d9df}
+  .mdPrev .vid{position:relative;padding-top:56.25%;margin:10px 0}.mdPrev .vid iframe{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:8px}
+  .linkRow{display:grid;grid-template-columns:150px minmax(0,1fr) auto;gap:8px;align-items:center;margin:6px 0}
+  .linkRow input{padding:6px 8px;border:2px solid #9aa0a8;border-radius:6px;font:inherit;font-weight:500}
   .rulesBox p{color:#5b6068;font-size:13px;line-height:1.5}
   .modal{position:fixed;inset:0;background:rgba(40,44,52,.5);display:flex;align-items:center;justify-content:center}
   .modalBox{background:#eef0f3;border:4px solid var(--ol);border-radius:8px;padding:16px;width:min(620px,92vw)}
@@ -383,6 +430,7 @@
 
 <div id="auth" class="overlay">
   <div class="panel">
+    <div id="authSiteTop"></div>
     <h1>BARREL BRAWL</h1>
     <div class="sub">ARENA TANK BATTLER</div>
     <div class="tabs"><button id="tabLogin" class="tab on" type="button">LOG IN</button><button id="tabSignup" class="tab" type="button">CREATE ACCOUNT</button></div>
@@ -392,11 +440,13 @@
     <div id="authMsg" class="msg"></div>
     <button id="authBtn" type="button">LOG IN</button>
     <div class="note">Your account is saved on the game server, so you can play from any device.</div>
+    <div id="authSiteBot"></div>
   </div>
 </div>
 
 <div id="menu" class="overlay hidden">
   <div class="panel">
+    <div id="menuSiteTop"></div>
     <h1>BARREL BRAWL</h1>
     <div class="sub">ARENA TANK BATTLER</div>
     <div class="menuCard">
@@ -429,6 +479,7 @@
       <b>R</b> save &amp; return to menu (only when out of combat)<br>
       Upgrade your tank at <b>Lvl 15 / 30 / 45 / 55 / 60</b> by clicking the cards (top-left).
     </div>
+    <div id="menuSiteBot"></div>
   </div>
 </div>
 
@@ -561,7 +612,7 @@
 <div id="lab" class="hidden">
   <div class="labTop">
     <div class="labTitle">TANK LAB</div>
-    <div class="labTabs"><button id="labTabTanks" class="on">Tanks</button><button id="labTabFood">Food</button><button id="labTabBoss">Bosses</button><button id="labTabRules">World Rules</button></div>
+    <div class="labTabs"><button id="labTabTanks" class="on">Tanks</button><button id="labTabFood">Food</button><button id="labTabBoss">Bosses</button><button id="labTabRules">World Rules</button><button id="labTabSite">🌐 Website</button></div>
     <div class="grow"></div>
     <div id="labUser"></div>
     <button id="labClose" class="alt">Back to menu</button>
@@ -576,6 +627,7 @@
     <div id="labEdit" class="labEdit"></div>
   </div>
   <div id="labRules" class="labBody rules hidden"><div id="rulesBox" class="rulesBox"></div></div>
+  <div id="labSite" class="siteBody hidden" style="flex:1"><div id="siteNav" class="siteNav"></div><div id="siteMain" class="siteMain"></div></div>
   <div id="labModal" class="modal hidden">
     <div class="modalBox">
       <div id="modalTitle" class="mt">Export</div>
@@ -588,6 +640,7 @@
 
 <div id="netBar" class="netBar hidden"></div>
 
+<script src="site.js"></script>
 <script src="core.js"></script>
 <script>
 (()=>{
@@ -1670,7 +1723,7 @@ function onNet(m){
     case 'custom':
       if (m.full && !isAdmin()) break;
       setCustom(m.data, !!m.full);
-      if (!labEl.classList.contains('hidden') && isAdmin()) { if (labTab === 'tanks') selectTank(labSel && CUSTOM[labSel] ? labSel : null); else if (labTab !== 'rules') { pickWorldSel(labTab); renderList(); renderEditor(); } }
+      if (!labEl.classList.contains('hidden') && isAdmin()) { if (labTab === 'tanks') selectTank(labSel && CUSTOM[labSel] ? labSel : null); else if (labTab !== 'rules' && labTab !== 'site') { pickWorldSel(labTab); renderList(); renderEditor(); } }
       renderTankShop();
       break;
     case 'rules':
@@ -1704,6 +1757,7 @@ function onNet(m){
     case 'plazaMsg': onPlazaMsg(m); break;
     case 'unlock': showUnlock(m); break;
     case 'crateRoll': queueRoll(m); break;
+    case 'site': siteFromServer(m.data); break;
     case 'tradePlayers': TR.players = m.list; renderTrade(); break;
     case 'tradeInvite': showTradeInvite(m); break;
     case 'trade': onTrade(m); break;
@@ -2563,10 +2617,13 @@ function setLabTab(t){
   $('labTabFood').classList.toggle('on', t === 'food');
   $('labTabBoss').classList.toggle('on', t === 'boss');
   $('labTabRules').classList.toggle('on', t === 'rules');
-  $('labTanks').classList.toggle('hidden', t === 'rules');
+  $('labTabSite').classList.toggle('on', t === 'site');
+  $('labTanks').classList.toggle('hidden', t === 'rules' || t === 'site');
   $('labRules').classList.toggle('hidden', t !== 'rules');
+  $('labSite').classList.toggle('hidden', t !== 'site');
   $('prevFire').classList.toggle('hidden', t !== 'tanks');
   if (t === 'rules') renderRules();
+  else if (t === 'site') renderSiteEditor();
   else if (t === 'tanks') selectTank(labSel && CUSTOM[labSel] && !CUSTOM[labSel].kind ? labSel : null);
   else { pickWorldSel(t); prev.bt = []; renderList(); renderEditor(); renderWorldInfo(); }
 }
@@ -2983,6 +3040,7 @@ $('modalImport').addEventListener('click', () => {
 });
 $('labTabTanks').addEventListener('click', () => setLabTab('tanks'));
 $('labTabRules').addEventListener('click', () => setLabTab('rules'));
+$('labTabSite').addEventListener('click', () => setLabTab('site'));
 $('labTabFood').addEventListener('click', () => setLabTab('food'));
 $('labTabBoss').addEventListener('click', () => setLabTab('boss'));
 $('labClose').addEventListener('click', () => { pruneFresh(null); saveCustom(); showMenu(); });
@@ -3138,6 +3196,182 @@ function showUnlock(m){
   clearTimeout(unlockT); unlockT = setTimeout(() => $('unlockPop').classList.add('hidden'), 7000);
 }
 $('unlockOk').addEventListener('click', () => $('unlockPop').classList.add('hidden'));
+
+// ======================================================================
+//  WEBSITE  (banner, latest news and links on the login / menu screens + the Website editor in the Lab)
+// ======================================================================
+let SITE = null, siteDraft = null, siteDirty = false, siteSel = {k:'basics'}, siteMsg = null;
+const SL = window.SITE_LIB;
+const clone = o => JSON.parse(JSON.stringify(o));
+function loadSite(){ fetch('/site.json', {cache:'no-store'}).then(r => r.json()).then(siteFromServer).catch(() => {}); }
+function siteFromServer(s){
+  if (!s || typeof s !== 'object') return;
+  SITE = s; renderSiteBits();
+  if (!siteDirty) { siteDraft = clone(s); if (labTab === 'site' && !labEl.classList.contains('hidden')) renderSiteEditor(); }
+}
+function renderSiteBits(){
+  const S = SITE; if (!S) return;
+  document.title = S.name + (S.tagline ? ' · ' + S.tagline : '');
+  for (const id of ['auth', 'menu']) {
+    const top = $(id + 'SiteTop'), bot = $(id + 'SiteBot'), panel = top.parentNode;
+    panel.querySelector('h1').textContent = S.name.toUpperCase();
+    panel.querySelector('.sub').textContent = (S.tagline || '').toUpperCase();
+    top.textContent = ''; bot.textContent = '';
+    if (S.banner.on && S.banner.text) {
+      const b = el(S.banner.link ? 'a' : 'div', {class:'siteBanner'}, S.banner.text);
+      if (S.banner.link) b.href = S.banner.link;
+      b.style.background = S.banner.color; top.append(b);
+    }
+    const latest = S.news.slice().sort((a, b) => b.date.localeCompare(a.date))[0];
+    if (latest) bot.append(el('a', {class:'newsCard', href:'/news/' + latest.id}, el('span', {class:'ni'}, '📰'), el('span', null, el('b', null, latest.title), el('small', null, 'NEWS · ' + SL.fmtDate(latest.date) + ' · read more'))));
+    const foot = el('div', {class:'siteFoot help'});
+    foot.append(el('a', {href:'/news'}, 'News'));
+    for (const p of S.pages) foot.append(el('a', {href:'/' + p.slug}, p.title));
+    for (const l of S.links) foot.append(el('a', {href:l.url, target:'_blank', rel:'noopener'}, l.label));
+    bot.append(foot);
+  }
+}
+function siteEdited(){ siteDirty = true; siteMsg = null; const st = $('siteStatus'); if (st) { st.textContent = '● Unsaved changes'; st.className = 'status warn'; } }
+// one text / long-text field bound to the draft
+function sfField(label, get, set, o){
+  o = o || {};
+  const i = o.area ? el('textarea', {spellcheck:true, maxLength:o.max || 300}) : el('input', {type:o.type || 'text', maxLength:o.max || 200, placeholder:o.ph || '', spellcheck:o.type !== 'url'});
+  i.value = get() || '';
+  i.addEventListener('input', () => { set(i.value); siteEdited(); if (o.onInput) o.onInput(i.value); });
+  return el('label', {class:'sf'}, el('span', null, label), i, o.help ? el('small', null, o.help) : null);
+}
+// the big writing box: formatting buttons + live preview of how it looks on the website
+function bodyEditor(get, set){
+  const ta = el('textarea', {class:'body', spellcheck:true, maxLength:SL.LIM.body});
+  ta.value = get() || '';
+  const prev = el('div', {class:'mdPrev'});
+  const upd = () => { prev.innerHTML = SL.md(ta.value) || '<p style="color:#999">Nothing written yet.</p>'; };   // md() escapes everything first
+  ta.addEventListener('input', () => { set(ta.value); siteEdited(); upd(); });
+  const put = (before, after, ph, block) => () => {
+    const s = ta.selectionStart, e = ta.selectionEnd, sel = ta.value.slice(s, e) || ph;
+    const pre = block && s > 0 && ta.value[s - 1] !== '\n' ? '\n' : '';
+    ta.setRangeText(pre + before + sel + after + (block ? '\n' : ''), s, e, 'end');
+    ta.focus(); ta.dispatchEvent(new Event('input'));
+  };
+  const B = (label, title, fn) => el('button', {type:'button', title, onclick:fn}, label);
+  const bar = el('div', {class:'mdBar'},
+    B('B', 'Bold', put('**', '**', 'bold text')), B('I', 'Italic', put('*', '*', 'italic text')),
+    B('H1', 'Big heading', put('# ', '', 'Heading', true)), B('H2', 'Heading', put('## ', '', 'Heading', true)),
+    B('• List', 'Bullet list', put('- ', '', 'List item', true)), B('1. List', 'Numbered list', put('1. ', '', 'First step', true)),
+    B('🔗 Link', 'Link', put('[', '](https://)', 'link text')), B('🖼 Picture', 'Picture from a web address', put('![', '](https://)', 'picture')),
+    B('▶ YouTube', 'YouTube video (paste the link)', put('', '', 'https://www.youtube.com/watch?v=', true)),
+    B('❝ Quote', 'Quote', put('> ', '', 'Quote', true)), B('— Line', 'Divider line', put('---', '', '', true)));
+  upd();
+  return el('div', {class:'siteCols'},
+    el('div', null, el('label', {class:'sf'}, el('span', null, 'Text'), bar, ta,
+      el('small', null, '# Heading · **bold** · *italic* · - list · [link](https://...) · ![picture](https://...) · a YouTube link on its own line shows the video · empty line = new paragraph'))),
+    el('div', null, el('div', {class:'prevLbl'}, 'PREVIEW (how it looks on the website)'), prev));
+}
+function renderSiteEditor(){
+  if (!siteDraft) siteDraft = clone(SITE || SL.cleanSite(SL.DEFAULT_SITE));
+  const D = siteDraft, nav = $('siteNav'), main = $('siteMain');
+  if (siteSel.k === 'news' && !D.news[siteSel.i]) siteSel = {k:'basics'};
+  if (siteSel.k === 'page' && !D.pages[siteSel.i]) siteSel = {k:'basics'};
+  const same = s => s.k === siteSel.k && s.i === siteSel.i;
+  const go = s => () => { siteSel = s; renderSiteEditor(); };
+  const item = (label, s, sub) => el('button', {class:'it' + (same(s) ? ' on' : ''), type:'button', onclick:go(s)}, label, sub ? el('small', null, sub) : null);
+  const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+  nav.textContent = '';
+  nav.append(el('div', {class:'grp'}, 'WEBSITE'), item('⚙ Basics', {k:'basics'}, 'Name, description, address'), item('📢 Banner & links', {k:'banner'}, 'Announcement bar, Discord…'));
+  nav.append(el('div', {class:'grp'}, 'NEWS POSTS'));
+  D.news.map((n, i) => i).sort((a, b) => (D.news[b].date || '').localeCompare(D.news[a].date || '')).forEach(i => nav.append(item('📰 ' + (D.news[i].title || 'Untitled'), {k:'news', i}, D.news[i].date)));
+  nav.append(el('button', {class:'it add', type:'button', onclick:() => {
+    if (D.news.length >= SL.LIM.news) return;
+    D.news.push({id:'', title:'New update', date:today(), image:'', body:'Write about the update here.\n\n- What is new\n- What changed'});
+    siteSel = {k:'news', i:D.news.length - 1}; siteEdited(); renderSiteEditor();
+  }}, '+ New post'));
+  nav.append(el('div', {class:'grp'}, 'PAGES'));
+  D.pages.forEach((p, i) => nav.append(item('📄 ' + (p.title || 'Page'), {k:'page', i}, '/' + (p.slug || SL.slugify(p.title)) + (p.nav ? ' · top menu' : ''))));
+  nav.append(el('button', {class:'it add', type:'button', onclick:() => {
+    if (D.pages.length >= SL.LIM.pages) return;
+    D.pages.push({slug:'', title:'New page', nav:true, body:'# New page\n\nWrite something here.'});
+    siteSel = {k:'page', i:D.pages.length - 1}; siteEdited(); renderSiteEditor();
+  }}, '+ New page'));
+
+  main.textContent = '';
+  const status = el('div', {id:'siteStatus', class:'status'});
+  if (siteMsg) { status.textContent = siteMsg[0]; status.className = 'status ' + siteMsg[1]; }
+  else if (siteDirty) { status.textContent = '● Unsaved changes'; status.className = 'status warn'; }
+  else { status.textContent = '✓ Everything is live'; status.className = 'status ok'; }
+  const viewUrl = siteSel.k === 'news' ? (D.news[siteSel.i].id ? '/news/' + D.news[siteSel.i].id : '/news') : siteSel.k === 'page' ? '/' + (D.pages[siteSel.i].slug || '') : '/news';
+  main.append(el('div', {class:'siteBar'},
+    el('button', {type:'button', onclick:() => {
+      if (!NET.open) { siteMsg = ['Not connected to the server.', 'err']; return renderSiteEditor(); }
+      send({t:'site', data:D}); siteDirty = false; siteMsg = ['✓ Saved! It is live on the website for everyone.', 'ok']; renderSiteEditor();
+    }}, '💾 Save website'),
+    el('button', {class:'grey', type:'button', onclick:() => window.open(viewUrl, '_blank')}, '↗ View on website'),
+    el('button', {class:'grey', type:'button', disabled:!siteDirty, onclick:async () => {
+      if (!(await askConfirm('Throw away the changes you have not saved?', {ok:'DISCARD', danger:true}))) return;
+      siteDraft = clone(SITE); siteDirty = false; siteMsg = null; renderSiteEditor();
+    }}, 'Discard changes'),
+    status));
+
+  if (siteSel.k === 'basics') {
+    main.append(el('div', {class:'sec'}, 'BASICS'),
+      el('p', {class:'siteHelp'}, 'The website is made from what you write here. Edit anything, press 💾 Save website, and it changes for everyone straight away, on every server.'),
+      el('div', {class:'sfRow'},
+        sfField('Game name', () => D.name, v => { D.name = v; }, {max:40}),
+        sfField('Tagline (under the name)', () => D.tagline, v => { D.tagline = v; }, {max:60})),
+      sfField('Description', () => D.description, v => { D.description = v; }, {area:true, max:300, help:'Shown on Google and when someone shares a link to the game. One or two sentences.'}),
+      sfField('Website address', () => D.url, v => { D.url = v.trim(); }, {type:'url', ph:'https://barrelbrawl.io', help:'Your own domain once you have one. Used for Google and share links. Leave it empty until then.'}),
+      sfField('Share picture (web address of an image)', () => D.image, v => { D.image = v.trim(); }, {type:'url', ph:'https://...', help:'The big picture shown when the link is shared on Discord, X, etc. About 1200 × 630 looks best.'}),
+      (() => { const c = el('input', {type:'color', value:/^#[0-9a-f]{6}$/i.test(D.accent) ? D.accent : '#2ea8e6'}); c.addEventListener('input', () => { D.accent = c.value; siteEdited(); }); return el('label', {class:'sf'}, el('span', null, 'Website colour (links and highlights)'), c); })(),
+      sfField('Footer text', () => D.footer, v => { D.footer = v; }, {max:200}));
+  } else if (siteSel.k === 'banner') {
+    const b = D.banner;
+    const on = el('input', {type:'checkbox', checked:!!b.on}); on.addEventListener('change', () => { b.on = on.checked; siteEdited(); });
+    const c = el('input', {type:'color', value:b.color || '#ffd166'}); c.addEventListener('input', () => { b.color = c.value; siteEdited(); });
+    main.append(el('div', {class:'sec'}, 'ANNOUNCEMENT BANNER'),
+      el('p', {class:'siteHelp'}, 'A bar across the top of every website page and the game menu. Good for events, new updates or a Discord invite.'),
+      el('label', {class:'sfChk'}, on, 'Show the banner'),
+      sfField('Banner text', () => b.text, v => { b.text = v; }, {max:200, ph:'🎉 Double gems weekend is ON!'}),
+      el('div', {class:'sfRow'},
+        sfField('Link when clicked (optional)', () => b.link, v => { b.link = v.trim(); }, {type:'url', ph:'/news/your-post or https://...'}),
+        el('label', {class:'sf', style:'flex:0'}, el('span', null, 'Colour'), c)));
+    main.append(el('div', {class:'sec'}, 'LINKS (FOOTER)'), el('p', {class:'siteHelp'}, 'Discord, YouTube, TikTok… shown at the bottom of the website and the game menu. Up to 8.'));
+    D.links.forEach((l, i) => {
+      const a = el('input', {type:'text', value:l.label, placeholder:'Discord', maxLength:30}), u = el('input', {type:'text', value:l.url, placeholder:'https://discord.gg/...', maxLength:200});
+      a.addEventListener('input', () => { l.label = a.value; siteEdited(); }); u.addEventListener('input', () => { l.url = u.value.trim(); siteEdited(); });
+      main.append(el('div', {class:'linkRow'}, a, u, el('button', {class:'red', type:'button', onclick:() => { D.links.splice(i, 1); siteEdited(); renderSiteEditor(); }}, '✕')));
+    });
+    if (D.links.length < SL.LIM.links) main.append(el('button', {type:'button', onclick:() => { D.links.push({label:'', url:''}); siteEdited(); renderSiteEditor(); }}, '+ Add link'));
+  } else if (siteSel.k === 'news') {
+    const n = D.news[siteSel.i];
+    main.append(el('div', {class:'sec'}, 'NEWS POST'),
+      el('div', {class:'sfRow'},
+        sfField('Title', () => n.title, v => { n.title = v; }, {max:80}),
+        sfField('Date', () => n.date, v => { n.date = v; }, {type:'date'})),
+      sfField('Top picture (optional, web address of an image)', () => n.image, v => { n.image = v.trim(); }, {type:'url', ph:'https://...'}),
+      bodyEditor(() => n.body, v => { n.body = v; }),
+      el('div', {class:'acts', style:'margin-top:14px'}, el('button', {class:'red', type:'button', onclick:async () => {
+        if (!(await askConfirm(`Delete the post "${n.title}"? It goes away for good once you save.`, {ok:'DELETE', danger:true}))) return;
+        D.news.splice(siteSel.i, 1); siteSel = {k:'basics'}; siteEdited(); renderSiteEditor();
+      }}, 'Delete post')));
+  } else if (siteSel.k === 'page') {
+    const p = D.pages[siteSel.i], i = siteSel.i;
+    const nv = el('input', {type:'checkbox', checked:!!p.nav}); nv.addEventListener('change', () => { p.nav = nv.checked; siteEdited(); });
+    const move = d => () => { const j = i + d; if (j < 0 || j >= D.pages.length) return; [D.pages[i], D.pages[j]] = [D.pages[j], D.pages[i]]; siteSel = {k:'page', i:j}; siteEdited(); renderSiteEditor(); };
+    main.append(el('div', {class:'sec'}, 'PAGE'),
+      el('div', {class:'sfRow'},
+        sfField('Title', () => p.title, v => { p.title = v; }, {max:80}),
+        sfField('Address', () => p.slug, v => { p.slug = SL.slugify(v); }, {max:40, help:'yoursite.com/' + (p.slug || 'address') + ' (letters, numbers and dashes)'})),
+      el('label', {class:'sfChk'}, nv, 'Show in the top menu (otherwise it is only in the footer)'),
+      bodyEditor(() => p.body, v => { p.body = v; }),
+      el('div', {class:'acts', style:'margin-top:14px;display:flex;gap:8px'},
+        el('button', {class:'grey', type:'button', disabled:i === 0, onclick:move(-1)}, '↑ Move up'),
+        el('button', {class:'grey', type:'button', disabled:i === D.pages.length - 1, onclick:move(1)}, '↓ Move down'),
+        el('button', {class:'red', type:'button', onclick:async () => {
+          if (!(await askConfirm(`Delete the page "${p.title}"? It goes away for good once you save.`, {ok:'DELETE', danger:true}))) return;
+          D.pages.splice(i, 1); siteSel = {k:'basics'}; siteEdited(); renderSiteEditor();
+        }}, 'Delete page')));
+  }
+}
+loadSite();
 
 // ---- crate roll: a case-opening reel of everything the food can drop, landing on what you got
 const rarityCol = p => p >= 50 ? '#9fb3c8' : p >= 20 ? '#5fd35f' : p >= 8 ? '#3aa0ff' : p >= 3 ? '#b25cff' : p >= 1 ? '#ff4fa0' : '#ffd166';
@@ -3921,7 +4155,7 @@ function frame(now){
     player.angle = aimAt(player.angle, W / 2 + (player.x - cam.x) * cam.zoom, H / 2 + (player.y - cam.y) * cam.zoom);
   }
   try {
-    if (!labEl.classList.contains('hidden')) { if (labTab !== 'rules') drawPreview(now); }
+    if (!labEl.classList.contains('hidden')) { if (labTab !== 'rules' && labTab !== 'site') drawPreview(now); }
     else if (shopEl.classList.contains('hidden')) draw();
   } finally {
     if (savedAng !== null && player) player.angle = savedAng;

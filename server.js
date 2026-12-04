@@ -39,6 +39,7 @@ const MAX_MSG = 4 * 1024 * 1024;   // biggest message accepted (Lab uploads)
 const CORE_SRC = fs.readFileSync(path.join(PUB, 'core.js'), 'utf8');
 const makeWorld = () => new Function(CORE_SRC + '\n;return coreApi();')();
 const REF = makeWorld();           // used for data checks (skins, crates, rules)
+const SITE = require('./public/site.js');   // website content: pages, news, banner (edited in Tank Developer -> Website)
 const ADMIN_KEY = REF.ADMIN_KEY;
 
 // ======================================================================
@@ -67,7 +68,7 @@ const SERVER = {
   kind:process.env.SERVER_KIND === 'home' ? 'home' : 'cloud',
 };
 // FILE mode: everything lives here. UPSTASH mode: accounts are a cache of the ones used on this server.
-let db = {accounts:{}, sessions:{}, custom:{}, rules:{}, friends:{}, rap:{}};
+let db = {accounts:{}, sessions:{}, custom:{}, rules:{}, friends:{}, rap:{}, site:null};
 async function kv(cmd){
   const r = await fetch(KV_URL, {method:'POST', headers:{Authorization:'Bearer ' + KV_TOKEN, 'Content-Type':'application/json'}, body:JSON.stringify(cmd)});
   const body = await r.json().catch(() => ({}));
@@ -112,7 +113,8 @@ async function loadDb(){
     for (const t in db.sessions) if (!db.sessions[t] || db.sessions[t].exp < now()) delete db.sessions[t];
     console.log('Saving to ' + DB_FILE);
   } else {
-    let [cs, rs, ver] = await kvRetry(['MGET', P + 'custom', P + 'rules', P + 'ver']);
+    let [cs, rs, ver, ss] = await kvRetry(['MGET', P + 'custom', P + 'rules', P + 'ver', P + 'site']);
+    db.site = ss ? JSON.parse(ss) : null;
     if (cs === null && rs === null) {
       // first start with shared saving: move the old save (one big entry, or a local file) across
       const oldRaw = await kvRetry(['GET', OLD_KV_KEY]);
@@ -133,6 +135,7 @@ async function loadDb(){
   }
   db.custom = REF.cleanCustom(db.custom, true);
   db.rules = REF.cleanRules(db.rules);
+  db.site = SITE.cleanSite(db.site || SITE.DEFAULT_SITE);
   REF.setCustom(db.custom, false); REF.applyRules(db.rules);
   if (!db.rap || typeof db.rap !== 'object') db.rap = {};
   if (useKv) await loadRap();
@@ -184,7 +187,7 @@ async function flushKv(){
       if (args.length) await kv(['MSET', ...args]);
     }
     if (shared) {
-      await kv(['MSET', P + 'custom', JSON.stringify(db.custom), P + 'rules', JSON.stringify(db.rules)]);
+      await kv(['MSET', P + 'custom', JSON.stringify(db.custom), P + 'rules', JSON.stringify(db.rules), P + 'site', JSON.stringify(db.site)]);
       sharedVer = +(await kv(['INCR', P + 'ver'])) || sharedVer;
     }
   } catch (e) {
@@ -291,8 +294,11 @@ async function pollShared(){
   try {
     const ver = +(await kv(['GET', P + 'ver'])) || 0;
     if (ver <= sharedVer || kvBusy || sharedDirty) return;
-    const [cs, rs] = await kv(['MGET', P + 'custom', P + 'rules']);
+    const [cs, rs, ss] = await kv(['MGET', P + 'custom', P + 'rules', P + 'site']);
     sharedVer = ver;
+    const siteJson = JSON.stringify(db.site);
+    db.site = SITE.cleanSite(ss ? JSON.parse(ss) : SITE.DEFAULT_SITE);
+    if (JSON.stringify(db.site) !== siteJson) { gameHtml = null; for (const c of clients) c.send({t:'site', data:db.site}); }
     db.custom = REF.cleanCustom(cs ? JSON.parse(cs) : {}, true);
     db.rules = REF.cleanRules(rs ? JSON.parse(rs) : {});
     for (const r of rooms) { r.w.applyRules(db.rules); r.w.setCustom(db.custom, false); }
@@ -488,6 +494,42 @@ class Sock {
 // ======================================================================
 //  WEB SERVER (static files + WebSocket upgrade)
 // ======================================================================
+// ---- the website: game page (with the site's title / description), news, pages, sitemap
+let gameHtml = null;   // index.html with the website's meta tags filled in (rebuilt when the content changes)
+function siteBase(req){
+  if (db.site.url) return db.site.url;
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost').split(',')[0].trim().replace(/[^a-z0-9.:-]/gi, '');
+  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https' || /onrender\.com$|trycloudflare\.com$/.test(host) ? 'https' : 'http';
+  return proto + '://' + host;
+}
+function sendPage(req, res, code, type, body, cache){
+  res.writeHead(code, {'Content-Type':type, 'Cache-Control':cache || 'no-cache', 'X-Content-Type-Options':'nosniff'});
+  res.end(req.method === 'HEAD' ? undefined : body);
+}
+function siteRoute(req, res, url){
+  const S = db.site, H = 'text/html; charset=utf-8';
+  if (url === '/' || url === '/index.html' || url === '/play') {
+    if (!gameHtml) {
+      const raw = fs.readFileSync(path.join(PUB, 'index.html'), 'utf8');
+      gameHtml = raw.replace('<title>Barrel Brawl</title>', () => SITE.gameHead(S)).replace('<canvas id="c"></canvas>', () => SITE.gameNoscript(S) + '\n<canvas id="c"></canvas>');
+    }
+    sendPage(req, res, 200, H, gameHtml); return true;
+  }
+  if (url === '/site.json') { sendPage(req, res, 200, 'application/json', JSON.stringify(S)); return true; }
+  if (url === '/news' || url === '/news/') { sendPage(req, res, 200, H, SITE.pageNews(S)); return true; }
+  let m = /^\/news\/([a-z0-9-]+)\/?$/.exec(url);
+  if (m) { const n = S.news.find(x => x.id === m[1]); if (n) { sendPage(req, res, 200, H, SITE.pagePost(S, n)); return true; } }
+  m = /^\/([a-z0-9-]+)\/?$/.exec(url);
+  if (m) { const p = S.pages.find(x => x.slug === m[1]); if (p) { sendPage(req, res, 200, H, SITE.pagePage(S, p)); return true; } }
+  if (url === '/sitemap.xml') { sendPage(req, res, 200, 'application/xml; charset=utf-8', SITE.sitemap(S, siteBase(req))); return true; }
+  if (url === '/news.xml') { sendPage(req, res, 200, 'application/rss+xml; charset=utf-8', SITE.rss(S, siteBase(req))); return true; }
+  if (url === '/robots.txt') { sendPage(req, res, 200, 'text/plain', 'User-agent: *\nAllow: /\nSitemap: ' + siteBase(req) + '/sitemap.xml\n'); return true; }
+  return false;
+}
+function notFound(req, res){
+  const S = db.site;
+  sendPage(req, res, 404, 'text/html; charset=utf-8', SITE.pagePage(S, {slug:'404', title:'Page not found', body:"# Page not found\n\nThat page doesn't exist (any more).\n\n[Go to the news](/news) or jump straight into the game."}));
+}
 const TYPES = {'.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.css':'text/css', '.png':'image/png', '.ico':'image/x-icon', '.svg':'image/svg+xml', '.json':'application/json'};
 const server = http.createServer((req, res) => {
   const url = decodeURIComponent((req.url || '/').split('?')[0]);
@@ -499,10 +541,11 @@ const server = http.createServer((req, res) => {
     return;
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); res.end(); return; }
+  try { if (siteRoute(req, res, url)) return; } catch (e) { console.error('Website page failed:', e.message); res.writeHead(500); res.end('Something went wrong'); return; }
   const file = path.normalize(path.join(PUB, url === '/' ? 'index.html' : url));
   if (!file.startsWith(PUB + path.sep)) { res.writeHead(403); res.end(); return; }
   fs.readFile(file, (err, data) => {
-    if (err) { res.writeHead(404, {'Content-Type':'text/plain'}); res.end('Not found'); return; }
+    if (err) { notFound(req, res); return; }
     res.writeHead(200, {'Content-Type':TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control':'no-cache', 'X-Content-Type-Options':'nosniff'});
     res.end(req.method === 'HEAD' ? undefined : data);
   });
@@ -1257,13 +1300,20 @@ function handle(c, m){
     case 'rules':
       if (!c.admin) return;
       return applyRulesAll(m.data);
+    case 'site':
+      if (!c.admin) return;
+      db.site = SITE.cleanSite(m.data); gameHtml = null; markShared();
+      for (const o of clients) o.send({t:'site', data:db.site});
+      console.log('Website content updated');
+      return;
     case 'backup':
       if (!c.admin) return;
-      return c.send({t:'backup', data:{game:'barrel-brawl', v:2, saved:new Date().toISOString(), custom:db.custom, rules:db.rules}});
+      return c.send({t:'backup', data:{game:'barrel-brawl', v:3, saved:new Date().toISOString(), custom:db.custom, rules:db.rules, site:db.site}});
     case 'restore':
       if (!c.admin || !m.data || typeof m.data !== 'object') return;
       applyRulesAll(m.data.rules || {});
       applyCustom(m.data.custom || {}, null);
+      if (m.data.site) { db.site = SITE.cleanSite(m.data.site); gameHtml = null; markShared(); for (const o of clients) o.send({t:'site', data:db.site}); }
       return c.send({t:'restored'});
   }
 }
