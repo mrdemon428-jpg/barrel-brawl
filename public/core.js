@@ -72,7 +72,7 @@ const RULE_DEFS = [
   {key:'sRegen', label:'Health Regen: +% of max health healed per second', min:0, max:3,   step:0.05, def:0.6},
   {key:'sHp',    label:'Health: + max health',                             min:0, max:60,  step:1,    def:13},
   {key:'sBody',  label:'Body Damage: + ramming damage',                    min:0, max:4,   step:0.05, def:0.65},
-  {key:'sRange', label:'Range: +% bullet range',                           min:0, max:40,  step:0.5,  def:8},
+  {key:'sRange', label:'Range: bullet range scaling',                     min:0, max:40,  step:0.5,  def:8},
   {key:'sPen',   label:'Bullet Penetration: +% bullet toughness',          min:0, max:100, step:1,    def:25},
   {key:'sDmg',   label:'Damage: +% damage',                                min:0, max:60,  step:0.5,  def:15},
   {key:'sRate',  label:'Fire Rate: −% reload time',                        min:0, max:12,  step:0.25, def:4.5},
@@ -400,7 +400,8 @@ function getMods(t){
   const s = {range:st.range * m.range, pen:st.pen * m.pen, dmg:st.dmg * m.dmg, rate:st.rate * m.rate};
   return {
     dmg:(1 + R.sDmg / 100 * s.dmg) * (t.bossMul ? t.bossMul.dmg : 1), pen:1 + R.sPen / 100 * s.pen, reload:Math.max(0.15, 1 - R.sRate / 100 * s.rate),
-    life:1 + R.sRange / 100 * s.range, bspd:1 + R.sRange / 400 * s.range,
+    // each Range point adds 1.6x the rule's % to bullet lifetime (was 1x) and 0.625x to bullet speed (was 0.25x)
+    life:1 + R.sRange * 1.6 / 100 * s.range, bspd:1 + R.sRange / 160 * s.range,
     // Fire Rate powers up flame afterburn (damage and how long it lasts)
     burn:1 + 0.06 * s.rate, burnTime:1 + 0.15 * s.rate, flameSize:1 + R.sPen / 800 * s.pen,
     mineSpd:1 + R.sRange / 240 * s.range, mineLife:1 + R.sRange / 150 * s.range,
