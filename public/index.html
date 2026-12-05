@@ -2806,7 +2806,7 @@ function renderEditor(){
     if (ps.value !== d.parent) { d.parent = 'default'; ps.value = 'default'; }
     ps.addEventListener('change', () => { d.parent = ps.value; onEdit(false); });
     E.append(ps);
-    E.append(numField({label:'Unlock level', min:1, max:60, step:1}, () => d.tier, v => { d.tier = v; onEdit(false); }));
+    E.append(numField({label:'Unlock level', min:1, max:300, step:1}, () => d.tier, v => { d.tier = v; onEdit(false); }));
     // drop: get this tank by killing a shape / Lab food / boss
     const dropOf = () => (d.drop && typeof d.drop === 'object' ? d.drop : (d.drop = {from:'', chance:5}));
     const curFrom = d.drop && d.drop.from || '';

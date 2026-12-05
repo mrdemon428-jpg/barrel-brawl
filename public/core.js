@@ -1503,7 +1503,7 @@ function compileDef(d){
   // zero barrels is allowed: a pure rammer
   const sm = {}, rawSm = d.statMul && typeof d.statMul === 'object' ? d.statMul : {};
   for (const k in NO_STATMUL) sm[k] = n(rawSm[k], 0, 5, 1);
-  return {statMul:sm, acc:compileAcc(d.acc),name:String(d.name || 'Custom').slice(0, 20) || 'Custom', tier:Math.round(n(d.tier, 1, 60, 15)), reload:n(d.reload, 0.05, 8, 0.6),
+  return {statMul:sm, acc:compileAcc(d.acc),name:String(d.name || 'Custom').slice(0, 20) || 'Custom', tier:Math.round(n(d.tier, 1, 300, 15)), reload:n(d.reload, 0.05, 8, 0.6),
     flameRate:n(d.flameRate, 0.02, 0.3, 0.045), maxMines:Math.round(n(d.maxMines, 1, 60, 12)), fov:n(d.fov, 0.6, 2, 1), spd:n(d.spd, 0.3, 2.5, 1),
     size:n(d.size, 0.5, 2.5, 1), hpMul:n(d.hpMul, 0.25, 5, 1), bodyMul:n(d.bodyMul, 0, 10, 1), barrels, custom:true, ...tankExtras(d)};
 }
