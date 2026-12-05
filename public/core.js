@@ -400,8 +400,8 @@ function getMods(t){
   const s = {range:st.range * m.range, pen:st.pen * m.pen, dmg:st.dmg * m.dmg, rate:st.rate * m.rate};
   return {
     dmg:(1 + R.sDmg / 100 * s.dmg) * (t.bossMul ? t.bossMul.dmg : 1), pen:1 + R.sPen / 100 * s.pen, reload:Math.max(0.15, 1 - R.sRate / 100 * s.rate),
-    // each Range point adds 1.6x the rule's % to bullet lifetime (was 1x) and 0.625x to bullet speed (was 0.25x)
-    life:1 + R.sRange * 1.6 / 100 * s.range, bspd:1 + R.sRange / 160 * s.range,
+    // Range: at 7 points with the default 8 rule -> bullets fly x2.1 as long and x1.6 as fast (the rule scales this up/down)
+    life:1 + 1.1 * R.sRange / 56 * s.range, bspd:1 + 0.6 * R.sRange / 56 * s.range,
     // Fire Rate powers up flame afterburn (damage and how long it lasts)
     burn:1 + 0.06 * s.rate, burnTime:1 + 0.15 * s.rate, flameSize:1 + R.sPen / 800 * s.pen,
     mineSpd:1 + R.sRange / 240 * s.range, mineLife:1 + R.sRange / 150 * s.range,
