@@ -116,6 +116,7 @@ Remove-Item $env:STOP_FILE -ErrorAction SilentlyContinue
 $node = $null
 try {
   $node = Start-Process -FilePath (Get-Command node).Source -ArgumentList 'server.js' -NoNewWindow -PassThru
+  $null = $node.Handle   # keeps the exit code readable after it stops
   $checked = Get-Date
   while (-not $node.HasExited) {
     Start-Sleep -Seconds 5
