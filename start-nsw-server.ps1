@@ -3,7 +3,10 @@
 #  Double-click start-nsw-server.bat (it runs this). Keep the window open while people play;
 #  close it (or press Ctrl+C) to switch the server off.
 #  It gets a free public https link from Cloudflare and adds itself to the in-game server list.
+#  -Forever (used by the .bat): never waits for a key press, and stops (so the .bat starts it again)
+#  when the Cloudflare link drops or a game update is out and nobody is playing.
 # ======================================================================
+param([switch]$Forever)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 # an unusual port, so it never clashes with other programs on this PC (next free one is used if taken)
@@ -11,14 +14,14 @@ $Port = 47010
 while (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) { $Port++ }
 $Host.UI.RawUI.WindowTitle = 'Barrel Brawl - NSW server'
 function Say($text, $color) { if ($color) { Write-Host $text -ForegroundColor $color } else { Write-Host $text } }
-function Stop-WithMessage($text) { Say $text 'Red'; Read-Host 'Press Enter to close'; exit 1 }
+function Stop-WithMessage($text) { Say $text 'Red'; if (-not $Forever) { Read-Host 'Press Enter to close' }; exit 1 }
 # pick up programs installed since this window opened
 $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
 
 # 0. Get the newest version of the game from GitHub (same code as the cloud servers)
 if ((Test-Path '.git') -and (Get-Command git -ErrorAction SilentlyContinue)) {
   Say 'Checking for game updates...'
-  git pull --ff-only --quiet 2>$null
+  try { git pull --ff-only --quiet 2>$null } catch { }
   if ($LASTEXITCODE -ne 0) { Say 'Could not update (no internet, or files were changed here). Using this copy.' 'Yellow' }
 }
 
@@ -92,9 +95,45 @@ Say '  NSW server is ONLINE' 'Green'
 Say "  Link for other players: $url" 'Green'
 Say "  YOU on this PC (zero lag):  http://127.0.0.1:$Port" 'Cyan'
 Say '  It shows up in everyone''s SERVERS list. Keep this window open while people play.'
-Say '  Close this window (or press Ctrl+C) to switch it off.'
+Say '  Close this window to switch it off.'
+if ($Forever) { Say '  It restarts by itself if it crashes, if the link drops, or for game updates.' }
 Say ''
-try { node server.js }
+# is there a newer version of the game on GitHub? (checked every 10 minutes)
+function Test-Update {
+  if (-not (Test-Path '.git') -or -not (Get-Command git -ErrorAction SilentlyContinue)) { return $false }
+  try {
+    git fetch --quiet 2>$null
+    if ($LASTEXITCODE -ne 0) { return $false }
+    return ((git rev-parse HEAD) -ne (git rev-parse '@{u}'))
+  } catch { return $false }
+}
+function Get-Online {
+  try { $h = (Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:$Port/health" -TimeoutSec 5).Content; if ($h -match 'ok (\d+) online') { return [int]$Matches[1] } } catch { }
+  return -1
+}
+$env:STOP_FILE = Join-Path $env:TEMP "barrel-brawl-stop-$Port"
+Remove-Item $env:STOP_FILE -ErrorAction SilentlyContinue
+$node = $null
+try {
+  $node = Start-Process -FilePath (Get-Command node).Source -ArgumentList 'server.js' -NoNewWindow -PassThru
+  $checked = Get-Date
+  while (-not $node.HasExited) {
+    Start-Sleep -Seconds 5
+    if ($tunnel.HasExited) { Say 'The Cloudflare link dropped. Restarting to get a new one...' 'Yellow'; break }
+    if ($Forever -and ((Get-Date) - $checked).TotalMinutes -ge 10) {
+      $checked = Get-Date
+      if ((Test-Update) -and (Get-Online) -eq 0) { Say 'A game update is out and nobody is on. Restarting to install it...' 'Yellow'; break }
+    }
+  }
+  if ($node.HasExited) { Say "The game server stopped (code $($node.ExitCode))." 'Yellow' }
+}
 finally {
+  if ($node -and -not $node.HasExited) {
+    # ask the game server to save and stop by itself (it watches for this file), then make sure it is gone
+    New-Item -ItemType File -Force $env:STOP_FILE | Out-Null
+    for ($i = 0; $i -lt 30 -and -not $node.HasExited; $i++) { Start-Sleep -Milliseconds 500 }
+    if (-not $node.HasExited) { Stop-Process -Id $node.Id -Force -ErrorAction SilentlyContinue }
+  }
+  Remove-Item $env:STOP_FILE -ErrorAction SilentlyContinue
   if (-not $tunnel.HasExited) { Stop-Process -Id $tunnel.Id -Force -ErrorAction SilentlyContinue }
 }

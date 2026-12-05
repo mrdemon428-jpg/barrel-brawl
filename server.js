@@ -1331,6 +1331,8 @@ async function shutdown(){
 }
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
+// home server script asks for a clean stop by creating this file (Windows has no SIGTERM)
+if (process.env.STOP_FILE) setInterval(() => { if (fs.existsSync(process.env.STOP_FILE)) { try { fs.unlinkSync(process.env.STOP_FILE); } catch (e) {} shutdown(); } }, 1000);
 
 // start: load the save data first, then open the arena and the website
 (async () => {
