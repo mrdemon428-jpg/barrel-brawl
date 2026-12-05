@@ -1086,9 +1086,7 @@ function hunterAct(t, dt){
     }
     const diff = wrapA(bestA - t.angle), turn = D.turn * dt;
     t.angle += clamp(diff, -turn, turn);
-    const dist = Math.hypot(ax - t.x, ay - t.y);
-    const tol = Math.atan2(aimR + 12, dist) + (P.main.spread || 0) + 0.05;
-    t.firing = wantFire && (Math.abs(diff) < tol + 0.1 || P.omni);
+    t.firing = true;   // always shooting at you, near or far
   } else { t.firing = false; t.angle += dt * 0.5; }
 }
 
