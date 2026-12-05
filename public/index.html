@@ -212,6 +212,20 @@
   .tradeToast{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:50;background:rgba(44,52,64,.96);border:4px solid var(--ol);border-radius:12px;padding:12px 16px;color:#fff;font-weight:900;font-size:18px;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.35);width:min(420px,92vw);box-sizing:border-box}
   .ttBtns{display:flex;gap:10px}
   .ttBtns button{margin-top:10px;font-size:16px;padding:8px}
+  .huntBtn{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:30;width:auto;margin:0;padding:7px 16px;font-size:16px;border-width:4px;border-radius:10px;background:#e8555a}
+  .huntBtn:hover{background:#f06a6e}
+  .huntPanel{position:fixed;top:62px;left:50%;transform:translateX(-50%);z-index:31;width:min(620px,94vw);max-height:min(70vh,560px);display:flex;flex-direction:column;background:#2c3440;border:5px solid var(--ol);border-radius:14px;color:#fff;font-weight:800;box-shadow:0 12px 36px rgba(0,0,0,.45);overflow:hidden}
+  .huntHead{padding:12px 14px 8px}
+  .huntHead .ht{font-size:20px;font-weight:900}
+  .huntHead .hs{font-size:12.5px;font-weight:600;opacity:.85;line-height:1.4;margin-top:2px;text-shadow:none}
+  .huntRow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
+  .huntRow input{flex:1;min-width:140px;margin:0;padding:7px 10px;font-size:15px;text-align:left;border-width:3px}
+  .huntRow button{width:auto;margin:0;padding:6px 10px;font-size:13px;border-width:3px}
+  .huntGrid{overflow:auto;padding:4px 12px 12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+  .huntCard{display:flex;flex-direction:column;align-items:center;gap:2px;background:#3a4452;border:3px solid #1e242c;border-radius:10px;padding:6px 4px;cursor:pointer;font-size:12px;text-align:center;line-height:1.15}
+  .huntCard:hover{border-color:#ffd166;transform:translateY(-1px)}
+  .huntCard canvas{width:64px;height:64px}
+  .huntCard small{font-size:10px;opacity:.7;font-weight:700}
   .unlockPop{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:60;background:radial-gradient(circle at 50% 30%,#4a3a8c,#2c3440);border:5px solid var(--ol);border-radius:16px;padding:18px 26px;color:#fff;text-align:center;font-weight:900;box-shadow:0 0 0 6px rgba(255,209,102,.4),0 10px 40px rgba(0,0,0,.5);width:min(340px,90vw);box-sizing:border-box;animation:popIn .35s ease-out}
   @keyframes popIn{from{transform:translate(-50%,-50%) scale(.6);opacity:0}}
   .unlockPop .upT{font-size:30px;color:#ffd166}
@@ -564,6 +578,16 @@
 <div id="tradeToast" class="tradeToast hidden"><div id="ttText"></div><div class="ttBtns"><button id="ttYes" type="button">ACCEPT</button><button id="ttNo" class="alt" type="button">DECLINE</button></div></div>
 <div id="askBox" class="askWrap hidden"><div class="askPanel"><div id="askTitle" class="askT">ARE YOU SURE?</div><div id="askText" class="askM"></div><div class="btns"><button id="askNo" class="alt" type="button">CANCEL</button><button id="askYes" type="button">YES</button></div></div></div>
 <div id="rollBox" class="rollWrap hidden"><button id="rollSkip" class="rollSkip alt" type="button">SKIP ⏩</button><div id="rollTitle" class="rollT"></div><div id="rollSub" class="rollSub"></div><div class="rollWin"><div id="rollStrip" class="rollStrip"></div><div class="rollNeedle"></div></div><div id="rollRes" class="rollRes"></div><div id="rollOdds" class="rollOdds"></div></div>
+<button id="huntBtn" class="huntBtn hidden" type="button">🤖 SPAWN BOT <small>(B)</small></button>
+<div id="huntPanel" class="huntPanel hidden">
+  <div class="huntHead">
+    <div class="ht">🤖 Spawn a hunter bot</div>
+    <div class="hs">Pick any tank. It gets <b>your exact level and stats</b>, hunts you down, backs off to heal when it gets low, and reacts like a person (a split second late).</div>
+    <div class="huntRow"><input id="huntSearch" type="text" placeholder="Search tanks…" autocomplete="off" spellcheck="false"><button id="huntArena" type="button"></button><button id="huntClear" class="alt" type="button">Remove my bots</button><button id="huntClose" class="alt" type="button">✕</button></div>
+    <div id="huntInfo" class="hs"></div>
+  </div>
+  <div id="huntGrid" class="huntGrid"></div>
+</div>
 <div id="unlockPop" class="unlockPop hidden"><canvas id="unlockCv" width="160" height="160"></canvas><div class="upT">NEW TANK!</div><div id="unlockName" class="upN"></div><div id="unlockFrom" class="upF"></div><button id="unlockOk" type="button">NICE!</button></div>
 
 <div id="death" class="overlay hidden">
@@ -1521,7 +1545,8 @@ window.addEventListener('keydown', e => {
   keys[e.code] = true;
   if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
   if (!menuEl.classList.contains('hidden') && e.code === 'Enter') { startGame(false); return; }
-  if (testDrive && localMode && e.code === 'Escape') { endLocal(); deathEl.classList.add('hidden'); openLab(); return; }
+  if (testDrive && localMode && e.code === 'Escape') { if (!$('huntPanel').classList.contains('hidden')) { closeHunt(); return; } endLocal(); deathEl.classList.add('hidden'); openLab(); return; }
+  if (testDrive && localMode && e.code === 'KeyB' && !e.repeat) { toggleHunt(); return; }
   if (!player || !player.alive) return;
   if (e.code === 'KeyR' && !e.repeat) { leaveToMenu(); return; }
   if (PLAZA && e.code === 'KeyE' && !e.repeat) { keys[e.code] = false; plazaE(); return; }
@@ -2259,6 +2284,7 @@ function startLocal(){
 }
 function endLocal(){
   localMode = false; playing = false; player = null; deathInfo = null;
+  noBots = false; setTimeout(updateHuntUi);
   resetWorld(); feed.length = 0; NET.ents.clear();
   send({t:'local', on:false});
 }
@@ -2276,8 +2302,10 @@ function spawnPlayer(){
   refreshTank(player); player.hp = player.maxHp;
   placeTank(player);
   tanks.push(player);
+  for (const t of tanks) if (t.duel) t.duel.target = player;   // hunter bots go after the new you
   cam.x = player.x; cam.y = player.y;
   deathInfo = null;
+  updateHuntUi();
   if (testDrive) addFeed('Test drive: ' + CLASSES.__test.name + '  ·  Esc = back to Tank Lab', '#ffd85a');
   else addFeed('Sandbox: offline practice, nothing is saved', '#ffd85a');
 }
@@ -3196,6 +3224,53 @@ function showUnlock(m){
   clearTimeout(unlockT); unlockT = setTimeout(() => $('unlockPop').classList.add('hidden'), 7000);
 }
 $('unlockOk').addEventListener('click', () => $('unlockPop').classList.add('hidden'));
+
+// ---- Test drive: spawn hunter bots (any tank, your exact stats; the brain is makeHunter / hunterAct in core.js)
+function updateHuntUi(){
+  const on = testDrive && localMode && playing;
+  $('huntBtn').classList.toggle('hidden', !on);
+  if (!on) $('huntPanel').classList.add('hidden');
+  if (!on) return;
+  const n = tanks.filter(t => t.duel && t.alive).length;
+  $('huntInfo').textContent = n ? `${n} hunter bot${n > 1 ? 's' : ''} after you` : 'Click a tank to spawn it (you can spawn several).';
+  $('huntArena').textContent = noBots ? 'Arena bots: OFF' : 'Arena bots: ON';
+}
+function huntList(){
+  const q = $('huntSearch').value.trim().toLowerCase(), G = $('huntGrid');
+  G.textContent = '';
+  const keys = Object.keys(CLASSES).filter(k => (k[0] !== '_' || k === '__test') && CLASSES[k] && CLASSES[k].barrels)
+    .filter(k => !q || String(CLASSES[k].name || k).toLowerCase().includes(q))
+    .sort((a, b) => (a === '__test' ? -1 : b === '__test' ? 1 : 0) || (CLASSES[a].tier || 0) - (CLASSES[b].tier || 0) || String(CLASSES[a].name).localeCompare(String(CLASSES[b].name)));
+  for (const k of keys) {
+    const c = CLASSES[k], cv2 = el('canvas', {width:128, height:128});
+    drawTankIcon(cv2.getContext('2d'), 64, 64, 46, {cls:k, color:COL.enemy});
+    G.append(el('div', {class:'huntCard', title:'Spawn a ' + c.name + ' bot', onclick:() => spawnHunter(k)}, cv2, el('span', null, k === '__test' ? c.name + ' (this one)' : c.name), el('small', null, c.custom ? 'Lab tank' : 'Tier ' + (c.tier || 1))));
+  }
+  if (!keys.length) G.append(el('div', {class:'hs', style:'grid-column:1/-1;padding:10px'}, 'No tank matches that.'));
+}
+function spawnHunter(k){
+  if (!player || !localMode || !CLASSES[k]) return;
+  const t = makeHunter(k, player);
+  if (t) addFeed(`🤖 ${t.name} is hunting you (your stats, Lvl ${t.level})`, '#ff8a8e');
+  updateHuntUi();
+}
+function toggleHunt(){ if ($('huntPanel').classList.contains('hidden')) openHunt(); else closeHunt(); }
+function openHunt(){ if (!testDrive || !localMode) return; $('huntPanel').classList.remove('hidden'); huntList(); updateHuntUi(); }
+function closeHunt(){ $('huntPanel').classList.add('hidden'); $('huntSearch').blur(); cv.focus(); }
+$('huntBtn').addEventListener('click', toggleHunt);
+$('huntClose').addEventListener('click', closeHunt);
+$('huntSearch').addEventListener('input', huntList);
+$('huntSearch').addEventListener('keydown', e => { if (e.code === 'Escape') closeHunt(); e.stopPropagation(); });
+$('huntClear').addEventListener('click', () => {
+  for (const t of tanks) if (t.duel && t.alive) { t.alive = false; t.dead = true; for (const m of t.mines) m.dead = true; }
+  addFeed('Removed your hunter bots', '#ffd85a'); updateHuntUi();
+});
+$('huntArena').addEventListener('click', () => {
+  noBots = !noBots;
+  if (noBots) for (const t of tanks) if (t.isBot && !t.boss && !t.duel && t.alive) { t.alive = false; t.dead = true; for (const m of t.mines) m.dead = true; }
+  addFeed(noBots ? 'Arena bots OFF: just you and your hunters' : 'Arena bots ON', '#ffd85a'); updateHuntUi();
+});
+setInterval(() => { if (testDrive && localMode && !$('huntPanel').classList.contains('hidden')) updateHuntUi(); }, 500);
 
 // ======================================================================
 //  WEBSITE  (banner, latest news and links on the login / menu screens + the Website editor in the Lab)

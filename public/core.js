@@ -581,7 +581,7 @@ function onTankDeath(v, k, src){
   if (v.boss) {
     bossTimers[v.bossId] = gameTime + v.boss.respawn;
     if (scored && HOOKS.loot) HOOKS.loot(k, v.bossId, 0, v.boss.name, v);
-  } else if (v.isBot) botQueue.push({at:gameTime + rnd(2, 5)});
+  } else if (v.isBot && !v.duel) botQueue.push({at:gameTime + rnd(2, 5)});
 }
 
 // ======================================================================
@@ -972,6 +972,127 @@ function botAct(t, dt){
 }
 
 // ======================================================================
+//  HUNTER BOTS  (Tank Lab -> Test drive -> Spawn a bot)
+//  A copy of your level, stats and stat caps in any tank. Unlike arena bots they:
+//  - always know where you are and hunt you down
+//  - back off to heal when their health is low, and come back once healed
+//  - react like a person: they see you ~0.2-0.35s late, re-think a few times a second,
+//    turn their aim at a limited speed, notice bullets late and miss some of them
+// ======================================================================
+function makeHunter(cls, src, opts){
+  if (!CLASSES[cls] || !src) return null;
+  opts = opts || {};
+  const t = newTank(String(CLASSES[cls].name || 'Bot').slice(0, 14) + ' bot', true, COL.enemy);
+  setClass(t, cls);
+  t.score = src.score; t.caps = src.caps || null;
+  t.stats = Object.assign({}, src.stats); t.spent = src.spent;
+  refreshTank(t); t.hp = t.maxHp;
+  const a = Math.random() * TAU, d = opts.dist || rnd(1000, 1300);
+  t.x = clamp(src.x + Math.cos(a) * d, 250, WORLD - 250); t.y = clamp(src.y + Math.sin(a) * d, 250, WORLD - 250);
+  const react = opts.react || rnd(0.2, 0.34);
+  t.duel = {target:src, react, score:t.score, hist:[], mode:'hunt', think:0, strafe:Math.random() < 0.5 ? 1 : -1, strafeT:rnd(1, 2.5),
+    err:0, errT:0, dodge:{x:0, y:0}, retreatAt:rnd(0.25, 0.35), backAt:rnd(0.72, 0.88), turn:rnd(5.5, 7.5)};
+  // other code reads t.ai (e.g. "which bot is aiming at me"): keep a small compatible copy
+  t.ai = {mode:'fight', target:src, threat:null, prey:null, shape:null, arch:archetype(cls), path:[cls], skill:1, aggro:1, hunger:0,
+    think:0, strafe:1, strafeT:1, err:0, errT:0, wx:t.x, wy:t.y, wanderT:0};
+  t.shield = 1;
+  tanks.push(t);
+  return t;
+}
+// bullets it has noticed by now: not ones fired in the last moment, and it misses about a third
+function hunterDodge(t){
+  const D = t.duel;
+  let ex = 0, ey = 0;
+  gQuery(t.x, t.y, 480, e => {
+    if (e.dead || e.type !== 'bullet' || e.team === t.uid || e.age < D.react) return;
+    if ((e.uid * 7 + t.uid * 13) % 20 >= 13) return;
+    const px = e.x - t.x, py = e.y - t.y, rvx = e.vx - t.vx * 0.3, rvy = e.vy - t.vy * 0.3;
+    const vv = rvx * rvx + rvy * rvy; if (vv < 1) return;
+    const tt = -(px * rvx + py * rvy) / vv; if (tt < 0 || tt > 0.7) return;
+    const cx = px + rvx * tt, cy = py + rvy * tt, miss = Math.hypot(cx, cy), safe = t.r + e.r + 20;
+    if (miss > safe) return;
+    const urg = (1 - tt / 0.7) * (1 - miss / safe * 0.6) * Math.min(1.5, 0.5 + e.dmg * 0.1);
+    if (miss > 1) { ex -= cx / miss * urg; ey -= cy / miss * urg; }
+    else { const vl = Math.sqrt(vv); ex -= rvy / vl * urg; ey += rvx / vl * urg; }
+  });
+  return {x:ex, y:ey};
+}
+function hunterAct(t, dt){
+  const D = t.duel, ai = t.ai, P = prof(t.cls), m = getMods(t);
+  if (t.score !== D.score) { t.score = D.score; refreshTank(t); }   // stays a copy of you: kills don't level it up
+  const tgt = D.target && D.target.alive ? D.target : null;
+  // what it "sees": where you were a moment ago (reaction time)
+  if (tgt) {
+    D.hist.push({t:gameTime, x:tgt.x, y:tgt.y, vx:tgt.vx, vy:tgt.vy});
+    while (D.hist.length > 1 && D.hist[1].t <= gameTime - D.react) D.hist.shift();
+  } else D.hist.length = 0;
+  const seen = D.hist[0] || null;
+  const hpF = t.hp / t.maxHp;
+  // decisions only a few times a second, not every frame
+  D.think -= dt;
+  if (D.think <= 0) {
+    D.think = D.react * rnd(0.8, 1.3);
+    if (D.mode === 'hunt' && hpF < D.retreatAt) D.mode = 'retreat';
+    else if (D.mode === 'hunt' && tgt && hpF < 0.5 && hpF < tgt.hp / tgt.maxHp - 0.35 && gameTime - t.lastHurt < 1.5) D.mode = 'retreat';   // losing badly
+    else if (D.mode === 'retreat' && hpF > D.backAt) D.mode = 'hunt';
+    D.dodge = hunterDodge(t);
+  }
+  ai.mode = D.mode === 'retreat' ? 'flee' : 'fight'; ai.target = tgt; ai.threat = D.mode === 'retreat' ? tgt : null;
+
+  const range = effRange(t, P, m);
+  const bspd = P.kind === 'gun' ? P.spd * m.bspd : P.kind === 'flame' ? P.spd * 0.8 : P.spd * m.mineSpd;
+  let mx = 0, my = 0, wantFire = false, ax = 0, ay = 0, avx = 0, avy = 0, aimR = 25, aiming = false;
+  if (seen && tgt) {
+    // partly guesses where you have gone since (like a person would), not perfectly
+    ax = seen.x + seen.vx * D.react * 0.6; ay = seen.y + seen.vy * D.react * 0.6; avx = seen.vx; avy = seen.vy; aimR = tgt.r; aiming = true;
+    const dx = ax - t.x, dy = ay - t.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
+    D.strafeT -= dt;
+    if (D.strafeT <= 0) { D.strafeT = rnd(0.9, 2.6); if (Math.random() < 0.55) D.strafe *= -1; }
+    if (D.mode === 'hunt') {
+      const pd = prefDist(t, P, range, tgt);
+      const radial = d > range * 1.6 ? 1 : clamp((d - pd) / (pd * 0.5 + 60), -1, 1);
+      mx += ux * radial; my += uy * radial;
+      const sw = d < range * 1.3 ? (P.kind === 'flame' ? 0.3 : 0.5) : 0.15;
+      mx += -uy * D.strafe * sw; my += ux * D.strafe * sw;
+    } else {
+      // back off zig-zagging, still shooting at you if you follow
+      mx -= ux; my -= uy;
+      mx += -uy * D.strafe * 0.45; my += ux * D.strafe * 0.45;
+    }
+    wantFire = d < range * 1.08 + tgt.r;
+  }
+  mx += D.dodge.x * 1.2; my += D.dodge.y * 1.2;
+  const wm = 260;
+  if (t.x < wm) mx += (1 - t.x / wm) * 2.4;
+  if (t.x > WORLD - wm) mx -= (1 - (WORLD - t.x) / wm) * 2.4;
+  if (t.y < wm) my += (1 - t.y / wm) * 2.4;
+  if (t.y > WORLD - wm) my -= (1 - (WORLD - t.y) / wm) * 2.4;
+  const ml = Math.hypot(mx, my);
+  if (ml > 1) { mx /= ml; my /= ml; }
+  t.input.x = mx; t.input.y = my;
+
+  // aiming: limited turn speed plus a small wobble, so it is beatable
+  D.errT -= dt;
+  if (D.errT <= 0) { D.errT = rnd(0.35, 0.8); D.err = (Math.random() - 0.5) * 0.12; }
+  if (aiming) {
+    let desired = P.kind === 'mine' ? Math.atan2(ay + avy * 0.4 - t.y, ax + avx * 0.4 - t.x) : lead(t.x, t.y, ax, ay, avx, avy, bspd);
+    desired += D.err;
+    let bestA = desired, bc = 1e9;
+    for (const b of CLASSES[t.cls].barrels) {
+      if (b.fire === 0) continue;
+      const cand = desired - b.a;
+      const cost = Math.abs(wrapA(cand - t.angle)) + Math.abs(wrapA(b.a)) * 0.35 + (b.len < 1.7 ? 0.1 : 0);
+      if (cost < bc) { bc = cost; bestA = cand; }
+    }
+    const diff = wrapA(bestA - t.angle), turn = D.turn * dt;
+    t.angle += clamp(diff, -turn, turn);
+    const dist = Math.hypot(ax - t.x, ay - t.y);
+    const tol = Math.atan2(aimR + 12, dist) + (P.main.spread || 0) + 0.05;
+    t.firing = wantFire && (Math.abs(diff) < tol + 0.1 || P.omni);
+  } else { t.firing = false; t.angle += dt * 0.5; }
+}
+
+// ======================================================================
 //  UPDATE
 // ======================================================================
 // movement for one tick. The page runs this too, to move your own tank instantly
@@ -1125,11 +1246,11 @@ function spawnLoop(dt){
 }
 let botTrimT = 0;
 function botLoop(){
-  const bots = tanks.filter(t => t.isBot && !t.boss).length;
+  const bots = tanks.filter(t => t.isBot && !t.boss && !t.duel).length;
   // a real player took a seat: one extra bot quietly leaves every couple of seconds (one that isn't mid-fight)
   if (bots > botTarget() && gameTime >= botTrimT) {
     botTrimT = gameTime + 2;
-    const calm = tanks.filter(t => t.isBot && !t.boss && t.alive && gameTime - t.lastHurt > 4).sort((a, b) => a.score - b.score)[0];
+    const calm = tanks.filter(t => t.isBot && !t.boss && !t.duel && t.alive && gameTime - t.lastHurt > 4).sort((a, b) => a.score - b.score)[0];
     if (calm) { calm.alive = false; calm.dead = true; for (const m of calm.mines) m.dead = true; pushFx(calm, 0.35); }
   }
   const pending = botQueue.length;
@@ -1137,7 +1258,7 @@ function botLoop(){
   for (let i = botQueue.length - 1; i >= 0; i--) {
     if (gameTime >= botQueue[i].at) {
       botQueue.splice(i, 1);
-      if (tanks.filter(t => t.isBot && !t.boss).length < botTarget()) makeBot(1 + Math.floor(Math.pow(Math.random(), 2) * 30));
+      if (tanks.filter(t => t.isBot && !t.boss && !t.duel).length < botTarget()) makeBot(1 + Math.floor(Math.pow(Math.random(), 2) * 30));
     }
   }
 }
@@ -1146,7 +1267,7 @@ function update(dt){
   gameTime += dt; FRAME++;
   // real players' input (keyboard + mouse in the page, network messages on the server)
   if (HOOKS.beforeUpdate) HOOKS.beforeUpdate(dt);
-  for (const t of tanks) if (t.isBot && t.alive) botAct(t, dt);
+  for (const t of tanks) if (t.isBot && t.alive) { if (t.duel) hunterAct(t, dt); else botAct(t, dt); }
   for (const t of tanks) if (t.alive) updateTank(t, dt);
   updateShapes(dt);
   updateProjs(dt);
@@ -1465,7 +1586,7 @@ function rebuildTree(){
       if (t.cls !== B.cls) { setClass(t, B.cls); t.ai.path = [B.cls]; t.ai.arch = archetype(B.cls); }
       continue;
     }
-    if (!CLASSES[t.cls] || (t.isBot && (CLASSES[t.cls].allow || CLASSES[t.cls].locked))) setClass(t, 'default');
+    if (!CLASSES[t.cls] || (t.isBot && !t.duel && (CLASSES[t.cls].allow || CLASSES[t.cls].locked))) setClass(t, 'default');
     else if (CLASSES[t.cls].custom || CLASSES[t.cls].barrels.length !== t.bt.length) setClass(t, t.cls);
     if (t.ai) { t.ai.path = t.ai.path.filter(c => CLASSES[c] && !CLASSES[c].allow && !CLASSES[c].locked); if (!t.ai.path.length) t.ai.path = ['default']; }
   }
@@ -1480,7 +1601,7 @@ function coreApi(){
     get gameTime(){ return gameTime; }, get humanSlots(){ return humanSlots; }, set humanSlots(v){ humanSlots = v; }, get noBots(){ return noBots; }, set noBots(v){ noBots = !!v; }, keptLevel,
     update, moveStep, initWorld, resetWorld, newTank, placeTank, setClass, refreshTank, addStat, freePoints, availableUpgrades, canUseClass,
     lvlScore, levelFor, viewRange, applyRules, cleanRules, setCustom, cleanCustom, publicCustom, rollCrate, pointsAt, effLvl,
-    BOSSES, makeBoss, sourceName, compileFood, capCost, capOf, maxZoomOut, STAT_CAP_MAX, ZOOM_IN_MAX, setPlaza, get plaza(){ return PLAZA; }, PLAZA_HALF, CX, CY,
+    BOSSES, makeBoss, makeHunter, sourceName, compileFood, capCost, capOf, maxZoomOut, STAT_CAP_MAX, ZOOM_IN_MAX, setPlaza, get plaza(){ return PLAZA; }, PLAZA_HALF, CX, CY,
     skinValue, tankValue, get CUSTOM(){ return CUSTOM; },
   };
 }
