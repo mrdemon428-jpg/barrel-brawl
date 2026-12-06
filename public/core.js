@@ -536,6 +536,7 @@ function hurt(e, amt, src){
     const o = ownerOf(src);
     if (o && o !== e) {
       e.lastAttacker = o;
+      if (o.type === 'tank') e.tankHitAt = gameTime;
       if (o.type === 'tank') e.combatUntil = gameTime + 30;   // hit by another tank: 30s combat timer
     }
   } else if (e.type === 'shape') e.lastHurt = gameTime;
@@ -566,6 +567,9 @@ function kill(e, src){
   }
 }
 function onTankDeath(v, k, src){
+  // died to a block (or anything that isn't a tank): the last tank that hit them in the last 15s gets the kill and the levels
+  const la = v.lastAttacker;
+  if (!(k && k.type === 'tank' && k !== v) && la && la.type === 'tank' && la !== v && la.alive && !la.dead && gameTime - (v.tankHitAt ?? -99) < 15) k = la;
   for (const m of v.mines) if (!m.dead) { m.dead = true; pushFx(m, 0.25); }
   v.mines = [];
   const scored = !!(k && k.alive && k !== v);
