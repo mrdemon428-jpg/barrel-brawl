@@ -492,7 +492,7 @@ function fireBarrel(t, b, i, m){
     mine.maxHp = mine.hp;
     projs.push(mine);
     t.mines.push(mine);
-    const max = CLASSES[t.cls].maxMines || 12;
+    const mm = CLASSES[t.cls].maxMines, max = mm === 0 ? Infinity : (mm || 12);   // 0 = unlimited
     t.mines = t.mines.filter(q => !q.dead);
     while (t.mines.length > max) { const o = t.mines.shift(); if (!o.dead) { o.dead = true; pushFx(o, 0.2); } }
     t.vx -= rca * b.recoil * 40; t.vy -= rsa * b.recoil * 40;
@@ -1466,7 +1466,7 @@ const r1 = v => Math.round(v * 1000) / 1000;
 function classToRaw(key, src, asCopy = true){
   const c = src || CLASSES[key];
   return {name:asCopy ? (c.name + ' Copy').slice(0, 20) : c.name.slice(0, 20), parent:PARENT[key] || 'default', tier:c.tier || 1, reload:c.reload || 0.6, flameRate:c.flameRate || 0.045,
-    maxMines:c.maxMines || 12, fov:c.fov || 1, spd:c.spd || 1, size:c.size || 1, hpMul:c.hpMul || 1, bodyMul:c.bodyMul ?? 1,
+    maxMines:c.maxMines ?? 12, fov:c.fov || 1, spd:c.spd || 1, size:c.size || 1, hpMul:c.hpMul || 1, bodyMul:c.bodyMul ?? 1,
     statMul:Object.assign({}, NO_STATMUL, c.statMul || {}),
     acc:(c.acc || []).map(a => ({type:a.type, a:r1(a.a * 180 / Math.PI), dist:a.dist, size:a.size, layer:a.layer, color:a.color, count:a.count, spin:r1(a.spin * 180 / Math.PI)})),
     barrels:c.barrels.map(b => Object.assign(defBarrel(b.kind), {
@@ -1505,7 +1505,7 @@ function compileDef(d){
   const sm = {}, rawSm = d.statMul && typeof d.statMul === 'object' ? d.statMul : {};
   for (const k in NO_STATMUL) sm[k] = n(rawSm[k], 0, 5, 1);
   return {statMul:sm, acc:compileAcc(d.acc),name:String(d.name || 'Custom').slice(0, 20) || 'Custom', tier:Math.round(n(d.tier, 1, 300, 15)), reload:n(d.reload, 0.05, 8, 0.6),
-    flameRate:n(d.flameRate, 0.02, 0.3, 0.045), maxMines:Math.round(n(d.maxMines, 1, 60, 12)), fov:n(d.fov, 0.6, 2, 1), spd:n(d.spd, 0.3, 2.5, 1),
+    flameRate:n(d.flameRate, 0.02, 0.3, 0.045), maxMines:Math.round(n(d.maxMines, 0, 1000000, 12)), fov:n(d.fov, 0.6, 2, 1), spd:n(d.spd, 0.3, 2.5, 1),
     size:n(d.size, 0.5, 2.5, 1), hpMul:n(d.hpMul, 0.25, 5, 1), bodyMul:n(d.bodyMul, 0, 10, 1), barrels, custom:true, ...tankExtras(d)};
 }
 // how a tank is obtained: shop price, a drop from killing something, tradeable or not
