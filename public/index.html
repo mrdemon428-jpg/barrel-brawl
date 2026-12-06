@@ -261,10 +261,10 @@
   .unlockPop .upT{font-size:30px;color:#ffd166}
   .unlockPop .upN{font-size:26px}
   .unlockPop .upF{font-size:14px;opacity:.9;margin-top:4px}
-  .rollWrap{position:fixed;left:50%;top:12%;transform:translateX(-50%);z-index:65;width:min(760px,96vw);background:radial-gradient(ellipse at 50% 0%,#3e3470,#232a35 70%);border:5px solid var(--ol);border-radius:16px;padding:12px 0 12px;color:#fff;text-align:center;font-weight:900;box-shadow:0 0 0 5px rgba(255,209,102,.35),0 14px 40px rgba(0,0,0,.55);pointer-events:none;animation:rollIn .3s cubic-bezier(.2,1.4,.4,1)}
-  @keyframes rollIn{from{transform:translateX(-50%) translateY(-30px) scale(.8);opacity:0}}
+  .rollWrap{position:fixed;right:12px;top:150px;transform:scale(.42);transform-origin:top right;z-index:65;width:min(760px,96vw);background:radial-gradient(ellipse at 50% 0%,#3e3470,#232a35 70%);border:5px solid var(--ol);border-radius:16px;padding:12px 0 12px;color:#fff;text-align:center;font-weight:900;box-shadow:0 0 0 5px rgba(255,209,102,.35),0 14px 40px rgba(0,0,0,.55);pointer-events:none;animation:rollIn .3s cubic-bezier(.2,1.4,.4,1)}
+  @keyframes rollIn{from{transform:scale(.34) translateY(-30px);opacity:0}}
   .rollWrap.out{animation:rollOut .35s ease-in forwards}
-  @keyframes rollOut{to{transform:translateX(-50%) translateY(-24px) scale(.9);opacity:0}}
+  @keyframes rollOut{to{transform:scale(.38) translateY(-24px);opacity:0}}
   .rollT{font-size:24px;color:#ffd166;letter-spacing:1px;text-shadow:0 2px 0 #00000055}
   .rollSub{font-size:13px;opacity:.85;margin-bottom:8px}
   .rollWin{position:relative;height:132px;overflow:hidden;background:#161b22;border-top:4px solid var(--ol);border-bottom:4px solid var(--ol);-webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)}
@@ -285,7 +285,7 @@
   @keyframes resPop{from{transform:scale(.3);opacity:0}}
   .rollOdds{display:flex;flex-wrap:wrap;justify-content:center;gap:5px;padding:0 10px;font-size:12px}
   .rollOdds span{background:#0004;border-radius:6px;padding:2px 7px;border-bottom:3px solid var(--rc)}
-  .rollSkip{pointer-events:auto;position:absolute;right:10px;top:8px;font-size:12px;padding:4px 10px;margin:0;width:auto}
+  .rollSkip{pointer-events:auto;position:absolute;right:10px;top:8px;font-size:28px;padding:8px 20px;margin:0;width:auto}
   .rollSpark{position:fixed;z-index:66;width:9px;height:9px;border-radius:2px;pointer-events:none}
   .dropRow{background:#fff;border:2px solid #c5c9d0;border-radius:6px;padding:6px 8px;margin-top:6px;font-size:14px;color:#383c43}
   @media (max-width:640px){ .trCols{grid-template-columns:1fr} }
