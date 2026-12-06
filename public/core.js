@@ -47,7 +47,6 @@ lvlScore(MAXLVL + 1);
 // World rules (editable by the admin in Tank Lab; stored on the server)
 const RULE_DEFS = [
   {key:'xpMul',       label:'XP gain multiplier',             min:0.25, max:5,   step:0.25, def:1},
-  {key:'killXp',      label:'Kill reward (% of victim score)', min:0,    max:100, step:5,    def:50},
   {key:'startLevel',  label:'Player starting level',          min:1,    max:45,  step:1,    def:1},
   {key:'keepLevels',  label:'Levels kept when you die (%)',   min:0,    max:100, step:5,    def:40},
   {key:'bulletSpd',   label:'Bullet speed multiplier',        min:0.5,  max:2.5, step:0.05, def:1},
@@ -537,7 +536,7 @@ function hurt(e, amt, src){
     if (o && o !== e) {
       e.lastAttacker = o;
       if (o.type === 'tank') e.tankHitAt = gameTime;
-      if (o.type === 'tank') e.combatUntil = gameTime + 30;   // hit by another tank: 30s combat timer
+      if (o.type === 'tank') o.combatUntil = e.combatUntil = gameTime + 30;   // a tank hit a tank: both get a fresh 30s combat timer
     }
   } else if (e.type === 'shape') e.lastHurt = gameTime;
   e.hp -= amt;
@@ -574,7 +573,7 @@ function onTankDeath(v, k, src){
   v.mines = [];
   const scored = !!(k && k.alive && k !== v);
   if (scored) {
-    if (!k.boss) k.score += v.boss ? Math.floor(v.boss.xp * RULES.xpMul) : Math.floor((Math.min(v.score, 40000) * RULES.killXp / 100 + 20) * RULES.xpMul);
+    if (!k.boss) k.score += v.boss ? Math.floor(v.boss.xp * RULES.xpMul) : Math.floor((v.score + 20) * RULES.xpMul)   // the killer gets ALL of the victim's EXP;
     k.kills++;
   }
   let killer = 'the arena';
