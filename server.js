@@ -292,7 +292,9 @@ async function serverList(fresh){
 async function pollShared(){
   if (!useKv) return;
   try {
-    const ver = +(await kv(['GET', P + 'ver'])) || 0;
+    const [vr, gvr] = await kv(['MGET', P + 'ver', P + 'gv']);
+    if ((+gvr || 0) > giftVer) pollGifts();
+    const ver = +vr || 0;
     if (ver <= sharedVer || kvBusy || sharedDirty) return;
     const [cs, rs, ss] = await kv(['MGET', P + 'custom', P + 'rules', P + 'site']);
     sharedVer = ver;
@@ -534,6 +536,7 @@ const TYPES = {'.html':'text/html; charset=utf-8', '.js':'text/javascript; chars
 const server = http.createServer((req, res) => {
   const url = decodeURIComponent((req.url || '/').split('?')[0]);
   if (url === '/health') { res.writeHead(200, {'Content-Type':'text/plain'}); res.end('ok ' + clients.size + ' online'); return; }
+  if (url === '/gift-poke') { res.writeHead(204, {'Access-Control-Allow-Origin':'*'}); res.end(); if (req.method === 'POST') onGiftPoke(); return; }
   if (url === '/ping') { res.writeHead(200, {'Content-Type':'text/plain', 'Access-Control-Allow-Origin':'*', 'Cache-Control':'no-store'}); res.end('pong'); return; }
   if (url === '/servers') {
     serverList().then(list => { res.writeHead(200, {'Content-Type':'application/json', 'Access-Control-Allow-Origin':'*', 'Cache-Control':'no-store'}); res.end(JSON.stringify({here:SERVER.id, servers:list.map(x => Object.assign({}, x, {online:undefined, arenas:(x.arenas || []).map(a => Object.assign({}, a, {owner:undefined}))}))})); },
@@ -771,6 +774,7 @@ function spawn(c, fresh, roomId){
   t.score = w.lvlScore(Math.max(1, Math.min(60, Math.round(w.RULES.startLevel))));
   if (run) { t.score = Math.max(t.score, +run.score || 0); t.kills = +run.kills || 0; t.born = w.gameTime - (+run.time || 0); }
   else a.games++;
+  if (+a.giftExp > 0) { t.score += +a.giftExp; a.giftExp = 0; }   // admin-gifted EXP
   w.refreshTank(t); t.hp = t.maxHp;
   w.placeTank(t);
   w.tanks.push(t);
@@ -848,6 +852,7 @@ async function loginAs(c, key, token){
   c.send({t:'auth', ok:true, token, key, name:a.name, admin:c.admin, acct:publicAcct(a), server:SERVER.id});
   c.send({t:'rap', data:rapTable()});
   if (c.admin) c.send({t:'custom', full:true, data:db.custom});
+  checkGifts(c);
 }
 async function handleAuth(c, m){
   if (c.authBusy) return;
@@ -867,7 +872,7 @@ async function handleAuth(c, m){
       if (!/^[A-Za-z0-9_]{3,16}$/.test(name)) return c.send({t:'auth', ok:false, msg:'Username must be 3-16 letters, numbers or _'});
       if (pass.length < 4 || pass.length > 64) return c.send({t:'auth', ok:false, msg:'Passcode must be 4-64 characters'});
       const salt = crypto.randomBytes(16).toString('hex');
-      const acc = fixAccount({name, salt, hash:hashPass(pass, salt), created:now()});
+      const acc = fixAccount({name, salt, hash:hashPass(pass, salt), created:now(), giftSeen:now()});
       if (key === ADMIN_KEY || !(await createAccount(key, acc))) return c.send({t:'auth', ok:false, msg:'That username is already taken'});
       return await loginAs(c, key);
     }
@@ -1293,7 +1298,10 @@ function handle(c, m){
       return handlePlaza(c, a, m);
     case 'tradePlayers': case 'tradeAsk': case 'tradeAnswer': case 'tradeOffer': case 'tradeLock': case 'tradeConfirm': case 'tradeCancel':
       return handleTrade(c, a, m);
-    // ---- admin (Tank Lab)
+    // ---- admin
+    case 'gift':
+      if (!c.admin) return;
+      return adminGift(c, m);
     case 'custom':
       if (!c.admin) return;
       return applyCustom(m.data, c);
@@ -1318,6 +1326,163 @@ function handle(c, m){
   }
 }
 
+// ======================================================================
+//  ADMIN GIFTS  (admin panel: coins, gems, EXP, tanks and skins to a player, to yourself, or to @everyone)
+//  One player: a mailbox per account (bb:gb:<key>) that whichever server they play on opens.
+//  @everyone: a shared list (bb:gifts). Every account remembers the newest one it already got (a.giftSeen),
+//  so players who are offline get it the next time they log in, on any server.
+//  bb:gv goes up with every gift: other servers notice at their 2-minute check, or at once when poked.
+// ======================================================================
+const GIFT_KEEP = 200;
+let giftList = [], giftVer = 0, giftBusy = false, giftAgain = false;
+function cleanGift(m){
+  const n = v => Math.floor(num(v, 0, 1e12));
+  const g = {coins:n(m.coins), gems:n(m.gems), exp:n(m.exp), skins:[], tanks:[]};
+  for (const id of Array.isArray(m.skins) ? m.skins.slice(0, 100) : []) if (typeof id === 'string' && id !== 'sky' && REF.SKIN_BY_ID[id] && !g.skins.includes(id)) g.skins.push(id);
+  for (const k of Array.isArray(m.tanks) ? m.tanks.slice(0, 100) : []) if (typeof k === 'string' && k[0] !== '_' && /^[a-z0-9_]{1,44}$/i.test(k) && REF.CLASSES[k] && REF.CLASSES[k].barrels) g.tanks.push(k);
+  return g;
+}
+const giftEmpty = g => !g.coins && !g.gems && !g.exp && !g.skins.length && !g.tanks.length;
+function giftText(g){
+  const L = [];
+  if (g.coins) L.push(g.coins.toLocaleString() + ' coins');
+  if (g.gems) L.push(g.gems.toLocaleString() + ' gems');
+  if (g.exp) L.push(g.exp.toLocaleString() + ' EXP');
+  const cnt = {};
+  for (const k of g.tanks) cnt[k] = (cnt[k] || 0) + 1;
+  for (const k in cnt) L.push((cnt[k] > 1 ? cnt[k] + '× ' : '') + (REF.CLASSES[k] ? REF.CLASSES[k].name : k) + ' tank');
+  for (const id of g.skins) L.push((REF.SKIN_BY_ID[id] || {name:id}).name + ' skin');
+  return L.join(', ');
+}
+// put a gift into an account that is being played on this server
+function applyGift(key, g, note){
+  const a = db.accounts[key]; if (!a) return;
+  if (g.coins) a.coins = (a.coins === undefined || a.coins === null ? 500 : a.coins) + g.coins;   // never visited the Plaza: still get the 500 starter coins
+  if (g.gems) a.gems += g.gems;
+  for (const id of g.skins) if (!a.skins.includes(id)) a.skins.push(id);
+  for (const k of g.tanks) if (a.tanks.length < 2000) a.tanks.push(k);
+  let c = null;
+  for (const o of clients) if (o.acct === key) c = o;
+  let later = false;
+  if (g.exp) {
+    const t = c && c.tank;
+    if (t && t.alive && c.room && !c.room.plaza) { t.score += g.exp; c.room.w.refreshTank(t); saveRun(c, true); }
+    else { a.giftExp = (+a.giftExp || 0) + g.exp; later = true; }   // added when they next start a battle
+  }
+  markAcct(key, true);
+  if (c) { c.sendAcct(); c.send({t:'gift', note, text:giftText(g), later}); }
+}
+async function gboxPush(key, g){
+  if (!useKv) { const b = db.gbox || (db.gbox = {}); (b[key] || (b[key] = [])).push(g); saveFile(); return; }
+  await kv(['RPUSH', P + 'gb:' + key, JSON.stringify(g)]);
+}
+async function gboxTake(key){
+  if (!useKv) { const L = (db.gbox && db.gbox[key]) || []; if (L.length) { delete db.gbox[key]; saveFile(); } return L; }
+  const out = [];
+  for (let i = 0; i < 50; i++) {
+    const s = await kv(['LPOP', P + 'gb:' + key]);
+    if (!s) break;
+    try { out.push(JSON.parse(s)); } catch (e) {}
+  }
+  return out;
+}
+async function loadGifts(){
+  if (!useKv) { giftList = db.gifts || []; return; }
+  const [s, v] = await kv(['MGET', P + 'gifts', P + 'gv']);
+  try { giftList = s ? JSON.parse(s) : []; } catch (e) { giftList = []; }
+  if (!Array.isArray(giftList)) giftList = [];
+  giftVer = Math.max(giftVer, +v || 0);
+}
+// hand over any gifts waiting for this player (@everyone ones they haven't had yet + their own mailbox)
+async function checkGifts(c){
+  const key = c.acct;
+  if (!key || c.giftBusy) return;
+  c.giftBusy = true;
+  try {
+    const a = db.accounts[key]; if (!a) return;
+    for (const g of giftList) {
+      if (!(g && g.id > (+a.giftSeen || 0))) continue;
+      a.giftSeen = g.id;
+      applyGift(key, cleanGift(g), '🎁 Gift for @everyone from @' + (g.from || 'admin'));
+    }
+    for (const g of await gboxTake(key)) {
+      if (db.accounts[key] && c.acct === key) applyGift(key, cleanGift(g), '🎁 Gift from @' + (g.from || 'admin'));
+      else await gboxPush(key, g);   // they left while it was being opened: keep it for next time
+    }
+  } catch (e) { console.error('Gift check failed:', e.message); }
+  finally { c.giftBusy = false; }
+}
+async function pollGifts(){
+  if (giftBusy) { giftAgain = true; return; }
+  giftBusy = true;
+  try {
+    await loadGifts();
+    for (const c of clients) if (c.acct) await checkGifts(c);
+  } catch (e) { console.error('Could not check gifts:', e.message); }
+  finally { giftBusy = false; if (giftAgain) { giftAgain = false; pollGifts(); } }
+}
+let pokeAt = 0, pokeTimer = null;
+function onGiftPoke(){
+  if (!useKv || pokeTimer) return;
+  pokeTimer = setTimeout(() => { pokeTimer = null; pokeAt = now(); pollGifts(); }, Math.max(0, pokeAt + 3000 - now()));
+}
+// tell the other awake servers to check for gifts now (asleep ones check when they wake up)
+function pokeServers(){
+  if (!useKv) return;
+  serverList(true).then(list => {
+    for (const s of list) if (!s.here && s.awake && s.url) fetch(s.url + '/gift-poke', {method:'POST', signal:AbortSignal.timeout(8000)}).catch(() => {});
+  }).catch(() => {});
+}
+async function adminGift(c, m){
+  const reply = (ok, msg) => c.send({t:'giftRes', ok, msg});
+  const g = cleanGift(m);
+  if (giftEmpty(g)) return reply(false, 'Pick something to gift first.');
+  const from = (db.accounts[c.acct] || {}).name || 'admin';
+  const to = String(m.to || '').trim().replace(/^@+/, '');
+  try {
+    if (to.toLowerCase() === 'everyone') {
+      g.from = from;
+      if (useKv) {
+        const s = await kv(['GET', P + 'gifts']);
+        let L = [];
+        try { L = s ? JSON.parse(s) : []; } catch (e) {}
+        if (!Array.isArray(L)) L = [];
+        g.id = Math.max(now(), ((L[L.length - 1] || {}).id || 0) + 1);
+        L.push(g); L = L.slice(-GIFT_KEEP);
+        await kv(['SET', P + 'gifts', JSON.stringify(L)]);
+        giftVer = +(await kv(['INCR', P + 'gv'])) || giftVer;
+        giftList = L;
+      } else {
+        const L = db.gifts || [];
+        g.id = Math.max(now(), ((L[L.length - 1] || {}).id || 0) + 1);
+        db.gifts = L.concat([g]).slice(-GIFT_KEEP); giftList = db.gifts; saveFile();
+      }
+      for (const o of clients) if (o.acct) checkGifts(o);
+      pokeServers();
+      console.log('Admin gift to @everyone: ' + giftText(g));
+      return reply(true, `Sent to @everyone on every server: ${giftText(g)}. Players who are offline get it next time they log in.`);
+    }
+    if (!/^[A-Za-z0-9_]{3,16}$/.test(to)) return reply(false, 'Type a username, or press Me or @everyone.');
+    const key = to.toLowerCase();
+    let here = false;
+    for (const o of clients) if (o.acct === key && db.accounts[key]) here = true;
+    if (here) applyGift(key, g, key === c.acct ? '🎁 You gifted yourself' : '🎁 Gift from @' + from);
+    else {
+      const exists = useKv ? await kv(['EXISTS', P + 'a:' + key]) : !!db.accounts[key];
+      if (!exists) return reply(false, `There is no player called @${to}.`);
+      g.from = from; g.id = now();
+      await gboxPush(key, g);
+      if (useKv) { await kv(['INCR', P + 'gv']); pokeServers(); }
+    }
+    const name = (db.accounts[key] || {}).name || to;
+    console.log(`Admin gift to @${name}: ${giftText(g)}`);
+    return reply(true, here ? `Gifted @${name}: ${giftText(g)}` : `Gifted @${name}: ${giftText(g)}. They get it as soon as they are online (any server).`);
+  } catch (e) {
+    console.error('Gift failed:', e.message);
+    return reply(false, 'Could not send the gift: ' + e.message);
+  }
+}
+
 // shutting down (Render does this when the free server goes to sleep): save first
 let stopping = false;
 async function shutdown(){
@@ -1338,6 +1503,7 @@ if (process.env.STOP_FILE) setInterval(() => { if (fs.existsSync(process.env.STO
 (async () => {
   await loadDb();
   await prepareAccounts();
+  await loadGifts().catch(e => console.error('Could not load gifts:', e.message));
   rooms.push(new Room());
   if (useKv) { heartbeat(); setInterval(heartbeat, 120000); setInterval(pollShared, 120000); setInterval(() => loadRap().then(sendRapAll, () => {}), 90000); }
   // HOST=127.0.0.1 keeps a home server private to this PC (the Cloudflare link is how others reach it)

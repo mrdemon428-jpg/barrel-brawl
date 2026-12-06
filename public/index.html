@@ -212,6 +212,36 @@
   .tradeToast{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:50;background:rgba(44,52,64,.96);border:4px solid var(--ol);border-radius:12px;padding:12px 16px;color:#fff;font-weight:900;font-size:18px;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.35);width:min(420px,92vw);box-sizing:border-box}
   .ttBtns{display:flex;gap:10px}
   .ttBtns button{margin-top:10px;font-size:16px;padding:8px}
+  /* admin gift panel: always there for the admin (menu, game, Lab, Plaza...) */
+  .admBtn{position:fixed;right:10px;top:46%;z-index:80;width:46px;height:46px;margin:0;padding:0;font-size:22px;border-width:4px;border-radius:50%;background:#f5b342;box-shadow:inset 0 -4px 0 rgba(0,0,0,.2),0 4px 12px rgba(0,0,0,.35)}
+  .admBtn:hover{background:#ffc75e}
+  .admPanel{position:fixed;right:64px;top:12vh;z-index:80;width:min(350px,92vw);max-height:78vh;display:flex;flex-direction:column;background:#2c3440;border:5px solid var(--ol);border-radius:14px;color:#fff;font-weight:800;box-shadow:0 12px 36px rgba(0,0,0,.45);overflow:hidden}
+  .admHead{display:flex;align-items:center;gap:8px;padding:9px 12px;background:#f5b342;color:#3a2a00;text-shadow:none;cursor:move;user-select:none;font-size:17px;font-weight:900}
+  .admHead span{flex:1}
+  .admHead button{width:auto;margin:0;padding:2px 9px;font-size:14px;border-width:3px;background:#3a4452}
+  .admBody{overflow:auto;padding:10px 12px 12px;display:flex;flex-direction:column;gap:7px}
+  .admBody label{font-size:12px;opacity:.85;text-transform:uppercase;letter-spacing:.04em;margin-top:2px}
+  .admRow{display:flex;gap:6px;align-items:center}
+  .admRow input[type=text],.admRow input[type=number]{flex:1;min-width:0;margin:0;padding:6px 9px;font-size:15px;border:3px solid var(--ol);border-radius:6px;font-family:inherit;font-weight:700;color:#222;background:#fff}
+  .admRow select{flex:1;min-width:0;margin:0;padding:6px;font-size:14px}
+  .admRow button{width:auto;margin:0;padding:6px 10px;font-size:13px;border-width:3px;white-space:nowrap}
+  .admRow button.on{background:#e8555a}
+  .admNums{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .admNums div{display:flex;flex-direction:column;gap:2px;font-size:12px}
+  .admNums input{width:100%;box-sizing:border-box;margin:0;padding:6px 7px;font-size:15px;border:3px solid var(--ol);border-radius:6px;font-family:inherit;font-weight:700;color:#222;background:#fff}
+  .admQuick{display:flex;gap:4px;flex-wrap:wrap}
+  .admQuick button{width:auto;margin:0;padding:2px 7px;font-size:11px;border-width:2px;background:#4a5566}
+  .admChips{display:flex;flex-wrap:wrap;gap:5px;min-height:4px}
+  .admChip{display:inline-flex;align-items:center;gap:5px;background:#3a4452;border:2px solid #1e242c;border-radius:20px;padding:2px 4px 2px 9px;font-size:12px}
+  .admChip b{cursor:pointer;background:#e8555a;border-radius:50%;width:17px;height:17px;display:inline-flex;align-items:center;justify-content:center;font-size:11px}
+  .admSend{margin:4px 0 0;padding:9px;font-size:18px}
+  .admSend.all{background:#e8555a}
+  .admMsg{font-size:13px;font-weight:700;line-height:1.35;text-shadow:none;min-height:1em}
+  .admMsg.ok{color:#8ff08a}.admMsg.err{color:#ff9a9a}
+  .giftToast{position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:95;max-width:min(560px,92vw);background:#2c3440;border:5px solid #f5b342;border-radius:14px;color:#fff;font-weight:800;padding:10px 16px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.45);animation:giftIn .35s ease-out}
+  .giftToast b{display:block;font-size:18px;color:#ffd166;margin-bottom:2px}
+  .giftToast small{display:block;font-size:12px;opacity:.8;margin-top:3px}
+  @keyframes giftIn{from{transform:translate(-50%,-30px) scale(.9);opacity:0}to{transform:translate(-50%,0) scale(1);opacity:1}}
   .huntBtn{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:30;width:auto;margin:0;padding:7px 16px;font-size:16px;border-width:4px;border-radius:10px;background:#e8555a}
   .huntBtn:hover{background:#f06a6e}
   .huntPanel{position:fixed;top:62px;left:50%;transform:translateX(-50%);z-index:31;width:min(620px,94vw);max-height:min(70vh,560px);display:flex;flex-direction:column;background:#2c3440;border:5px solid var(--ol);border-radius:14px;color:#fff;font-weight:800;box-shadow:0 12px 36px rgba(0,0,0,.45);overflow:hidden}
@@ -576,6 +606,29 @@
   </div>
 </div>
 <div id="tradeToast" class="tradeToast hidden"><div id="ttText"></div><div class="ttBtns"><button id="ttYes" type="button">ACCEPT</button><button id="ttNo" class="alt" type="button">DECLINE</button></div></div>
+<button id="admBtn" class="admBtn hidden" type="button" title="Admin panel (gifts)">🛠️</button>
+<div id="admPanel" class="admPanel hidden">
+  <div id="admHead" class="admHead"><span>🛠️ Admin gifts</span><button id="admClose" type="button">✕</button></div>
+  <div class="admBody">
+    <label>Send to</label>
+    <div class="admRow"><input id="admTo" type="text" placeholder="username" autocomplete="off" spellcheck="false"><button id="admMe" type="button">Me</button><button id="admAll" type="button">@everyone</button></div>
+    <div class="admNums">
+      <div>🪙 Coins<input id="admCoins" type="number" min="0" step="1" placeholder="0"></div>
+      <div>💎 Gems<input id="admGems" type="number" min="0" step="1" placeholder="0"></div>
+      <div>⭐ EXP<input id="admExp" type="number" min="0" step="1" placeholder="0"></div>
+    </div>
+    <div class="admQuick" id="admQuick"></div>
+    <label>Tanks (any tank, even locked ones)</label>
+    <div class="admRow"><select id="admTank"></select><button id="admTankAdd" type="button">+ Add</button></div>
+    <div id="admTanks" class="admChips"></div>
+    <label>Skins</label>
+    <div class="admRow"><select id="admSkin"></select><button id="admSkinAdd" type="button">+ Add</button></div>
+    <div id="admSkins" class="admChips"></div>
+    <button id="admSend" class="admSend" type="button">🎁 SEND GIFT</button>
+    <div id="admMsg" class="admMsg"></div>
+  </div>
+</div>
+<div id="giftToast" class="giftToast hidden"></div>
 <div id="askBox" class="askWrap hidden"><div class="askPanel"><div id="askTitle" class="askT">ARE YOU SURE?</div><div id="askText" class="askM"></div><div class="btns"><button id="askNo" class="alt" type="button">CANCEL</button><button id="askYes" type="button">YES</button></div></div></div>
 <div id="rollBox" class="rollWrap hidden"><button id="rollSkip" class="rollSkip alt" type="button">SKIP ⏩</button><div id="rollTitle" class="rollT"></div><div id="rollSub" class="rollSub"></div><div class="rollWin"><div id="rollStrip" class="rollStrip"></div><div class="rollNeedle"></div></div><div id="rollRes" class="rollRes"></div><div id="rollOdds" class="rollOdds"></div></div>
 <button id="huntBtn" class="huntBtn hidden" type="button">🤖 SPAWN BOT <small>(B)</small></button>
@@ -1793,6 +1846,8 @@ function onNet(m){
       endNetGame(); account = null; ACCT = null; lsSet('bb_token', null);
       showAuth(); $('authMsg').textContent = m.msg;
       break;
+    case 'gift': onGift(m); break;
+    case 'giftRes': admSay(m.msg, m.ok); if (m.ok) admClear(); break;
     case 'backup': downloadBackup(m.data); break;
     case 'restored': { const f = $('fileMsg'); if (f) { f.textContent = 'Backup loaded on the server. It is live now.'; f.className = 'status ok'; } break; }
   }
@@ -3224,6 +3279,98 @@ function showUnlock(m){
   clearTimeout(unlockT); unlockT = setTimeout(() => $('unlockPop').classList.add('hidden'), 7000);
 }
 $('unlockOk').addEventListener('click', () => $('unlockPop').classList.add('hidden'));
+
+// ---- Admin gift panel (always on screen for the admin; the server checks it really is the admin)
+const ADM = {tanks:[], skins:[]};
+function admSay(msg, ok){ const e = $('admMsg'); e.textContent = msg || ''; e.className = 'admMsg ' + (ok ? 'ok' : 'err'); }
+function admNum(id){ const v = Math.floor(+$(id).value || 0); return v > 0 ? v : 0; }
+function admIsAll(){ return /^@?everyone$/i.test($('admTo').value.trim()); }
+function admRefresh(){
+  const all = admIsAll();
+  $('admAll').classList.toggle('on', all);
+  $('admSend').classList.toggle('all', all);
+  $('admSend').textContent = all ? '🎁 SEND TO EVERYONE' : '🎁 SEND GIFT';
+  const chips = (box, list, label) => {
+    box.textContent = '';
+    list.forEach((id, i) => box.append(el('span', {class:'admChip'}, label(id), el('b', {title:'Remove', onclick:() => { list.splice(i, 1); admRefresh(); }}, '✕'))));
+  };
+  chips($('admTanks'), ADM.tanks, k => (CLASSES[k] ? CLASSES[k].name : k));
+  chips($('admSkins'), ADM.skins, id => (SKIN_BY_ID[id] ? SKIN_BY_ID[id].name : id));
+}
+function admFill(){
+  // every tank in the game (Lab tanks too), lowest tier first
+  const ts = $('admTank'), keep = ts.value;
+  ts.textContent = '';
+  const keys = Object.keys(CLASSES).filter(k => k[0] !== '_' && CLASSES[k] && CLASSES[k].barrels)
+    .sort((a, b) => (CLASSES[a].tier || 0) - (CLASSES[b].tier || 0) || String(CLASSES[a].name).localeCompare(String(CLASSES[b].name)));
+  for (const k of keys) ts.append(el('option', {value:k}, `${CLASSES[k].name} · ${CLASSES[k].custom ? 'Lab' : 'Lvl ' + (CLASSES[k].tier || 1)}${CLASSES[k].locked || CLASSES[k].allow ? ' 🔒' : ''}`));
+  if (keep && CLASSES[keep]) ts.value = keep;
+  const ss = $('admSkin'), keepS = ss.value;
+  ss.textContent = '';
+  const skins = SKINS.filter(s => s.id !== 'sky').slice().sort((a, b) => ((RARITY[b.rarity] || {}).rank || 0) - ((RARITY[a.rarity] || {}).rank || 0) || a.name.localeCompare(b.name));
+  for (const s of skins) ss.append(el('option', {value:s.id}, `${s.name} · ${(RARITY[s.rarity] || {name:s.rarity}).name}`));
+  if (keepS) ss.value = keepS;
+}
+function admClear(){ for (const id of ['admCoins', 'admGems', 'admExp']) $(id).value = ''; ADM.tanks = []; ADM.skins = []; admRefresh(); }
+function openAdm(){ if (!isAdmin()) return; admFill(); admRefresh(); $('admPanel').classList.remove('hidden'); }
+function closeAdm(){ $('admPanel').classList.add('hidden'); if (document.activeElement && $('admPanel').contains(document.activeElement)) document.activeElement.blur(); }
+async function admSend(){
+  if (!isAdmin()) return;
+  const all = admIsAll(), to = all ? 'everyone' : $('admTo').value.trim().replace(/^@+/, '');
+  const g = {coins:admNum('admCoins'), gems:admNum('admGems'), exp:admNum('admExp'), tanks:ADM.tanks.slice(), skins:ADM.skins.slice()};
+  if (!g.coins && !g.gems && !g.exp && !g.tanks.length && !g.skins.length) return admSay('Pick something to gift first.', false);
+  if (!to) return admSay('Who is it for? Type a name, or press Me or @everyone.', false);
+  if (all && !(await askConfirm('Gift this to EVERY player on every server (offline players get it when they next log in)? This cannot be taken back.', {title:'GIFT @EVERYONE?', ok:'SEND TO ALL', danger:true}))) return;
+  if (!NET.open) return admSay('Not connected to the server right now.', false);
+  admSay('Sending…', true);
+  send(Object.assign({t:'gift', to}, g));
+}
+function onGift(m){
+  if (playing && !localMode) addFeed(`${m.note}: ${m.text}`, '#ffd166');
+  const t = $('giftToast');
+  t.textContent = '';
+  t.append(el('b', null, m.note), el('span', null, '+ ' + m.text), m.later ? el('small', null, 'The EXP is added when you start your next battle.') : '');
+  t.classList.remove('hidden');
+  t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
+  clearTimeout(onGift.timer);
+  onGift.timer = setTimeout(() => t.classList.add('hidden'), 7000);
+}
+$('giftToast').addEventListener('click', () => $('giftToast').classList.add('hidden'));
+$('admBtn').addEventListener('click', () => { if ($('admPanel').classList.contains('hidden')) openAdm(); else closeAdm(); });
+$('admClose').addEventListener('click', closeAdm);
+$('admMe').addEventListener('click', () => { if (account) $('admTo').value = account.name; admRefresh(); });
+$('admAll').addEventListener('click', () => { $('admTo').value = admIsAll() ? '' : '@everyone'; admRefresh(); });
+$('admTo').addEventListener('input', admRefresh);
+$('admTankAdd').addEventListener('click', () => { const k = $('admTank').value; if (k && CLASSES[k]) { ADM.tanks.push(k); admRefresh(); } });
+$('admSkinAdd').addEventListener('click', () => { const id = $('admSkin').value; if (id && !ADM.skins.includes(id)) { ADM.skins.push(id); admRefresh(); } });
+$('admSend').addEventListener('click', admSend);
+for (const [label, id, n] of [['+1k coins', 'admCoins', 1000], ['+10k coins', 'admCoins', 10000], ['+100 gems', 'admGems', 100], ['+1k gems', 'admGems', 1000], ['+10k EXP', 'admExp', 10000], ['+1M EXP', 'admExp', 1000000]])
+  $('admQuick').append(el('button', {type:'button', onclick:() => { $(id).value = (Math.floor(+$(id).value || 0) + n); }}, label));
+// typing in the panel must not drive your tank, and the panel can be dragged by its title bar
+for (const ev of ['keydown', 'keyup']) $('admPanel').addEventListener(ev, e => { if (ev === 'keydown' && e.code === 'Escape') closeAdm(); if (ev === 'keydown' && e.key === 'Enter' && e.target.tagName === 'INPUT') admSend(); e.stopPropagation(); });
+for (const ev of ['mousedown', 'pointerdown', 'wheel', 'contextmenu']) $('admPanel').addEventListener(ev, e => e.stopPropagation());
+(() => {
+  const P = $('admPanel'), H = $('admHead');
+  let drag = null;
+  H.addEventListener('pointerdown', e => {
+    if (e.target.tagName === 'BUTTON') return;
+    const r = P.getBoundingClientRect();
+    drag = {dx:e.clientX - r.left, dy:e.clientY - r.top};
+    H.setPointerCapture(e.pointerId);
+  });
+  H.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const x = Math.max(0, Math.min(innerWidth - 60, e.clientX - drag.dx)), y = Math.max(0, Math.min(innerHeight - 40, e.clientY - drag.dy));
+    P.style.left = x + 'px'; P.style.top = y + 'px'; P.style.right = 'auto';
+  });
+  H.addEventListener('pointerup', () => { drag = null; });
+})();
+// show the button whenever you're logged in as the admin, on every screen
+setInterval(() => {
+  const on = isAdmin();
+  $('admBtn').classList.toggle('hidden', !on);
+  if (!on) $('admPanel').classList.add('hidden');
+}, 400);
 
 // ---- Test drive: spawn hunter bots (any tank, your exact stats; the brain is makeHunter / hunterAct in core.js)
 function updateHuntUi(){
