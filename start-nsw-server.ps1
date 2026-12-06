@@ -98,9 +98,12 @@ Say '  It shows up in everyone''s SERVERS list. Keep this window open while peop
 Say '  Close this window to switch it off.'
 if ($Forever) { Say '  It restarts by itself if it crashes, if the link drops, or for game updates.' }
 Say ''
-# is there a newer version of the game on GitHub? (checked every 10 minutes)
+# is there a newer version of the game? (checked every 10 minutes)
+# either on GitHub, or already pulled into this folder since the game server started
+function Get-Head { try { $h = git rev-parse HEAD 2>$null; if ($LASTEXITCODE -eq 0) { return $h } } catch { }; return '' }
 function Test-Update {
   if (-not (Test-Path '.git') -or -not (Get-Command git -ErrorAction SilentlyContinue)) { return $false }
+  if ($script:started -and (Get-Head) -ne $script:started) { return $true }
   try {
     git fetch --quiet 2>$null
     if ($LASTEXITCODE -ne 0) { return $false }
@@ -115,6 +118,7 @@ $env:STOP_FILE = Join-Path $env:TEMP "barrel-brawl-stop-$Port"
 Remove-Item $env:STOP_FILE -ErrorAction SilentlyContinue
 $node = $null
 try {
+  $script:started = Get-Head   # the version this game server is running
   $node = Start-Process -FilePath (Get-Command node).Source -ArgumentList 'server.js' -NoNewWindow -PassThru
   $null = $node.Handle   # keeps the exit code readable after it stops
   $checked = Get-Date

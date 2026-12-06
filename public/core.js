@@ -399,7 +399,7 @@ function getMods(t){
   // stat points, each scaled by this tank's own "stat scaling ×" (set in Tank Lab)
   const s = {range:st.range * m.range, pen:st.pen * m.pen, dmg:st.dmg * m.dmg, rate:st.rate * m.rate};
   return {
-    dmg:(1 + R.sDmg / 100 * s.dmg) * (t.bossMul ? t.bossMul.dmg : 1), pen:1 + R.sPen / 100 * s.pen, reload:Math.max(0.15, 1 - R.sRate / 100 * s.rate),
+    dmg:(1 + R.sDmg / 100 * s.dmg) * (t.bossMul ? t.bossMul.dmg : 1), pen:1 + R.sPen * 1.1 / 100 * s.pen, reload:Math.max(0.15, 1 - R.sRate / 100 * s.rate),
     // Range: at 7 points with the default 8 rule -> bullets fly x2.1 as long and x1.6 as fast (the rule scales this up/down)
     life:1 + 1.1 * R.sRange / 56 * s.range, bspd:1 + 0.6 * R.sRange / 56 * s.range,
     // Fire Rate powers up flame afterburn (damage and how long it lasts)
