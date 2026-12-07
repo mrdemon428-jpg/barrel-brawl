@@ -1107,6 +1107,16 @@ function drawBullet(g, p, scale, alpha){
   g.lineWidth = Math.min(4, Math.max(2, p.r * 0.3)); g.strokeStyle = dark(p.color); g.stroke();
   g.globalAlpha = 1;
 }
+// flame energy: an orange bar under your tank (empty = your flames are out until it refills)
+function drawEnergy(g, t){
+  if (!hasFlame(CLASSES[t.cls]) || t.eMax === undefined) return;
+  const y = t.y + t.r + 24, w = Math.max(60, t.r * 2.4);
+  if (!(t.eMax > 0)) { txt(g, 'NO CYLINDERS · upgrade Cylinders to shoot', t.x, y + 6, 13, '#ff8a6a'); return; }
+  const f = clamp(t.energy / t.eMax, 0, 1);
+  rrect(g, t.x - w / 2, y, w, 11, 5.5); g.fillStyle = '#55595f'; g.fill();
+  rrect(g, t.x - w / 2 + 2, y + 2, Math.max(5, (w - 4) * f), 7, 3.5); g.fillStyle = f > 0 ? '#ff9b3d' : '#c0392b'; g.fill();
+  txt(g, f > 0 ? '🔥 ' + Math.ceil(t.energy) : '🔥 OUT', t.x + w / 2 + 6, y + 6, 11, '#ffd3a8', 'left');
+}
 function hpBar(g, x, y, w, f){
   rrect(g, x - w / 2, y, w, 9, 4.5); g.fillStyle = '#55595f'; g.fill();
   rrect(g, x - w / 2 + 2, y + 2, Math.max(5, (w - 4) * clamp(f, 0, 1)), 5, 2.5); g.fillStyle = '#86e27a'; g.fill();
@@ -1229,6 +1239,7 @@ function draw(){
   for (const t of tanks) {
     if (!vis(t.x, t.y, t.r * 3)) continue;
     if (t.hp < t.maxHp - 0.01) hpBar(g, t.x, t.y + t.r + 12, t.r * 2.2, t.hp / t.maxHp);
+    if (t === player) drawEnergy(g, t);
     if (t !== player) txt(g, t.name, t.x, t.y - t.r - 26, 20, '#ffffff');
     if (t !== player) txt(g, 'Lvl ' + t.level + ' ' + CLASSES[t.cls].name, t.x, t.y - t.r - 8, 12, '#ffffff');
   }
@@ -1417,7 +1428,8 @@ function drawStats(g){
     g.strokeStyle = '#4a4e55'; g.lineWidth = 2.5; g.beginPath();
     for (let k = 1; k < cap; k++) { g.moveTo(segX + k * segW, y + 2); g.lineTo(segX + k * segW, y + rowH - 2); }
     g.stroke();
-    txt(g, cap > MAXSTAT ? `${s.name} ${lvl}/${cap}` : s.name, segX + segW * cap / 2, y + rowH / 2 + 0.5, 12, '#fff');
+    const sName = s.key === 'pen' && hasFlame(CLASSES[player.cls]) ? 'Cylinders' : s.name;
+    txt(g, cap > MAXSTAT ? `${sName} ${lvl}/${cap}` : sName, segX + segW * cap / 2, y + rowH / 2 + 0.5, 12, '#fff');
     txt(g, `[${i + 1}]`, segX + segW * cap - 4, y + rowH / 2 + 0.5, 10, '#fff', 'right');
     const can = pts > 0 && lvl < cap;
     const bx = px + pw - 13, by = y + rowH / 2;
@@ -1911,6 +1923,7 @@ function applyMe(m){
   if (p.cls !== me.cls && CLASSES[me.cls]) setClass(p, me.cls);
   refreshTank(p);   // level, size and max health from score + stats (same maths as the server)
   p.combatUntil = gameTime + me.cb;
+  if (me.em !== undefined) { p.energy = me.en; p.eMax = me.em; } else { p.energy = undefined; p.eMax = undefined; }
   const ta = m.mT.get(me.u);
   if (ta) {
     const hp = ta[5] / 1000;
@@ -1957,7 +1970,7 @@ function predictFire(firing){
     p.bt[i] += rr; if (p.bt[i] < 0) p.bt[i] = 0;
     if (b.anim) p.kick[i] = 1;
     const bang = p.angle + b.a, rca = Math.cos(bang), rsa = Math.sin(bang);
-    if (b.kind === 'flame') { if (b.recoil) { rvx -= rca * b.recoil * 6; rvy -= rsa * b.recoil * 6; } return; }
+    if (b.kind === 'flame') { if (b.recoil && !(hasFlame(c) && !(p.energy > 0))) { rvx -= rca * b.recoil * 6; rvy -= rsa * b.recoil * 6; } return; }
     rvx -= rca * b.recoil * 40; rvy -= rsa * b.recoil * 40;
     if (b.kind !== 'gun') return;
     const [mx, my, ang] = shotOrigin(p, b), ca = Math.cos(ang), sa = Math.sin(ang);
@@ -2589,6 +2602,10 @@ const prev = {bt:[], kick:[], parts:[], fire:true, mx:null, my:null, ang:0, last
 const TANK_FIELDS = [
   {key:'reload',    label:'Reload time (seconds)',        min:0.05, max:8,    step:0.05},
   {key:'flameRate', label:'Flame puff spacing (seconds)', min:0.02, max:0.3,  step:0.005},
+  {key:'cylEnergy',   label:'Flame energy per Cylinder (yellow stat)', min:1, max:1000000, step:5},
+  {key:'energyUse',   label:'Flame energy used per 1 damage done', min:0, max:100, step:0.05},
+  {key:'energyRegen', label:'Flame energy refill per second', min:0, max:1000000, step:5},
+  {key:'energyDelay', label:'Seconds before flame energy refills', min:0, max:30, step:0.1},
   {key:'maxMines',  label:'Max mines on the ground (0 = unlimited)', min:0, max:1000000, step:1},
   {key:'fov',       label:'Field of view',                min:0.6,  max:2,    step:0.05},
   {key:'spd',       label:'Movement speed ×',             min:0.3,  max:2.5,  step:0.05},

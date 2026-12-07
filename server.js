@@ -710,6 +710,7 @@ class Room {
       const msg = {t:'s', st:Math.round(w.gameTime * 1000) / 1000, T, S, P, F, L:board, cx:Math.round(cx), cy:Math.round(cy)};
       if (me) msg.me = {u:me.uid, sc:Math.floor(me.score), st:me.stats, sp:me.spent, cls:me.cls, k:me.kills, cb:Math.max(0, Math.round((me.combatUntil - w.gameTime) * 10) / 10),
         x:Math.round(me.x * 10) / 10, y:Math.round(me.y * 10) / 10, vx:Math.round(me.vx * 10) / 10, vy:Math.round(me.vy * 10) / 10, ack:c.ack, born:Math.round(me.born * 10) / 10, sh:me.shots || 0};
+      if (me && me.eMax !== undefined) { msg.me.en = Math.round(me.energy * 10) / 10; msg.me.em = me.eMax; }   // flame energy
       c.send(msg);
     }
   }

@@ -427,6 +427,7 @@ const ownerOf = s => !s ? null : s.type === 'tank' ? s : (s.owner || null);
 // ======================================================================
 function tankShoot(t, dt){
   const c = CLASSES[t.cls], m = getMods(t);
+  const noFuel = !flameEnergy(t, dt);   // flame barrels can't fire: no Cylinders, or out of energy
   const R = (c.reload || 0.6) * m.reload;
   const firing = t.firing;
   if (firing && !t.wasFiring) {
@@ -438,10 +439,39 @@ function tankShoot(t, dt){
     if (b.fire === 0) continue;   // decoration-only barrel
     const rr = (b.kind === 'flame' ? c.flameRate : R) / (b.rate || 1);   // each barrel can fire faster / slower
     t.bt[i] -= dt;
-    if (firing) {
+    if (firing && !(noFuel && b.kind === 'flame')) {
       if (t.bt[i] <= 0) { fireBarrel(t, b, i, m); t.bt[i] += rr; if (t.bt[i] < 0) t.bt[i] = 0; }
     } else if (t.bt[i] < 0) t.bt[i] = 0;
   }
+}
+// ---- FLAME ENERGY
+// On flame tanks the yellow stat (Bullet Penetration) is called Cylinders. Each Cylinder holds some energy
+// (Tank Lab: "Energy per cylinder"). Shooting flames is free, but every bit of damage they do, and every enemy
+// bullet they burn away, uses energy up. No Cylinders = the flames can't fire. Energy refills after a short pause.
+function hasFlame(c){
+  if (!c) return false;
+  if (c._fl === undefined) Object.defineProperty(c, '_fl', {value:c.barrels.some(b => b.kind === 'flame' && b.fire !== 0), writable:true});
+  return c._fl;
+}
+const cylinders = t => Math.max(0, Math.round(t.stats.pen || 0));
+function energyMax(t){
+  const c = CLASSES[t.cls];
+  return hasFlame(c) ? cylinders(t) * (c.cylEnergy ?? 100) : 0;
+}
+// keeps energy up to date; true = the flame barrels may fire
+function flameEnergy(t, dt){
+  const c = CLASSES[t.cls];
+  if (!hasFlame(c) || t.boss) return true;   // bosses never run out
+  const mx = energyMax(t);
+  // a new Cylinder (or a new tank) comes full
+  if (mx !== t.eMax) { t.energy = clamp((t.energy ?? 0) + mx - (t.eMax ?? 0), 0, mx); t.eMax = mx; }
+  if (dt && gameTime - (t.eUsed ?? -99) >= (c.energyDelay ?? 1)) t.energy = Math.min(mx, t.energy + (c.energyRegen ?? 60) * dt);
+  return mx > 0 && t.energy > 0;
+}
+function useEnergy(o, amt, k){
+  if (!o || o.type !== 'tank' || o.boss || o.energy === undefined || !(amt > 0)) return;
+  o.energy = Math.max(0, o.energy - amt * k);
+  o.eUsed = gameTime;
 }
 function makeBullet(t, x, y, a, sp, r, dmg, hp, life, knock, split){
   const p = {type:'bullet', uid:++UID, owner:t, team:t.uid, color:t.color, x, y, vx:Math.cos(a) * sp, vy:Math.sin(a) * sp,
@@ -479,7 +509,7 @@ function fireBarrel(t, b, i, m){
     flames.push({type:'flame', uid:++UID, owner:t, team:t.uid, key:t.uid * 16 + i, x:mx - ca * r0 * 0.5, y:my - sa * r0 * 0.5,
       vx:Math.cos(a) * sp + t.vx * 0.5, vy:Math.sin(a) * sp + t.vy * 0.5, r0, r:r0, age:0,
       maxLife:0.42 * b.life * m.life * rnd(0.85, 1.1), dmg:3.8 * b.dmg * m.dmg * RULES.dmgMul,
-      burnDps:1.8 * b.dmg * m.dmg * m.burn * RULES.dmgMul, burnTime:m.burnTime, dead:false});
+      burnDps:1.8 * b.dmg * m.dmg * m.burn * RULES.dmgMul, burnTime:m.burnTime, eUse:CLASSES[t.cls].energyUse ?? 1, dead:false});
     if (b.recoil) { t.vx -= rca * b.recoil * 6; t.vy -= rsa * b.recoil * 6; }
     return;
   }
@@ -635,7 +665,7 @@ const BOT_NAMES = ['Nova','Brick','Pixel','Turbo','Zigzag','Comet','Mango','Rook
 const ARCH = {
   gun:    {dmg:7,pen:7,rate:7,spd:6,range:3,hp:5,regen:3,body:0},
   sniper: {dmg:7,pen:6,rate:6,spd:5,range:7,hp:4,regen:3,body:0},
-  flame:  {dmg:7,rate:6,hp:7,regen:5,spd:7,pen:4,range:2,body:0},
+  flame:  {dmg:7,rate:6,hp:7,regen:5,spd:7,pen:7,range:2,body:0},
   mine:   {dmg:7,pen:7,rate:6,hp:6,regen:5,range:4,spd:3,body:0},
   heavy:  {dmg:7,pen:7,rate:7,hp:5,regen:3,spd:5,range:4,body:0},
   shotgun:{dmg:7,pen:6,rate:7,spd:7,range:2,hp:6,regen:3,body:0},
@@ -728,6 +758,7 @@ function botLevelUp(t){
       if (v > bv) { bv = v; best = k; }
     }
     if (!best) best = Object.keys(t.stats).find(k => t.stats[k] < MAXSTAT);
+    if (hasFlame(CLASSES[t.cls]) && !t.stats.pen) best = 'pen';   // no Cylinders = no flames
     if (!best) break;
     addStat(t, best);
   }
@@ -1186,13 +1217,15 @@ function updateFlames(dt){
       const dx = e.x - f.x, dy = e.y - f.y, rr = e.r + hr;
       if (dx * dx + dy * dy > rr * rr) return;
       // flames burn enemy bullets away
-      if (e.type === 'bullet') { hurt(e, f.dmg * 3, f); return; }
+      if (e.type === 'bullet') { const h0 = e.hp; hurt(e, f.dmg * 3, f); useEnergy(f.owner, h0 - Math.max(0, e.hp), f.eUse); return; }
       // damage ticks every 0.1s per flame nozzle per target
       const burn = e.burn || (e.burn = {});
       const last = burn[f.key];
       if (last === undefined || gameTime - last >= 0.1 - 1e-6) {
         burn[f.key] = gameTime;
+        const h0 = e.hp;
         hurt(e, f.dmg, f);
+        useEnergy(f.owner, h0 - Math.max(0, e.hp), f.eUse);
         // set on fire: afterburn keeps hurting after you leave the flames
         if (!e.dead && (e.type === 'tank' || e.type === 'shape')) {
           const ab = e.afterburn;
@@ -1461,14 +1494,14 @@ function defBarrel(kind){
   return b;
 }
 function blankDef(){
-  return {name:'New Tank', parent:'default', tier:15, reload:0.6, flameRate:0.045, maxMines:12, fov:1, spd:1, size:1, hpMul:1, bodyMul:1,
+  return {name:'New Tank', parent:'default', tier:15, reload:0.6, flameRate:0.045, cylEnergy:100, energyUse:1, energyRegen:60, energyDelay:1, maxMines:12, fov:1, spd:1, size:1, hpMul:1, bodyMul:1,
     statMul:Object.assign({}, NO_STATMUL), barrels:[defBarrel('gun')], acc:[]};
 }
 const r1 = v => Math.round(v * 1000) / 1000;
 // turn a game tank back into editable Lab data (asCopy: add " Copy" to the name)
 function classToRaw(key, src, asCopy = true){
   const c = src || CLASSES[key];
-  return {name:asCopy ? (c.name + ' Copy').slice(0, 20) : c.name.slice(0, 20), parent:PARENT[key] || 'default', tier:c.tier || 1, reload:c.reload || 0.6, flameRate:c.flameRate || 0.045,
+  return {name:asCopy ? (c.name + ' Copy').slice(0, 20) : c.name.slice(0, 20), parent:PARENT[key] || 'default', tier:c.tier || 1, reload:c.reload || 0.6, flameRate:c.flameRate || 0.045, cylEnergy:c.cylEnergy ?? 100, energyUse:c.energyUse ?? 1, energyRegen:c.energyRegen ?? 60, energyDelay:c.energyDelay ?? 1,
     maxMines:c.maxMines ?? 12, fov:c.fov || 1, spd:c.spd || 1, size:c.size || 1, hpMul:c.hpMul || 1, bodyMul:c.bodyMul ?? 1,
     statMul:Object.assign({}, NO_STATMUL, c.statMul || {}),
     acc:(c.acc || []).map(a => ({type:a.type, a:r1(a.a * 180 / Math.PI), dist:a.dist, size:a.size, layer:a.layer, color:a.color, count:a.count, spin:r1(a.spin * 180 / Math.PI)})),
@@ -1508,7 +1541,7 @@ function compileDef(d){
   const sm = {}, rawSm = d.statMul && typeof d.statMul === 'object' ? d.statMul : {};
   for (const k in NO_STATMUL) sm[k] = n(rawSm[k], 0, 5, 1);
   return {statMul:sm, acc:compileAcc(d.acc),name:String(d.name || 'Custom').slice(0, 20) || 'Custom', tier:Math.round(n(d.tier, 1, 300, 15)), reload:n(d.reload, 0.05, 8, 0.6),
-    flameRate:n(d.flameRate, 0.02, 0.3, 0.045), maxMines:Math.round(n(d.maxMines, 0, 1000000, 12)), fov:n(d.fov, 0.6, 2, 1), spd:n(d.spd, 0.3, 2.5, 1),
+    flameRate:n(d.flameRate, 0.02, 0.3, 0.045), cylEnergy:n(d.cylEnergy, 1, 1e6, 100), energyUse:n(d.energyUse, 0, 100, 1), energyRegen:n(d.energyRegen, 0, 1e6, 60), energyDelay:n(d.energyDelay, 0, 30, 1), maxMines:Math.round(n(d.maxMines, 0, 1000000, 12)), fov:n(d.fov, 0.6, 2, 1), spd:n(d.spd, 0.3, 2.5, 1),
     size:n(d.size, 0.5, 2.5, 1), hpMul:n(d.hpMul, 0.25, 5, 1), bodyMul:n(d.bodyMul, 0, 10, 1), barrels, custom:true, ...tankExtras(d)};
 }
 // how a tank is obtained: shop price, a drop from killing something, tradeable or not
@@ -1604,7 +1637,7 @@ function coreApi(){
     update, moveStep, initWorld, resetWorld, newTank, placeTank, setClass, refreshTank, addStat, freePoints, availableUpgrades, canUseClass,
     lvlScore, levelFor, viewRange, applyRules, cleanRules, setCustom, cleanCustom, publicCustom, rollCrate, pointsAt, effLvl,
     BOSSES, makeBoss, makeHunter, sourceName, compileFood, capCost, capOf, maxZoomOut, STAT_CAP_MAX, ZOOM_IN_MAX, setPlaza, get plaza(){ return PLAZA; }, PLAZA_HALF, CX, CY,
-    skinValue, tankValue, get CUSTOM(){ return CUSTOM; },
+    skinValue, tankValue, get CUSTOM(){ return CUSTOM; }, hasFlame, energyMax, flameEnergy,
   };
 }
 
