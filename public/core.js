@@ -601,6 +601,9 @@ function onTankDeath(v, k, src){
   if (!(k && k.type === 'tank' && k !== v) && la && la.type === 'tank' && la !== v && la.alive && !la.dead && gameTime - (v.tankHitAt ?? -99) < 15) k = la;
   for (const m of v.mines) if (!m.dead) { m.dead = true; pushFx(m, 0.25); }
   v.mines = [];
+  // the instant a tank dies, every bullet, mine and flame it fired is gone too
+  for (const p of projs) if (p.owner === v && !p.dead) { p.dead = true; pushFx(p, 0.15); }
+  for (const f of flames) if (f.owner === v) f.dead = true;
   const scored = !!(k && k.alive && k !== v);
   if (scored) {
     if (!k.boss) k.score += v.boss ? Math.floor(v.boss.xp * RULES.xpMul) : Math.floor((v.score + 20) * RULES.xpMul)   // the killer gets ALL of the victim's EXP;

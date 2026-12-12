@@ -1947,6 +1947,9 @@ function applyMe(m){
 }
 function myTankGone(){
   player.alive = false;
+  // your bullets die with your tank (the server removes its copies at the same moment)
+  for (const g of NET.ghosts) if (!g.dead) { g.dead = true; pushFx(g, 0.15); }
+  NET.ghosts = []; NET.twins.clear();
   pushFx(player, 0.35);
   deathInfo = {x:player.x, y:player.y};
 }
