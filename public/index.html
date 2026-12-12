@@ -213,6 +213,32 @@
   .ttBtns{display:flex;gap:10px}
   .ttBtns button{margin-top:10px;font-size:16px;padding:8px}
   /* admin gift panel: always there for the admin (menu, game, Lab, Plaza...) */
+  .qCard{background:#fff;border:3px solid var(--ol);border-radius:10px;padding:10px 12px;margin:8px 0;text-align:left}
+  .qCard.done{background:#e6f8e9}
+  .qTop{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .qTop b{font-size:17px}
+  .qNum{font-size:13px;color:#566}
+  .qDone{background:#3cc46b;color:#fff;border-radius:8px;padding:2px 8px;font-size:12px}
+  .qText{font-size:14px;color:#3b4250;margin:4px 0 6px}
+  .qBar{height:12px;background:#d9dde3;border-radius:6px;overflow:hidden;border:2px solid var(--ol)}
+  .qBar i{display:block;height:100%;background:linear-gradient(90deg,#ffcf4a,#ff8a3d)}
+  .qCard.done .qBar i{background:#3cc46b}
+  .qRew{font-size:13px;margin-top:6px;color:#7a4f00}
+  .questsBtn{background:linear-gradient(135deg,#ffcf4a,#ff7a59)}
+  .setsBtn{background:linear-gradient(135deg,#8b95a8,#5d6679)}
+  .qEdit{background:#f7f8fa;border:2px dashed #b8bfca;border-radius:8px;padding:8px;margin:8px 0}
+  .qSaid{font-weight:700;color:#1f8a43;margin:6px 0}
+  .qRow{display:flex;gap:6px;flex-wrap:wrap}
+  .qRow select,.qRow input{flex:1;min-width:120px}
+  .setRow{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fff;border:3px solid var(--ol);border-radius:10px;padding:8px 12px;margin:6px 0;text-align:left}
+  .setLbl b{display:block;font-size:15px}
+  .setLbl small{display:block;font-size:12px;color:#667;font-weight:600}
+  .setCtl{display:flex;align-items:center;gap:8px}
+  .setCtl input[type=range]{width:150px}
+  .setVal{min-width:42px;text-align:right}
+  .setRow select{width:auto;margin:0}
+  .setSw input{width:22px;height:22px;margin:0}
+  .setGear{position:fixed;right:10px;top:calc(46% + 56px);z-index:80;width:46px;height:46px;margin:0;padding:0;font-size:22px;border-width:4px;border-radius:50%;background:#8b95a8}
   .admBtn{position:fixed;right:10px;top:46%;z-index:80;width:46px;height:46px;margin:0;padding:0;font-size:22px;border-width:4px;border-radius:50%;background:#f5b342;box-shadow:inset 0 -4px 0 rgba(0,0,0,.2),0 4px 12px rgba(0,0,0,.35)}
   .admBtn:hover{background:#ffc75e}
   .admPanel{position:fixed;right:64px;top:12vh;z-index:80;width:min(350px,92vw);max-height:78vh;display:flex;flex-direction:column;background:#2c3440;border:5px solid var(--ol);border-radius:14px;color:#fff;font-weight:800;box-shadow:0 12px 36px rgba(0,0,0,.45);overflow:hidden}
@@ -507,6 +533,8 @@
     <button id="tankShopBtn" class="shopBtn tankShopBtn"><span class="shine"></span>🛒 TANK SHOP <small>Buy special tanks with gems · see the tanks you own</small></button>
     <button id="serversBtn" class="srvBtn" type="button">🌍 SERVERS <small id="serverNow">Pick a server close to you for less lag</small></button>
     <button id="friendsBtn" class="srvBtn frBtn" type="button">👥 FRIENDS <small id="friendsNote">Add friends · join them · private arenas</small></button>
+    <button id="questsBtn" class="srvBtn questsBtn" type="button">🏆 QUESTS <small id="questsNote">Finish quests for gems, coins, tanks and skins</small></button>
+    <button id="setBtn" class="srvBtn setsBtn" type="button">⚙ SETTINGS <small>Graphics, FPS, sound and music</small></button>
     <button id="capsBtn" class="srvBtn capsBtn" type="button">💪 STAT CAPS <small id="capsNote">Push stats past 7 with coins</small></button>
     <button id="tradeBtn" class="srvBtn trBtn" type="button">🤝 TRADE <small id="tradeNote">Swap gems, skins and tanks with players on this server</small></button>
     <label class="chk"><input id="sandboxChk" type="checkbox"> Sandbox mode (offline practice vs bots, press <b>&nbsp;K&nbsp;</b> to level up, no gems)</label>
@@ -578,6 +606,25 @@
     <div class="btns"><button id="invClose">BACK</button></div>
   </div>
 </div>
+
+<div id="qsPanel" class="overlay hidden">
+  <div class="panel srvPanel">
+    <h2>🏆 QUESTS</h2>
+    <div class="sub">Do these in battles on any server · your progress is saved on your account</div>
+    <div id="qsList"></div>
+    <div class="btns"><button id="qsClose">BACK</button></div>
+  </div>
+</div>
+
+<div id="setPanel" class="overlay hidden" style="z-index:90;background:rgba(40,44,52,.55)">
+  <div class="panel srvPanel">
+    <h2>⚙ SETTINGS</h2>
+    <div class="sub">Saved on this device</div>
+    <div id="setList"></div>
+    <div class="btns"><button id="setReset" class="alt">RESET</button><button id="setClose">DONE</button></div>
+  </div>
+</div>
+<button id="setGear" class="setGear hidden" type="button" title="Settings">⚙</button>
 
 <div id="capsPanel" class="overlay hidden">
   <div class="panel srvPanel capsPanel">
@@ -758,10 +805,12 @@ function addFeed(msg, col){ feed.push({msg, col, t:gameTime}); if (feed.length >
 // ======================================================================
 //  RENDERING
 // ======================================================================
+const SET_DEFAULTS = {master:80, sfx:80, music:45, mute:false, quality:'high', effects:true, fps:0, showFps:false};
+const SET = Object.assign({}, SET_DEFAULTS, lsGet('bb_settings', {}) || {});
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1;
 function resize(){
-  DPR = Math.min(window.devicePixelRatio || 1, IS_TOUCH ? 1.5 : 2);   // phones: a little less detail, much smoother
+  DPR = Math.max(0.5, Math.min(window.devicePixelRatio || 1, IS_TOUCH ? 1.5 : 2) * ({high:1, medium:0.75, low:0.55}[SET.quality] || 1));   // phones: a little less detail, much smoother; Settings -> quality
   W = innerWidth; H = innerHeight;
   cv.width = Math.floor(W * DPR); cv.height = Math.floor(H * DPR);
   cv.style.width = W + 'px'; cv.style.height = H + 'px';
@@ -1409,7 +1458,8 @@ function drawMinimap(g){
   const humans = localMode ? 1 : all.filter(t => !t.isBot).length;
   txt(g, localMode ? `${all.length}/${MAX_PLAYERS} tanks · offline` : PLAZA ? `🏪 ${humans} in the Trading Plaza` : `${humans} online · ${all.length}/${MAX_PLAYERS} tanks`, x + S / 2, y - 14, 13, '#ffffff');
   if (PLAZA) { const k2 = S / WORLD; g.strokeStyle = '#c9a35a'; g.lineWidth = 2; g.strokeRect(x + (CX - PLAZA_HALF) * k2, y + (CY - PLAZA_HALF) * k2, PLAZA_HALF * 2 * k2, PLAZA_HALF * 2 * k2); }
-  if (!localMode) { const sv = hereServer(); const pg = player && NET.rtt ? Math.round(NET.rtt * 1000) : NET.ping; txt(g, `${sv ? sv.name : 'Server'}${pg ? ' · ' + pg + ' ms' : ''}`, x + S / 2, y - 32, 12, pg > 170 ? '#ffb3a8' : '#ffffff'); }
+  if (!localMode) { const sv = hereServer(); const pg = player && NET.rtt ? Math.round(NET.rtt * 1000) : NET.ping; txt(g, `${sv ? sv.name : 'Server'}${pg ? ' · ' + pg + ' ms' : ''}${SET.showFps ? ' · ' + fpsShown + ' FPS' : ''}`, x + S / 2, y - 32, 12, pg > 170 ? '#ffb3a8' : '#ffffff'); }
+  else if (SET.showFps) txt(g, fpsShown + ' FPS', x + S / 2, y - 32, 12, '#ffffff');
 }
 function drawStats(g){
   const pts = freePoints(player);
@@ -1494,6 +1544,7 @@ function doStat(k, max){
   if (freePoints(player) > 0 && player.stats[k] < capOf(player, k)) send({t:'stat', k, max:!!max});
 }
 function doUpgrade(u){
+  SFX.upgrade();
   if (!player || !player.alive) return;
   if (localMode) { setClass(player, u); addFeed(`You upgraded to ${CLASSES[u].name}!`, '#ffd166'); return; }
   send({t:'upg', c:u});
@@ -1843,7 +1894,7 @@ function onNet(m){
       break;
     case 'acct':
       ACCT = m.a; gemBalance = ACCT.gems;
-      renderTankShop(); renderTrade(); renderInventory(); renderCaps(); renderPlazaPop();
+      renderTankShop(); renderTrade(); renderInventory(); renderCaps(); renderPlazaPop(); renderQuests();
       if (player) player.caps = ACCT.statCaps;
       if (!menuEl.classList.contains('hidden')) showMenu();
       if (!shopEl.classList.contains('hidden')) { refreshGems(); if (shopTab === 'skins' && !opening) renderSkins(); }
@@ -1872,7 +1923,8 @@ function onNet(m){
       break;
     case 's': onSnap(m); break;
     case 'feed': addFeed(m.m, m.c); break;
-    case 'gem': gemFx.push({x:m.x, y:m.y, n:m.n, t:gameTime}); break;
+    case 'gem': gemFx.push({x:m.x, y:m.y, n:m.n, t:gameTime}); SFX.gem(); break;
+    case 'questDone': SFX.quest(); onGift({note:'🏆 Quest complete: ' + m.name, text:m.reward || 'Well done!'}); break;
     case 'dead': if (playing && !localMode) showNetDeath(m.info); break;
     case 'left':
       if (m.ok) { endNetGame(); showMenu(); } else addFeed(m.msg, '#ff8f8f');
@@ -2009,6 +2061,7 @@ function predictFire(firing){
     if (!firing) { if (p.bt[i] < 0) p.bt[i] = 0; return; }
     if (p.bt[i] > 0) return;
     p.bt[i] += rr; if (p.bt[i] < 0) p.bt[i] = 0;
+    if (!(b.kind === 'flame' && hasFlame(c) && !(p.energy > 0))) SFX.shoot(b.kind, b.w);
     if (b.anim) p.kick[i] = 1;
     const bang = p.angle + b.a, rca = Math.cos(bang), rsa = Math.sin(bang);
     if (b.kind === 'flame') { if (b.recoil && !(hasFlame(c) && !(p.energy > 0))) { rvx -= rca * b.recoil * 6; rvy -= rsa * b.recoil * 6; } return; }
@@ -2125,6 +2178,7 @@ function netBuild(dt){
     const bb = b || c;
     let fresh = false;
     const e = get(uid, () => { fresh = true; return {type:mine ? 'mine' : 'bullet', uid, age:0}; });
+    if (fresh && c[5] !== NET.myUid) SFX.far(c[2], c[3], mine ? 'mine' : 'gun');
     e.x = L(bb[2], c[2]); e.y = L(bb[3], c[3]); e.r = c[4]; e.team = c[5];
     e.color = c[5] === NET.myUid ? myColor() : COL.enemy;
     e.life = L(bb[6], c[6]); e.age = 0;
@@ -2928,14 +2982,21 @@ function renderEditor(){
     // drop: get this tank by killing a shape / Lab food / boss
     const dropOf = () => (d.drop && typeof d.drop === 'object' ? d.drop : (d.drop = {from:'', chance:5}));
     const curFrom = d.drop && d.drop.from || '';
-    const ds = el('select', null, el('option', {value:''}, 'Get it by killing: (nothing — a normal tank)'));
+    const ds = el('select', null, el('option', {value:''}, 'Get it by killing: (nothing — a normal tank)'), el('option', {value:'__quest'}, '🏆 Unlock by: QUEST (type the quest in)'));
     for (const k of Object.keys(SHAPE).filter(k => !SHAPE[k].custom)) ds.append(el('option', {value:k}, 'Get it by killing: ' + SHAPE[k].name));
     for (const kind of ['food', 'boss']) for (const id of Object.keys(CUSTOM).filter(id => CUSTOM[id].kind === kind))
       ds.append(el('option', {value:id}, 'Get it by killing: ' + (kind === 'boss' ? '👑 ' : '🍬 ') + (CUSTOM[id].def.name || '?') + (CUSTOM[id].live ? '' : ' (draft)')));
-    ds.value = curFrom;
-    if (ds.value !== curFrom) ds.value = '';
-    ds.addEventListener('change', () => { dropOf().from = ds.value; onEdit(true); });
+    const qOn = !!(d.quest && d.quest.on);
+    ds.value = qOn ? '__quest' : curFrom;
+    if (ds.value !== (qOn ? '__quest' : curFrom)) ds.value = '';
+    ds.addEventListener('change', () => {
+      if (ds.value === '__quest') { d.quest = Object.assign({text:'', type:'kills', n:100, tank:''}, d.quest || {}, {on:true}); if (d.drop) d.drop.from = ''; }
+      else { if (d.quest) d.quest.on = false; dropOf().from = ds.value; }
+      onEdit(true);
+    });
     E.append(ds);
+    if (qOn) E.append(goalEditor(d.quest, () => onEdit(false), {label:'Quest to unlock this tank', ph:'e.g. Get 1000 kills with Mini Tank'}),
+      el('p', {class:'hint'}, 'Players see this quest in 🏆 QUESTS and in the Tank Shop. Finishing it gives them the tank, and it then shows in their upgrade choices from the unlock level. Publish to make it live.'));
     if (curFrom) E.append(numField({label:'Chance to get it from each kill (%)', min:0.01, max:100, step:0.01}, () => d.drop.chance ?? 5, v => { dropOf().chance = v; onEdit(false); }));
   }
 
@@ -3218,6 +3279,7 @@ function howToGet(k){
   const c = CLASSES[k], out = [];
   if (c.shop) out.push(`${c.shop.price.toLocaleString()} gems in the shop`);
   if (c.drop) out.push(`${c.drop.chance}% drop from ${sourceName(c.drop.from)}`);
+  if (c.quest) out.push('🏆 Quest: ' + goalLabel(c.quest));
   return out.join(' · ') || 'Normal tank';
 }
 function tsMsg(t, ok){ const m = $('tsMsg'); m.textContent = t || ''; m.className = 'frMsg ' + (ok ? 'ok' : 'err'); }
@@ -3233,7 +3295,7 @@ function renderTankShop(){
   let keys;
   if (tsTab === 'shop') keys = Object.keys(CLASSES).filter(k => canSeeTank(k) && CLASSES[k].shop).sort((a, b) => CLASSES[a].shop.price - CLASSES[b].shop.price);
   else if (tsTab === 'mine') keys = [...new Set(own)];
-  else keys = Object.keys(CLASSES).filter(k => canSeeTank(k) && CLASSES[k].drop).sort((a, b) => CLASSES[b].drop.chance - CLASSES[a].drop.chance);
+  else keys = Object.keys(CLASSES).filter(k => canSeeTank(k) && (CLASSES[k].drop || CLASSES[k].quest)).sort((a, b) => ((CLASSES[b].drop || {}).chance || 0) - ((CLASSES[a].drop || {}).chance || 0));
   if (!keys.length) G.append(el('div', {class:'tsEmpty'}, tsTab === 'shop' ? 'The shop is empty right now. Check back later!'
     : tsTab === 'mine' ? 'You have no special tanks yet. Buy one in the shop, or kill bosses and special food for a chance at a drop.'
     : 'No tanks drop from anything yet.'));
@@ -3255,7 +3317,7 @@ async function buyTankUi(k){
   send({t:'buyTank', cls:k}); tsMsg('Buying…', true);
 }
 // only one menu window at a time
-function hideMenuPanels(){ for (const e of [menuEl, tsEl, trEl, frEl, srvEl, invEl, capsEl]) e.classList.add('hidden'); }
+function hideMenuPanels(){ for (const e of [menuEl, tsEl, trEl, frEl, srvEl, invEl, capsEl, qsEl]) e.classList.add('hidden'); }
 function openTankShop(){ if (!account) return; hideMenuPanels(); tsEl.classList.remove('hidden'); tsMsg(''); renderTankShop(); }
 function closeTankShop(){ tsEl.classList.add('hidden'); if (!playing) showMenu(); }
 $('tankShopBtn').addEventListener('click', openTankShop);
@@ -3557,6 +3619,7 @@ function renderSiteEditor(){
   const D = siteDraft, nav = $('siteNav'), main = $('siteMain');
   if (siteSel.k === 'news' && !D.news[siteSel.i]) siteSel = {k:'basics'};
   if (siteSel.k === 'page' && !D.pages[siteSel.i]) siteSel = {k:'basics'};
+  if (siteSel.k === 'quest' && !(D.quests && D.quests[siteSel.i])) siteSel = {k:'basics'};
   const same = s => s.k === siteSel.k && s.i === siteSel.i;
   const go = s => () => { siteSel = s; renderSiteEditor(); };
   const item = (label, s, sub) => el('button', {class:'it' + (same(s) ? ' on' : ''), type:'button', onclick:go(s)}, label, sub ? el('small', null, sub) : null);
@@ -3570,6 +3633,14 @@ function renderSiteEditor(){
     D.news.push({id:'', title:'New update', date:today(), image:'', body:'Write about the update here.\n\n- What is new\n- What changed'});
     siteSel = {k:'news', i:D.news.length - 1}; siteEdited(); renderSiteEditor();
   }}, '+ New post'));
+  if (!Array.isArray(D.quests)) D.quests = clone(SL.DEFAULT_SITE.quests);
+  nav.append(el('div', {class:'grp'}, 'QUESTS'));
+  D.quests.forEach((q, i) => nav.append(item((q.on === false ? '⏸ ' : '🏆 ') + (q.title || 'Quest'), {k:'quest', i}, q.text || SL.goalText(q.goal || {}, k => tankName(k)))));
+  nav.append(el('button', {class:'it add', type:'button', onclick:() => {
+    if (D.quests.length >= SL.LIM.quests) return;
+    D.quests.push({id:'q' + Date.now().toString(36), title:'New quest', text:'Destroy 50 tanks', on:true, goal:{type:'kills', n:50, tank:'', text:'Destroy 50 tanks'}, reward:{gems:100, coins:0, tank:'', skin:''}});
+    siteSel = {k:'quest', i:D.quests.length - 1}; siteEdited(); renderSiteEditor();
+  }}, '+ New quest'));
   nav.append(el('div', {class:'grp'}, 'PAGES'));
   D.pages.forEach((p, i) => nav.append(item('📄 ' + (p.title || 'Page'), {k:'page', i}, '/' + (p.slug || SL.slugify(p.title)) + (p.nav ? ' · top menu' : ''))));
   nav.append(el('button', {class:'it add', type:'button', onclick:() => {
@@ -3596,7 +3667,8 @@ function renderSiteEditor(){
     }}, 'Discard changes'),
     status));
 
-  if (siteSel.k === 'basics') {
+  if (siteSel.k === 'quest') siteQuestEditor(main, D, siteSel.i);
+  else if (siteSel.k === 'basics') {
     main.append(el('div', {class:'sec'}, 'BASICS'),
       el('p', {class:'siteHelp'}, 'The website is made from what you write here. Edit anything, press 💾 Save website, and it changes for everyone straight away, on every server.'),
       el('div', {class:'sfRow'},
@@ -4412,8 +4484,11 @@ function applyLerp(a){
 }
 function undoLerp(){ for (const e of lerped) { e.x = e._x; e.y = e._y; } lerped.length = 0; }
 
-let last = performance.now(), acc = 0;
+let last = performance.now(), acc = 0, lastDraw = 0;
 function frame(now){
+  if (SET.fps && now - lastDraw < 1000 / SET.fps - 2) { requestAnimationFrame(frame); return; }   // Settings -> FPS limit
+  lastDraw = now;
+  fpsFrames++; if (now - fpsAt >= 500) { fpsShown = Math.round(fpsFrames * 1000 / (now - fpsAt)); fpsFrames = 0; fpsAt = now; }
   let dt = (now - last) / 1000;
   last = now;
   if (dt > 0.25) dt = 0.25;
@@ -4448,13 +4523,349 @@ function frame(now){
     undoLerp();
   }
   animateUi(now);
+  soundWatch();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
+// ======================================================================
+//  SOUND & MUSIC  (all made live in the browser with Web Audio: there are no sound files)
+//  Sound effects for shooting, hits, kills, level ups, gems, quests and buttons, plus a music
+//  loop that is calm on the menu and picks up drums and bass when you are in a battle.
+// ======================================================================
+const AU = {ctx:null, out:null, sfx:null, music:null, noise:null, last:{}};
+function audioStart(){
+  if (AU.ctx) { if (AU.ctx.state === 'suspended' && !document.hidden) AU.ctx.resume().catch(() => {}); return; }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  let c;
+  try { c = AU.ctx = new AC(); } catch (e) { return; }
+  AU.out = c.createGain(); AU.out.connect(c.destination);
+  const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.connect(AU.out);
+  AU.sfx = c.createGain(); AU.sfx.connect(comp);
+  AU.music = c.createGain(); AU.music.connect(comp);
+  const len = c.sampleRate, buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  AU.noise = buf;
+  applyVolumes();
+  Music.start();
+}
+for (const ev of ['pointerdown', 'keydown', 'touchstart']) addEventListener(ev, audioStart, {passive:true});
+document.addEventListener('visibilitychange', () => { if (!AU.ctx) return; if (document.hidden) AU.ctx.suspend().catch(() => {}); else AU.ctx.resume().catch(() => {}); });
+function applyVolumes(){
+  if (!AU.ctx) return;
+  const t = AU.ctx.currentTime;
+  AU.out.gain.setTargetAtTime(SET.mute ? 0 : SET.master / 100, t, 0.03);
+  AU.sfx.gain.setTargetAtTime(SET.sfx / 100 * 0.8, t, 0.03);
+  AU.music.gain.setTargetAtTime(SET.music / 100 * 0.32, t, 0.05);
+}
+// one note: oscillator + volume envelope (+ optional pitch slide and low-pass filter)
+function tone(o){
+  const c = AU.ctx; if (!c) return;
+  const t = o.at || c.currentTime, dur = o.dur || 0.1;
+  const osc = c.createOscillator(), g = c.createGain();
+  osc.type = o.type || 'sine';
+  osc.frequency.setValueAtTime(o.f, t);
+  if (o.f2) osc.frequency.exponentialRampToValueAtTime(Math.max(20, o.f2), t + (o.slide || dur));
+  if (o.detune) osc.detune.value = o.detune;
+  const v = o.vol ?? 0.3, a = o.atk || 0.004;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(v, t + a);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  let node = osc;
+  if (o.lp) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.lp; node.connect(f); node = f; }
+  node.connect(g); g.connect(o.dest || AU.sfx);
+  osc.start(t); osc.stop(t + dur + 0.05);
+}
+// a burst of noise through a filter (whooshes, booms, clicks, drums)
+function noise(o){
+  const c = AU.ctx; if (!c || !AU.noise) return;
+  const t = o.at || c.currentTime, dur = o.dur || 0.1;
+  const src = c.createBufferSource(); src.buffer = AU.noise; src.loop = true;
+  src.playbackRate.value = o.rate || 1;
+  const f = c.createBiquadFilter(); f.type = o.ft || 'lowpass'; f.frequency.setValueAtTime(o.f || 2000, t); f.Q.value = o.q || 0.7;
+  if (o.f2) f.frequency.exponentialRampToValueAtTime(Math.max(30, o.f2), t + dur);
+  const g = c.createGain(), v = o.vol ?? 0.3;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(v, t + (o.atk || 0.003));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(f); f.connect(g); g.connect(o.dest || AU.sfx);
+  src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.05);
+}
+// sound effects (each one has a short cool-down so 20 bullets at once don't get painfully loud)
+const SFX = {
+  ok(name, gap){ if (!AU.ctx || AU.ctx.state !== 'running') return false; const n = AU.ctx.currentTime; if (n - (AU.last[name] || -9) < gap) return false; AU.last[name] = n; return true; },
+  shoot(kind, w, vol){
+    vol = vol ?? 1;
+    if (kind === 'flame') { if (this.ok('flame', 0.07)) noise({dur:0.12, f:1400, f2:500, ft:'bandpass', q:0.8, vol:0.12 * vol}); return; }
+    if (kind === 'mine') { if (this.ok('mine', 0.08)) { tone({f:170, f2:70, dur:0.16, type:'sine', vol:0.35 * vol}); noise({dur:0.05, f:900, vol:0.08 * vol}); } return; }
+    if (!this.ok('gun', 0.035)) return;
+    const big = clamp((w || 0.84) / 0.84, 0.5, 2.5), f = 330 / Math.sqrt(big) * (0.94 + Math.random() * 0.12);
+    tone({f:f * 1.6, f2:f * 0.55, dur:0.09 * Math.sqrt(big), type:'triangle', vol:0.22 * vol});
+    noise({dur:0.045 + 0.02 * big, f:2600 / big, f2:600, vol:0.1 * vol});
+  },
+  far(x, y, kind){   // someone else shooting near you: quieter the further away it is
+    if (!player) return;
+    const d = Math.hypot(x - player.x, y - player.y);
+    if (d > 1300 || !this.ok('far', 0.06)) return;
+    this.shoot(kind, 0.84, 0.35 * (1 - d / 1300));
+  },
+  pop(){ if (this.ok('pop', 0.05)) tone({f:620 + Math.random() * 80, f2:980, dur:0.08, type:'triangle', vol:0.13, slide:0.05}); },
+  hit(){ if (this.ok('hit', 0.12)) { tone({f:150, f2:60, dur:0.14, type:'square', vol:0.12, lp:900}); noise({dur:0.08, f:700, vol:0.12}); } },
+  kill(){
+    if (!this.ok('kill', 0.1)) return;
+    noise({dur:0.35, f:1800, f2:120, vol:0.3});
+    tone({f:110, f2:45, dur:0.35, type:'sine', vol:0.35});
+    const t = AU.ctx.currentTime;
+    tone({f:660, dur:0.12, type:'square', vol:0.08, lp:3000, at:t + 0.05});
+    tone({f:990, dur:0.18, type:'square', vol:0.08, lp:3000, at:t + 0.13});
+  },
+  boom(){ if (this.ok('boom', 0.2)) { noise({dur:0.9, f:1200, f2:60, vol:0.4}); tone({f:90, f2:30, dur:0.8, type:'sine', vol:0.45}); } },
+  level(){
+    if (!this.ok('level', 0.15)) return;
+    const t = AU.ctx.currentTime;
+    [523, 659, 784, 1047].forEach((f, i) => tone({f, dur:0.22, type:'triangle', vol:0.16, at:t + i * 0.07}));
+  },
+  upgrade(){ if (this.ok('up', 0.2)) { noise({dur:0.3, f:400, f2:5000, ft:'bandpass', q:1.2, vol:0.12}); tone({f:300, f2:900, dur:0.3, type:'sawtooth', vol:0.06, lp:2500}); } },
+  gem(){
+    if (!this.ok('gem', 0.08)) return;
+    const t = AU.ctx.currentTime;
+    tone({f:1568, dur:0.12, type:'sine', vol:0.12, at:t}); tone({f:2093, dur:0.2, type:'sine', vol:0.12, at:t + 0.06});
+  },
+  quest(){
+    if (!this.ok('quest', 0.5)) return;
+    const t = AU.ctx.currentTime;
+    [[523, 0], [659, 0.1], [784, 0.2], [1047, 0.32], [784, 0.46], [1047, 0.56]].forEach(([f, d], i) => tone({f, dur:i === 5 ? 0.6 : 0.16, type:'square', vol:0.07, lp:3500, at:t + d}));
+    noise({dur:0.6, f:6000, ft:'highpass', vol:0.04, at:t + 0.56});
+  },
+  click(){ if (this.ok('click', 0.04)) tone({f:880, f2:620, dur:0.05, type:'triangle', vol:0.08}); },
+};
+// button clicks anywhere on the page
+document.addEventListener('click', e => { if (e.target && e.target.closest && e.target.closest('button')) SFX.click(); }, true);
+
+// ---- MUSIC: a short original chord loop, built and scheduled a little ahead of time
+const Music = {
+  on:false, step:0, next:0, mode:'menu', layer:{},
+  // A minor feel: Am - F - C - G (as note numbers, 57 = A3)
+  chords:[[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]],
+  start(){
+    if (this.on || !AU.ctx) return;
+    this.on = true;
+    const c = AU.ctx;
+    for (const k of ['pad', 'arp', 'bass', 'drums']) { const g = c.createGain(); g.gain.value = 0; g.connect(AU.music); this.layer[k] = g; }
+    this.next = c.currentTime + 0.1;
+    this.setMode(this.mode, true);
+    setInterval(() => this.tick(), 50);
+  },
+  setMode(m, now){
+    if (!this.on) { this.mode = m; return; }
+    if (m === this.mode && !now) return;
+    this.mode = m;
+    const t = AU.ctx.currentTime, battle = m === 'battle', L = this.layer;
+    L.pad.gain.setTargetAtTime(battle ? 0.6 : 0.9, t, 0.8);
+    L.arp.gain.setTargetAtTime(battle ? 0.8 : 0.55, t, 0.8);
+    L.bass.gain.setTargetAtTime(battle ? 0.9 : 0, t, 0.8);
+    L.drums.gain.setTargetAtTime(battle ? 0.75 : 0, t, 0.8);
+  },
+  tick(){
+    const c = AU.ctx;
+    if (!c || c.state !== 'running' || SET.music <= 0 || SET.mute) { if (c) this.next = c.currentTime + 0.1; return; }
+    const spb = 60 / 104 / 4;   // 104 beats per minute, 16th notes
+    while (this.next < c.currentTime + 0.2) { this.play(this.step, this.next, spb); this.step = (this.step + 1) % 256; this.next += spb; }
+  },
+  play(s, t, spb){
+    const bar = Math.floor(s / 16) % 4, i = s % 16, ch = this.chords[bar], L = this.layer;
+    const hz = n => 440 * Math.pow(2, (n - 69) / 12);
+    // pad: a soft chord at the start of every bar
+    if (i === 0) for (const n of ch) for (const det of [-7, 7]) tone({f:hz(n), dur:spb * 16, type:'sawtooth', vol:0.035, atk:0.5, lp:1100, detune:det, at:t, dest:L.pad});
+    // arpeggio: chord notes going up and down, one octave higher
+    if (i % 2 === 0) { const seq = [0, 1, 2, 1, 2, 0, 1, 2], n = ch[seq[(i / 2) % 8]] + 12 + (i === 12 && bar === 3 ? 2 : 0); tone({f:hz(n), dur:spb * 1.8, type:'triangle', vol:0.07, lp:2600, at:t, dest:L.arp}); }
+    // bass: the root note
+    if ([0, 3, 6, 8, 10, 14].includes(i)) tone({f:hz(ch[0] - 24 + (i === 14 ? 7 : 0)), dur:spb * 1.6, type:'square', vol:0.09, lp:420, at:t, dest:L.bass});
+    // drums: kick, snare, hats
+    if (i === 0 || i === 8 || (i === 10 && bar % 2)) tone({f:150, f2:42, dur:0.22, slide:0.12, type:'sine', vol:0.5, at:t, dest:L.drums});
+    if (i === 4 || i === 12) noise({dur:0.14, f:1800, ft:'bandpass', q:0.9, vol:0.22, at:t, dest:L.drums});
+    if (i % 2 === 0) noise({dur:0.04, f:7000, ft:'highpass', vol:i % 4 === 2 ? 0.08 : 0.04, at:t, dest:L.drums});
+  },
+};
+
+// ---- watch your own tank and play sounds when things happen to it (works online and offline)
+const SW = {uid:0, kills:0, level:0, score:0, hp:1, alive:false};
+function soundWatch(){
+  Music.setMode(playing && player && player.alive && !PLAZA ? 'battle' : 'menu');
+  if (!player || !AU.ctx) { SW.uid = 0; return; }
+  const p = player, hp = p.maxHp ? p.hp / p.maxHp : 1;
+  if (p.uid !== SW.uid) { Object.assign(SW, {uid:p.uid, kills:p.kills || 0, level:p.level || 1, score:p.score || 0, hp, alive:p.alive}); return; }
+  if (SW.alive && !p.alive) SFX.boom();
+  else if (p.alive) {
+    if ((p.kills || 0) > SW.kills) SFX.kill();
+    else if (p.score > SW.score + 0.5) SFX.pop();
+    if (p.level > SW.level) SFX.level();
+    if (hp < SW.hp - 0.01) SFX.hit();
+  }
+  Object.assign(SW, {kills:p.kills || 0, level:p.level || 1, score:p.score || 0, hp, alive:p.alive});
+}
+
+// ======================================================================
+//  SETTINGS  (⚙ on the menu and in a battle): graphics, FPS limit, sound and music
+// ======================================================================
+const setEl = $('setPanel');
+let fpsShown = 0, fpsFrames = 0, fpsAt = performance.now();
+function applySettings(){
+  HOOKS.noFx = !SET.effects;
+  resize();
+  applyVolumes();
+}
+function saveSettings(){ lsSet('bb_settings', SET); applySettings(); }
+function renderSettings(){
+  const B = $('setList'); B.textContent = '';
+  const row = (label, input, note) => el('div', {class:'setRow'}, el('div', {class:'setLbl'}, el('b', null, label), note ? el('small', null, note) : null), input);
+  const slider = key => {
+    const val = el('span', {class:'setVal'}, SET[key] + '%');
+    const r = el('input', {type:'range', min:0, max:100, step:1, value:SET[key]});
+    r.addEventListener('input', () => { SET[key] = +r.value; val.textContent = r.value + '%'; saveSettings(); });
+    r.addEventListener('change', () => SFX.click());
+    return el('div', {class:'setCtl'}, r, val);
+  };
+  const pick = (key, opts) => {
+    const s = el('select');
+    for (const [v, t] of opts) s.append(el('option', {value:v}, t));
+    s.value = String(SET[key]);
+    s.addEventListener('change', () => { SET[key] = typeof SET[key] === 'number' ? +s.value : s.value; saveSettings(); });
+    return s;
+  };
+  const check = key => { const c = el('input', {type:'checkbox', checked:!!SET[key]}); c.addEventListener('change', () => { SET[key] = c.checked; saveSettings(); }); return el('label', {class:'setSw'}, c, el('span')); };
+  B.append(el('div', {class:'sec'}, '🔊 SOUND'),
+    row('Master volume', slider('master')),
+    row('Sound effects', slider('sfx'), 'Shooting, hits, kills, level ups'),
+    row('Music', slider('music')),
+    row('Mute everything', check('mute')),
+    el('div', {class:'sec'}, '🖥 GRAPHICS'),
+    row('Graphics quality', pick('quality', [['high', 'High (sharpest)'], ['medium', 'Medium'], ['low', 'Low (fastest)']]), 'Lower = smoother on slow computers and phones'),
+    row('Effects', check('effects'), 'Explosions and pops when things are destroyed'),
+    row('FPS limit', pick('fps', [[0, 'Unlimited (match your screen)'], [144, '144 FPS'], [120, '120 FPS'], [60, '60 FPS'], [30, '30 FPS']]), 'Frames per second the game draws'),
+    row('Show FPS', check('showFps'), 'Shown above the minimap'));
+}
+let setFromMenu = false;
+function openSettings(){ setFromMenu = !menuEl.classList.contains('hidden'); if (setFromMenu) menuEl.classList.add('hidden'); setEl.classList.remove('hidden'); renderSettings(); }
+function closeSettings(){ setEl.classList.add('hidden'); if (setFromMenu && !playing) showMenu(); setFromMenu = false; }
+$('setBtn').addEventListener('click', openSettings);
+$('setGear').addEventListener('click', openSettings);
+$('setClose').addEventListener('click', closeSettings);
+$('setReset').addEventListener('click', () => { Object.assign(SET, SET_DEFAULTS); saveSettings(); renderSettings(); });
+for (const ev of ['keydown', 'keyup']) setEl.addEventListener(ev, e => { if (e.key === 'Escape') closeSettings(); e.stopPropagation(); });
+setInterval(() => $('setGear').classList.toggle('hidden', !(playing && player && player.alive) || !setEl.classList.contains('hidden')), 400);
+applySettings();
+
+// ======================================================================
+//  QUESTS  (players: 🏆 QUESTS on the menu · admin: Tank Developer -> Website -> Quests,
+//  and "Unlock by: QUEST" on a tank in the Tank Lab)
+// ======================================================================
+const qsEl = $('qsPanel');
+const questTanks = () => Object.keys(CLASSES).filter(k => k[0] !== '_' && CLASSES[k].name).map(k => ({key:k, name:CLASSES[k].name}));
+const goalLabel = g => (g && g.text) || SL.goalText(g, k => tankName(k));
+function questReward(r){
+  const L = [];
+  if (r.gems) L.push(r.gems.toLocaleString() + ' gems');
+  if (r.coins) L.push(r.coins.toLocaleString() + ' coins');
+  if (r.tank && CLASSES[r.tank]) L.push(CLASSES[r.tank].name + ' tank');
+  if (r.skin) { const s = SKINS.find(x => x.id === r.skin); if (s) L.push(s.name + ' skin'); }
+  return L.join(' + ');
+}
+function questCard(title, text, g, key, reward, owned){
+  const qp = (ACCT && ACCT.qp) || {}, qd = (ACCT && ACCT.qdone) || {};
+  const done = !!qd[key] || owned, have = Math.min(g.n, qp[key] || 0), f = done ? 1 : have / g.n;
+  return el('div', {class:'qCard' + (done ? ' done' : '')},
+    el('div', {class:'qTop'}, el('b', null, title), done ? el('span', {class:'qDone'}, '✓ DONE') : el('span', {class:'qNum'}, `${have.toLocaleString()} / ${g.n.toLocaleString()}`)),
+    el('div', {class:'qText'}, text),
+    el('div', {class:'qBar'}, el('i', {style:`width:${(f * 100).toFixed(1)}%`})),
+    reward ? el('div', {class:'qRew'}, '🎁 ' + reward) : null);
+}
+function renderQuests(){
+  if (qsEl.classList.contains('hidden')) return;
+  const B = $('qsList'); B.textContent = '';
+  const list = ((SITE && SITE.quests) || []).filter(q => q.on);
+  if (!ACCT) B.append(el('div', {class:'qCard'}, 'Log in to do quests.'));
+  for (const q of list) B.append(questCard(q.title || goalLabel(q.goal), q.text || goalLabel(q.goal), q.goal, 'q:' + q.id, questReward(q.reward || {})));
+  const tq = Object.keys(CLASSES).filter(k => CLASSES[k].quest && canSeeTank(k));
+  if (tq.length) {
+    B.append(el('div', {class:'sec'}, '🔓 UNLOCK TANKS WITH QUESTS'));
+    const own = ownedTanks();
+    for (const k of tq) B.append(questCard(CLASSES[k].name, goalLabel(CLASSES[k].quest), CLASSES[k].quest, 't:' + k, `the ${CLASSES[k].name} tank`, own.includes(k)));
+  }
+  if (!list.length && !tq.length) B.append(el('div', {class:'qCard'}, 'No quests right now. Check back soon!'));
+}
+function openQuests(){ hideMenuPanels(); qsEl.classList.remove('hidden'); renderQuests(); }
+function closeQuests(){ qsEl.classList.add('hidden'); if (!playing) showMenu(); }
+$('questsBtn').addEventListener('click', openQuests);
+$('qsClose').addEventListener('click', closeQuests);
+
+// ---- the quest goal editor: type the quest, it works out what it means, and you can fix it with the boxes below
+// g = the goal object being edited ({text, type, n, tank}); changed() = mark as edited
+function goalEditor(g, changed, opts){
+  opts = opts || {};
+  const wrap = el('div', {class:'qEdit'});
+  const said = el('div', {class:'qSaid'});
+  const type = el('select'), amt = el('input', {type:'number', min:1, step:1}), tk = el('select');
+  for (const k in SL.QUEST_TYPES) type.append(el('option', {value:k}, SL.QUEST_TYPES[k]));
+  tk.append(el('option', {value:''}, 'With any tank'));
+  for (const t of questTanks()) tk.append(el('option', {value:t.key}, 'With ' + t.name));
+  const show = () => {
+    type.value = g.type; amt.value = g.n; tk.value = g.tank || '';
+    said.textContent = '✓ Players must: ' + SL.goalText(g, k => tankName(k));
+  };
+  const txt = el('input', {type:'text', maxLength:120, placeholder:opts.ph || 'e.g. Get 1000 kills with Mini Tank', value:g.text || ''});
+  txt.addEventListener('input', () => {
+    g.text = txt.value;
+    const p = SL.parseGoal(txt.value, questTanks());
+    g.type = p.type; g.n = p.n; g.tank = p.tank;
+    show(); changed();
+  });
+  type.addEventListener('change', () => { g.type = type.value; show(); changed(); });
+  amt.addEventListener('input', () => { g.n = Math.max(1, Math.round(+amt.value || 1)); show(); changed(); });
+  tk.addEventListener('change', () => { g.tank = tk.value; show(); changed(); });
+  show();
+  wrap.append(el('label', {class:'sf'}, el('span', null, opts.label || 'Quest (type it in)'), txt,
+      el('small', null, 'Write it like you would say it: "Get 1000 kills with Mini Tank", "Destroy 500 blocks", "Reach level 60 with Sniper", "Defeat 3 bosses", "Earn 1m EXP", "Play 20 games".')),
+    said,
+    el('div', {class:'qRow'}, type, amt, tk));
+  return wrap;
+}
+
+// ---- Website tab -> one quest
+function siteQuestEditor(main, D, i){
+  const q = D.quests[i];
+  q.goal = q.goal || {type:'kills', n:10, tank:''};
+  if (q.goal.text === undefined) q.goal.text = q.text || '';
+  const r = q.reward = q.reward || {gems:0, coins:0, tank:'', skin:''};
+  const on = el('input', {type:'checkbox', checked:q.on !== false}); on.addEventListener('change', () => { q.on = on.checked; siteEdited(); });
+  const num = (label, key) => { const n = el('input', {type:'number', min:0, step:1, value:r[key] || 0}); n.addEventListener('input', () => { r[key] = Math.max(0, Math.round(+n.value || 0)); siteEdited(); }); return el('label', {class:'sf'}, el('span', null, label), n); };
+  const tank = el('select'); tank.append(el('option', {value:''}, '(no tank)'));
+  for (const t of questTanks()) tank.append(el('option', {value:t.key}, t.name));
+  tank.value = r.tank || ''; tank.addEventListener('change', () => { r.tank = tank.value; siteEdited(); });
+  const skin = el('select'); skin.append(el('option', {value:''}, '(no skin)'));
+  for (const s of SKINS) if (s.id !== 'sky') skin.append(el('option', {value:s.id}, s.name));
+  skin.value = r.skin || ''; skin.addEventListener('change', () => { r.skin = skin.value; siteEdited(); });
+  main.append(el('div', {class:'sec'}, 'QUEST'),
+    el('p', {class:'siteHelp'}, 'Players see this in 🏆 QUESTS on the menu, with a progress bar. When they finish it they get the reward straight away. Press 💾 Save website to make changes live on every server.'),
+    el('label', {class:'sfChk'}, on, 'Quest is ON (players can see and do it)'),
+    sfField('Quest name', () => q.title, v => { q.title = v; }, {max:40, ph:'Tank Hunter'}),
+    goalEditor(q.goal, () => { q.text = q.goal.text; siteEdited(); }),
+    el('div', {class:'sec'}, 'REWARD'),
+    el('div', {class:'sfRow'}, num('Gems', 'gems'), num('Coins', 'coins')),
+    el('div', {class:'sfRow'}, el('label', {class:'sf'}, el('span', null, 'Tank'), tank), el('label', {class:'sf'}, el('span', null, 'Skin'), skin)),
+    el('button', {class:'red', type:'button', onclick:async () => {
+      if (!(await askConfirm(`Delete the quest "${q.title || 'Quest'}"? Players lose their progress on it.`, {ok:'DELETE', danger:true}))) return;
+      D.quests.splice(i, 1); siteSel = {k:'basics'}; siteEdited(); renderSiteEditor();
+    }}, '🗑 Delete quest'));
+}
+
+// your own shots in Test drive / Sandbox (online ones are played where they are predicted)
+HOOKS.shot = (t, b) => { if (localMode && t === player) SFX.shoot(b.kind, b.w); };
+
 // expose for debugging
 window.__bb = { get tanks(){ return tanks; }, get player(){ return player; }, get gameTime(){ return gameTime; }, get projs(){ return projs; }, get gemBalance(){ return gemBalance; },
-  get net(){ return NET; }, get localMode(){ return localMode; }, CLASSES, LVL_SCORE, LEAVES, PARENT, RULES };
+  get net(){ return NET; }, get localMode(){ return localMode; }, CLASSES, LVL_SCORE, LEAVES, PARENT, RULES, AU, Music, SET };
 })();
 </script>
 </body>

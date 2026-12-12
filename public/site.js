@@ -7,7 +7,7 @@
 // ======================================================================
 (function (root) {
   'use strict';
-  const LIM = {news:100, pages:20, links:8, body:20000, title:80};
+  const LIM = {news:100, pages:20, links:8, body:20000, title:80, quests:60};
   const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };   // local date
 
   const DEFAULT_SITE = {
@@ -18,6 +18,13 @@
     image:'',
     accent:'#2ea8e6',
     banner:{on:false, text:'', color:'#ffd166', link:''},
+    // quests (Tank Developer -> Website -> Quests); these starters show until you edit them
+    quests:[
+      {id:'blocks100', title:'Block Breaker', text:'Destroy 100 blocks', on:true, goal:{type:'shapes', n:100, tank:''}, reward:{gems:50, coins:0, tank:'', skin:''}},
+      {id:'kills10', title:'Tank Hunter', text:'Destroy 10 tanks', on:true, goal:{type:'kills', n:10, tank:''}, reward:{gems:100, coins:0, tank:'', skin:''}},
+      {id:'lvl45', title:'Getting Strong', text:'Reach level 45', on:true, goal:{type:'level', n:45, tank:''}, reward:{gems:250, coins:0, tank:'', skin:''}},
+      {id:'boss1', title:'Boss Slayer', text:'Defeat a boss', on:true, goal:{type:'bosses', n:1, tank:''}, reward:{gems:500, coins:0, tank:'', skin:''}},
+    ],
     links:[],
     footer:'© ' + new Date().getFullYear() + ' Barrel Brawl. All rights reserved.',
     news:[{id:'welcome', title:'Welcome to Barrel Brawl!', date:'2026-12-05', image:'', body:
@@ -109,9 +116,62 @@
       slugs.add(slug);
       return {slug, title, nav:!!p.nav, body:str(p.body, LIM.body)};
     });
+    const qids = new Set();
+    out.quests = (Array.isArray(s.quests) ? s.quests : D.quests).slice(0, LIM.quests).map((q, i) => {
+      q = q && typeof q === 'object' ? q : {};
+      let id = String(q.id || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16) || 'q' + i;
+      while (qids.has(id)) id += 'x';
+      qids.add(id);
+      const r = q.reward && typeof q.reward === 'object' ? q.reward : {};
+      const num = v => Math.max(0, Math.min(1e9, Math.floor(+v || 0)));
+      const key = v => /^[a-z0-9_]{1,44}$/i.test(String(v || '')) ? String(v) : '';
+      return {id, title:str(q.title, 40).trim(), text:str(q.text, 120).trim(), on:q.on !== false, goal:cleanGoal(q.goal),
+        reward:{gems:num(r.gems), coins:num(r.coins), tank:key(r.tank), skin:key(r.skin)}};
+    });
     return out;
   }
 
+  // ---- QUEST GOALS: what you have to do. Also used for "unlock this tank by a quest" in the Tank Lab.
+  const QUEST_TYPES = {kills:'Destroy tanks', shapes:'Destroy blocks', bosses:'Defeat bosses', exp:'Earn EXP', level:'Reach level', games:'Play games'};
+  function cleanGoal(g){
+    g = g && typeof g === 'object' ? g : {};
+    return {type:QUEST_TYPES[g.type] ? g.type : 'kills', n:Math.max(1, Math.min(1e9, Math.floor(+g.n || 1))),
+      tank:/^[a-z0-9_]{1,44}$/i.test(String(g.tank || '')) ? String(g.tank) : ''};
+  }
+  // what it says on screen, e.g. "Destroy 1,000 tanks with Twin"
+  function goalText(g, nameOf){
+    g = cleanGoal(g);
+    const n = g.n.toLocaleString(), w = g.tank ? ' with ' + (nameOf ? nameOf(g.tank) : g.tank) : '';
+    if (g.type === 'kills') return `Destroy ${n} tank${g.n === 1 ? '' : 's'}${w}`;
+    if (g.type === 'shapes') return `Destroy ${n} block${g.n === 1 ? '' : 's'}${w}`;
+    if (g.type === 'bosses') return g.n === 1 ? `Defeat a boss${w}` : `Defeat ${n} bosses${w}`;
+    if (g.type === 'exp') return `Earn ${n} EXP${w}`;
+    if (g.type === 'level') return `Reach level ${n}${w}`;
+    return `Play ${n} game${g.n === 1 ? '' : 's'}${w}`;
+  }
+  // understand a typed quest, e.g. "Get 1000 kills with Mini Tank" -> {type:'kills', n:1000, tank:'<Mini Tank's id>'}
+  // tanks = [{key, name}]
+  function parseGoal(text, tanks){
+    const t = String(text || '').toLowerCase();
+    const nm = /(\d[\d,]*(?:\.\d+)?)\s*(k|m|thousand|million)?\b/.exec(t);
+    let n = nm ? parseFloat(nm[1].replace(/,/g, '')) * ({k:1e3, thousand:1e3, m:1e6, million:1e6}[nm[2]] || 1) : 1;
+    let type = 'kills';
+    if (/boss/.test(t)) type = 'bosses';
+    else if (/\b(level|lvl|lv)\b/.test(t)) type = 'level';
+    else if (/block|shape|square|triangle|pentagon|food|polygon|crate/.test(t)) type = 'shapes';
+    else if (/\b(exp|xp|score|points?)\b/.test(t)) type = 'exp';
+    else if (/\b(games?|matches|match|rounds?|runs?)\b/.test(t) && !/kill|destroy|defeat/.test(t)) type = 'games';
+    // "with / using / as <tank>": the longest tank name that the words after it start with
+    let tank = '';
+    const norm = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\btank\b/g, ' ').replace(/\s+/g, ' ').trim();
+    const m = /\b(?:with|using|as|in)\s+(?:a |an |the )?(.+)$/.exec(t);
+    if (m && tanks) {
+      const after = norm(m[1]);
+      let best = 0;
+      for (const k of tanks) { const name = norm(k.name); if (name && (after === name || after.startsWith(name + ' ')) && name.length > best) { best = name.length; tank = k.key; } }
+    }
+    return cleanGoal({type, n:Math.round(n), tank});
+  }
   // ---- the simple text format -> safe HTML (everything is escaped first; links must be http(s) or /)
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   const unesc = s => s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
@@ -293,6 +353,6 @@ ${S.image ? `<meta property="og:image" content="${esc(S.image)}">\n<meta name="t
       '</channel></rss>';
   }
 
-  const api = {DEFAULT_SITE, cleanSite, md, summary, firstImage, slugify, fmtDate, pageNews, pagePost, pagePage, gameHead, gameNoscript, sitemap, rss, LIM};
+  const api = {QUEST_TYPES, cleanGoal, goalText, parseGoal, DEFAULT_SITE, cleanSite, md, summary, firstImage, slugify, fmtDate, pageNews, pagePost, pagePage, gameHead, gameNoscript, sitemap, rss, LIM};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.SITE_LIB = api;
 })(typeof window !== 'undefined' ? window : this);

@@ -497,6 +497,7 @@ function shotOrigin(t, b){
   return [t.x + Math.cos(t.angle) * bx + ca * f + px * s, t.y + Math.sin(t.angle) * bx + sa * f + py * s, ang + (b.sa || 0)];
 }
 function fireBarrel(t, b, i, m){
+  if (HOOKS.shot) HOOKS.shot(t, b);
   const bang = t.angle + b.a, rca = Math.cos(bang), rsa = Math.sin(bang);   // recoil follows the barrel
   const [mx, my, ang] = shotOrigin(t, b), ca = Math.cos(ang), sa = Math.sin(ang);
   const px = -sa, py = ca, r = t.r;
@@ -1552,7 +1553,11 @@ function tankExtras(d){
   const n = (v, lo, hi, def) => { v = +v; return isFinite(v) ? clamp(v, lo, hi) : def; };
   const dr = d.drop && typeof d.drop === 'object' && typeof d.drop.from === 'string' && d.drop.from ? {from:d.drop.from.slice(0, 44), chance:n(d.drop.chance, 0.001, 100, 1)} : null;
   const shop = d.shop && typeof d.shop === 'object' && d.shop.on ? {price:Math.round(n(d.shop.price, 0, 1e7, 500))} : null;
-  return {drop:dr, shop, trade:!!d.trade, locked:!!(dr || shop), anyParent:d.parent === '*', value:Math.round(n(d.value, 0, 1e7, 0))};
+  // unlock by a QUEST (typed in the Tank Lab, e.g. 'Get 1000 kills with Mini Tank'): finishing it gives you the tank
+  const q = d.quest && typeof d.quest === 'object' && d.quest.on ? d.quest : null;
+  const quest = q ? {type:['kills','shapes','bosses','exp','level','games'].includes(q.type) ? q.type : 'kills', n:Math.round(n(q.n, 1, 1e9, 100)),
+    tank:/^[a-z0-9_]{1,44}$/i.test(String(q.tank || '')) ? String(q.tank) : '', text:String(q.text || '').slice(0, 120)} : null;
+  return {drop:dr, shop, quest, trade:!!d.trade, locked:!!(dr || shop || quest), anyParent:d.parent === '*', value:Math.round(n(d.value, 0, 1e7, 0))};
 }
 const tankName = k => k === '*' ? 'any tank' : CLASSES[k] && k[0] !== '_' ? CLASSES[k].name : CUSTOM[k] ? entryDef(CUSTOM[k]).name || '?' : '?';
 // name of something you can kill for a drop: a shape, a Lab food or a Lab boss

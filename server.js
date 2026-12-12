@@ -442,7 +442,7 @@ async function prepareAccounts(){
   }
 }
 const publicAcct = a => ({name:a.name, gems:a.gems, coins:a.coins === undefined ? null : a.coins, statCaps:a.statCaps || {}, skins:a.skins, skin:a.skin, tanks:a.tanks || [], best:a.best, games:a.games, kills:a.kills,
-  run:a.run ? {score:a.run.score, kills:a.run.kills || 0} : null});
+  run:a.run ? {score:a.run.score, kills:a.run.kills || 0} : null, qp:a.qp || {}, qdone:a.qdone || {}});
 const fails = {};   // name -> {n, until}
 
 // ======================================================================
@@ -596,6 +596,7 @@ class Room {
   onLoot(k, src, gems, name, e){
     const c = k && k.client, a = c && c.acct && db.accounts[c.acct];
     if (!a) return;
+    if (e && e.type === 'shape') questEvent(c, 'shapes', 1, k.cls);
     if (gems > 0) { a.gems += gems; markAcct(c.acct); c.send({t:'gem', n:gems, x:Math.round(e ? e.x : k.x), y:Math.round(e ? e.y : k.y)}); c.sendAcct(); }
     const C = this.w.CLASSES, table = [], got = [], items = [], won = [];
     const lab = this.w.CUSTOM[src], roll = !!(lab && lab.live && lab.live.roll);   // Lab toggle: rolling animation
@@ -615,6 +616,20 @@ class Room {
     if (got.length) { markAcct(c.acct, true); c.sendAcct(); }
     else if (table.length && !roll) c.send({t:'feed', m:`📦 ${name}: no tank this time · ${table.join(' · ')}`, c:'#cfd8e3'});
   }
+  // quests: EXP earned and level reached (once a second), and progress sent to the player when it changed
+  questTick(){
+    for (const c of clients) {
+      if (c.room !== this) continue;
+      const t = c.tank;
+      if (t && t.alive) {
+        const d = t.score - (c.qScore ?? t.score);
+        c.qScore = t.score;
+        if (d > 0) questEvent(c, 'exp', d, t.cls);
+        if (t.level > (c.qLevel || 0)) { c.qLevel = t.level; questEvent(c, 'level', t.level, t.cls); }
+      }
+      if (c.questDirty) { c.questDirty = false; c.sendAcct(); }
+    }
+  }
   members(){ const out = []; for (const c of clients) if (c.room === this) out.push(c); return out; }
   seats(){ let n = 0; for (const c of clients) if (c.room === this && c.inGame) n++; return n; }
   applyInputs(){
@@ -629,6 +644,7 @@ class Room {
   onDeath(v, k, killer, gems){
     const kc = k && k.client;
     if (kc) {
+      if (v.boss) questEvent(kc, 'bosses', 1, k.cls); else questEvent(kc, 'kills', 1, k.cls);
       kc.send({t:'feed', m:`You destroyed ${v.name}!`, c:'#2ea8e6'});
       const a = kc.acct && db.accounts[kc.acct];
       if (a && gems > 0) {
@@ -665,6 +681,7 @@ class Room {
       this.w.update(STEP);
       this.acc -= STEP; n++; this.tick++;
       if (this.tick % SNAP_EVERY === 0) this.sendSnapshots();
+      if (this.tick % 60 === 0 && !this.plaza) this.questTick();
     }
     if (n >= 5) this.acc = 0;
   }
@@ -784,6 +801,8 @@ function spawn(c, fresh, roomId){
   w.placeTank(t);
   w.tanks.push(t);
   c.tank = t; c.inGame = true; c.inputQ = []; c.deathPos = null; c.deathScore = 0;
+  c.qScore = t.score; c.qLevel = 0;   // quests count EXP from here on
+  if (!run) questEvent(c, 'games', 1, t.cls);
   markAcct(c.acct);
   heartbeatSoon();
   c.send({t:'joined', uid:t.uid, room:room.id, priv:room.priv ? room.ownerName : '', welcome:run ? (run.afterDeath ? `Back at Lvl ${t.level} (kept ${w.RULES.keepLevels}% of your levels) · pick a tank & build` : `Welcome back! Lvl ${t.level} · pick a tank & build`) : ''});
@@ -1486,6 +1505,51 @@ async function adminGift(c, m){
     console.error('Gift failed:', e.message);
     return reply(false, 'Could not send the gift: ' + e.message);
   }
+}
+
+// ======================================================================
+//  QUESTS  (made in Tank Developer -> Website -> Quests, plus "unlock by quest" tanks from the Tank Lab)
+//  Progress is kept on each account: a.qp[key] = how far, a.qdone[key] = when it was finished.
+// ======================================================================
+let questCache = null, questCacheAt = 0;
+function questList(){
+  if (questCache && now() - questCacheAt < 3000) return questCache;
+  const out = [];
+  for (const q of (db.site && db.site.quests) || []) if (q.on && q.goal) out.push({key:'q:' + q.id, goal:q.goal, reward:q.reward || {}, name:q.title || q.text || SITE.goalText(q.goal)});
+  for (const k in REF.CLASSES) {
+    const c = REF.CLASSES[k];
+    if (c.quest && k[0] !== '_') out.push({key:'t:' + k, goal:c.quest, reward:{tank:k}, name:'Unlock ' + c.name});
+  }
+  questCache = out; questCacheAt = now();
+  return out;
+}
+function questEvent(c, type, amt, cls){
+  const a = c && c.acct && db.accounts[c.acct];
+  if (!a || !(amt > 0) || (c.room && c.room.plaza)) return;
+  const qp = a.qp || (a.qp = {}), done = a.qdone || (a.qdone = {});
+  let changed = false;
+  for (const q of questList()) {
+    const g = q.goal;
+    if (g.type !== type || done[q.key] || (g.tank && g.tank !== cls)) continue;
+    const v = type === 'level' ? Math.max(qp[q.key] || 0, amt) : (qp[q.key] || 0) + amt;
+    if (v === qp[q.key]) continue;
+    qp[q.key] = Math.min(v, 1e12); changed = true;
+    if (v >= g.n) finishQuest(c, a, q);
+  }
+  if (changed) { markAcct(c.acct); c.questDirty = true; }
+}
+function finishQuest(c, a, q){
+  a.qdone[q.key] = now();
+  const r = q.reward, got = [];
+  if (r.gems) { a.gems += r.gems; got.push(r.gems.toLocaleString() + ' gems'); }
+  if (r.coins) { a.coins = (a.coins === undefined || a.coins === null ? 500 : a.coins) + r.coins; got.push(r.coins.toLocaleString() + ' coins'); }
+  if (r.tank && REF.CLASSES[r.tank]) { a.tanks.push(r.tank); got.push('the ' + REF.CLASSES[r.tank].name + ' tank'); }
+  if (r.skin && REF.SKIN_BY_ID[r.skin] && !a.skins.includes(r.skin)) { a.skins.push(r.skin); got.push(REF.SKIN_BY_ID[r.skin].name + ' skin'); }
+  markAcct(c.acct, true);
+  c.send({t:'questDone', name:q.name, reward:got.join(', ')});
+  if (c.room) for (const o of c.room.members()) if (o !== c) o.send({t:'feed', m:'🏆 ' + a.name + ' finished the quest "' + q.name + '"!', c:'#ffd166'});
+  console.log('Quest: ' + a.name + ' finished ' + q.key + ' (' + (got.join(', ') || 'no reward') + ')');
+  c.sendAcct();
 }
 
 // shutting down (Render does this when the free server goes to sleep): save first
