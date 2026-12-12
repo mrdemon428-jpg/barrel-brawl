@@ -1314,7 +1314,7 @@ function drawHUD(g){
       txt(g, msg, W / 2, cy + 13.5, 15, '#fff');
     }
   }
-  if (player && player.alive) { if (PLAZA) drawPlazaHud(g); else { drawStats(g); drawUpgrades(g); drawBars(g); } }
+  if (player && player.alive) { if (PLAZA) drawPlazaHud(g); else { drawStats(g); drawUpgrades(g); drawBars(g); drawSpinBtn(g); } }
   cv.style.cursor = hudHit(mouse.x, mouse.y) ? 'pointer' : 'crosshair';
 }
 const rankSort = (a, b) => b.level - a.level || b.score - a.score;
@@ -1376,6 +1376,14 @@ function drawLeaderboard(g){
     txt(g, name, ix + IR + 7, by + 0.5, 14, '#ffffff', 'left');
     txt(g, lvTxt, lx + lw - 11, by + 0.5, 14, '#ffffff', 'right');
   });
+}
+// auto rotate button (same as the C key), above the minimap
+function drawSpinBtn(g){
+  const w = 150, h = 30, x = W - 150 - 18, y = H - 150 - 18 - 48 - h;
+  rrect(g, x, y, w, h, 15); g.fillStyle = autoSpin ? 'rgba(124,92,255,.92)' : 'rgba(56,60,67,.7)'; g.fill();
+  g.strokeStyle = COL.ol; g.lineWidth = 3; g.stroke();
+  txt(g, '⟳ Auto Rotate: ' + (autoSpin ? 'ON' : 'OFF'), x + w / 2, y + h / 2 + 0.5, 14, '#fff');
+  hudRects.push({x, y, w, h, act:() => { autoSpin = !autoSpin; addFeed('Auto Spin: ' + (autoSpin ? 'ON' : 'OFF'), '#b7adff'); }});
 }
 function drawMinimap(g){
   const S = 150, x = W - S - 18, y = H - S - 18;
