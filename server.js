@@ -37,6 +37,8 @@ const SNAP_EVERY = Math.max(1, Math.round(60 / Math.max(10, Math.min(60, +proces
 const MAX_MSG = 4 * 1024 * 1024;   // biggest message accepted (Lab uploads)
 
 const CORE_SRC = fs.readFileSync(path.join(PUB, 'core.js'), 'utf8');
+// which version of the game this server runs (the website checks it before playing here from another server's page)
+const BUILD = crypto.createHash('sha1').update(CORE_SRC).update(fs.readFileSync(path.join(PUB, 'index.html'))).digest('hex').slice(0, 12);
 const makeWorld = () => new Function(CORE_SRC + '\n;return coreApi();')();
 const REF = makeWorld();           // used for data checks (skins, crates, rules)
 const SITE = require('./public/site.js');   // website content: pages, news, banner (edited in Tank Developer -> Website)
@@ -537,6 +539,7 @@ const server = http.createServer((req, res) => {
   const url = decodeURIComponent((req.url || '/').split('?')[0]);
   if (url === '/health') { res.writeHead(200, {'Content-Type':'text/plain'}); res.end('ok ' + clients.size + ' online'); return; }
   if (url === '/gift-poke') { res.writeHead(204, {'Access-Control-Allow-Origin':'*'}); res.end(); if (req.method === 'POST') onGiftPoke(); return; }
+  if (url === '/build') { res.writeHead(200, {'Content-Type':'text/plain', 'Access-Control-Allow-Origin':'*', 'Cache-Control':'no-store'}); res.end(BUILD); return; }
   if (url === '/ping') { res.writeHead(200, {'Content-Type':'text/plain', 'Access-Control-Allow-Origin':'*', 'Cache-Control':'no-store'}); res.end('pong'); return; }
   if (url === '/servers') {
     serverList().then(list => { res.writeHead(200, {'Content-Type':'application/json', 'Access-Control-Allow-Origin':'*', 'Cache-Control':'no-store'}); res.end(JSON.stringify({here:SERVER.id, servers:list.map(x => Object.assign({}, x, {online:undefined, arenas:(x.arenas || []).map(a => Object.assign({}, a, {owner:undefined}))}))})); },
@@ -830,7 +833,7 @@ function onConnect(sock){
   c.send = m => { if (sock.open) sock.send(JSON.stringify(m)); };
   c.sendAcct = () => { const a = c.acct && db.accounts[c.acct]; if (a) c.send({t:'acct', a:publicAcct(a)}); };
   clients.add(c);
-  c.send({t:'hello', rules:db.rules, custom:REF.publicCustom(db.custom)});
+  c.send({t:'hello', rules:db.rules, custom:REF.publicCustom(db.custom), build:BUILD, srv:SERVER.id});
   sock.onclose = () => { leaveGame(c, 'disconnect'); if (c.trade) endTrade(c.trade, 'The other player left, so the trade was cancelled.'); clients.delete(c); };
   sock.onmessage = raw => {
     // flood protection

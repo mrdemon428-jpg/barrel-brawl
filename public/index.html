@@ -1767,10 +1767,29 @@ const INTERP_MIN = 0.06, INTERP_MAX = 0.25;
 const NET = {ws:null, open:false, tries:0, offset:null, snaps:[], board:[], boardObj:new Map(), ents:new Map(),
   myUid:0, joined:false, seq:0, pending:[], acc:0, errX:0, errY:0, camX:CX, camY:CY, ghosts:[], ping:0, rtt:0, delay:0.1, delayTarget:0.1, lates:[], stats:{frames:0, late:0, frozen:0}, sentAt:new Map(), twins:new Map(), shotSeen:new Map(), pairStats:{n:0, sum:0, max:0}};
 function netStatus(text, ok){ const b = $('netBar'); b.textContent = text; b.classList.toggle('hidden', !text); b.classList.toggle('ok', !!ok); }
+// ONE WEBSITE FOR EVERY SERVER: the page always stays on the same link; picking a server in SERVERS only changes
+// which game server it connects to. (If that server is still on an older/newer version of the game during an
+// update, the page opens that server's own copy instead, so the game and the server always match.)
+let GAME = lsGet('bb_game', ''), GAME_ID = lsGet('bb_game_id', '');
+const gameBase = () => GAME || location.origin;
+const PAGE_BUILD = fetch('/build', {cache:'no-store'}).then(r => r.ok ? r.text() : '').catch(() => '');
+function setGame(url, id){
+  GAME = url && url.replace(/\/+$/, '') !== location.origin ? url.replace(/\/+$/, '') : ''; GAME_ID = GAME ? (id || '') : '';
+  lsSet('bb_game', GAME); lsSet('bb_game_id', GAME_ID);
+}
+// the server we were playing on went away (e.g. the NSW PC restarted and got a new link): find it again, or go home
+async function refindGame(){
+  try {
+    const d = await (await fetch('/servers', {cache:'no-store'})).json();
+    const s = (d.servers || []).find(x => x.id === GAME_ID);
+    if (s && s.awake && s.url && s.url !== GAME) setGame(s.url, s.id);
+    else if (!s || (!s.awake && s.kind === 'home')) setGame('');
+  } catch (e) { setGame(''); }
+}
 function connect(){
-  netStatus(NET.tries ? 'Connection lost · reconnecting…' : 'Connecting to the game server…');
+  netStatus(NET.tries ? 'Connection lost · reconnecting…' : SRV.switching ? `Connecting to ${SRV.switching}… (a sleeping server takes about a minute to wake up)` : 'Connecting to the game server…');
   let ws;
-  try { ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws'); }
+  try { ws = new WebSocket(gameBase().replace(/^http/, 'ws') + '/ws'); }
   catch (e) { NET.tries++; setTimeout(connect, 2000); return; }
   NET.ws = ws;
   ws.onopen = () => {
@@ -1785,8 +1804,11 @@ function connect(){
     const was = NET.open;
     NET.open = false; NET.ws = null;
     if (was) onDisconnect();
+    if (NET.hop) { NET.hop = false; NET.tries = 0; connect(); return; }   // switching servers
     NET.tries++;
     netStatus('Connection lost · reconnecting…');
+    if (GAME && NET.tries % 4 === 0 && !SRV.switching) { refindGame().then(() => setTimeout(connect, 500)); return; }
+    if (GAME && NET.tries >= 40) { SRV.switching = null; setGame(''); }   // never came back: play on this website's own server
     setTimeout(connect, Math.min(6000, 600 * NET.tries));
   };
 }
@@ -1800,6 +1822,14 @@ function onDisconnect(){
 function onNet(m){
   switch (m.t) {
     case 'hello':
+      if (GAME && m.build) PAGE_BUILD.then(b => {
+        if (!b || b === m.build) return;
+        // that server runs a different version right now (mid-update): use its own copy of the game
+        const tok = lsGet('bb_token', null), url = GAME, j = FR.pendingJoin;
+        setGame('');
+        location.href = url + '/' + (tok || j ? '#' + [tok ? 't=' + encodeURIComponent(tok) : '', j ? 'join=' + j : ''].filter(Boolean).join('&') : '');
+      });
+      if (SRV.switching) { addFeed('You are now on ' + SRV.switching, '#9be7a6'); SRV.switching = null; if (SRV.open) closeServers(); loadServers().then(updateMyPing); }
       applyRules(m.rules);
       if (!isAdmin()) setCustom(m.custom, false);
       break;
@@ -2163,7 +2193,7 @@ function netBuild(dt){
 // ======================================================================
 //  SERVERS  (pick a server near you; same account everywhere)
 // ======================================================================
-const SRV = {list:[], here:'', ping:{}, open:false, hopWait:null};
+const SRV = {list:[], here:'', ping:{}, open:false, hopWait:null, switching:null};
 const srvEl = $('serversPanel');
 async function pingUrl(url){
   let best = Infinity;
@@ -2176,11 +2206,11 @@ async function pingUrl(url){
   return Math.round(best);
 }
 const pingClass = ms => ms === null || ms === undefined ? '' : ms < 90 ? 'good' : ms < 170 ? 'ok' : 'bad';
-const srvUrl = s => s.here ? location.origin : (s.url || '');
+const srvUrl = s => s.here ? gameBase() : (s.url || '');
 function hereServer(){ return SRV.list.find(s => s.here) || null; }
 async function loadServers(){
   try {
-    const r = await fetch('/servers', {cache:'no-store'});
+    const r = await fetch(gameBase() + '/servers', {cache:'no-store'});
     const d = await r.json();
     SRV.list = d.servers || []; SRV.here = d.here || '';
   } catch (e) { SRV.list = []; }
@@ -2235,7 +2265,12 @@ function closeServers(){ SRV.open = false; srvEl.classList.add('hidden'); if (!p
 // switch to another server: save this account here first, then arrive there already logged in
 function hopTo(s, joinKey){
   if (!s.url) return;
-  const go = () => { const tok = lsGet('bb_token', null); const h = [tok ? 't=' + encodeURIComponent(tok) : '', joinKey ? 'join=' + joinKey : ''].filter(Boolean).join('&'); location.href = s.url + '/' + (h ? '#' + h : ''); };
+  const go = () => {
+    if (!s.awake) fetch(s.url + '/health', {mode:'no-cors', cache:'no-store'}).catch(() => {});   // wake it up
+    if (joinKey) FR.pendingJoin = joinKey;
+    setGame(s.url, s.id); SRV.switching = s.name || s.id;
+    if (NET.ws) { NET.hop = true; NET.ws.close(); } else { NET.tries = 0; connect(); }
+  };
   $('srvList').textContent = s.awake ? `Taking you to ${s.name}…` : `Waking up ${s.name}… this can take about a minute.`;
   if (!account || !NET.open) return go();
   SRV.hopWait = go;
@@ -2248,7 +2283,7 @@ $('srvRefresh').addEventListener('click', () => { SRV.ping = {}; openServers(); 
 // ping to the server you're on (shown on the menu and above the minimap)
 async function updateMyPing(){
   if (!NET.open) return;
-  const ms = await pingUrl(location.origin);
+  const ms = await pingUrl(gameBase());
   if (ms !== null) NET.ping = ms;
   const me = hereServer();
   $('serverNow').textContent = `On: ${me ? (me.flag ? me.flag + ' ' : '') + me.name : 'this server'}${NET.ping ? ' · ' + NET.ping + ' ms' : ''} · tap to switch`;

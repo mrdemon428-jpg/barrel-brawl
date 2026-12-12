@@ -98,7 +98,7 @@ Say '  It shows up in everyone''s SERVERS list. Keep this window open while peop
 Say '  Close this window to switch it off.'
 if ($Forever) { Say '  It restarts by itself if it crashes, if the link drops, or for game updates.' }
 Say ''
-# is there a newer version of the game? (checked every 10 minutes)
+# is there a newer version of the game? (checked every 2 minutes)
 # either on GitHub, or already pulled into this folder since the game server started
 function Get-Head { try { $h = git rev-parse HEAD 2>$null; if ($LASTEXITCODE -eq 0) { return $h } } catch { }; return '' }
 function Test-Update {
@@ -125,7 +125,7 @@ try {
   while (-not $node.HasExited) {
     Start-Sleep -Seconds 5
     if ($tunnel.HasExited) { Say 'The Cloudflare link dropped. Restarting to get a new one...' 'Yellow'; break }
-    if ($Forever -and ((Get-Date) - $checked).TotalMinutes -ge 10) {
+    if ($Forever -and ((Get-Date) - $checked).TotalMinutes -ge 2) {
       $checked = Get-Date
       if ((Test-Update) -and (Get-Online) -eq 0) { Say 'A game update is out and nobody is on. Restarting to install it...' 'Yellow'; break }
     }
