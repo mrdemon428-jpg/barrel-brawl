@@ -389,7 +389,7 @@ function canUseClass(t, u){
   return true;
 }
 function availableUpgrades(t){
-  const out = (CLASSES[t.cls].upg || []).filter(u => CLASSES[u] && CLASSES[u].tier <= t.level && canUseClass(t, u));
+  const out = (CLASSES[t.cls].upg || []).concat(CLASSES[t.cls].also || []).filter((u, i, a) => a.indexOf(u) === i && CLASSES[u] && CLASSES[u].tier <= t.level && canUseClass(t, u));
   for (const u of ANY_UPG) if (u !== t.cls && !out.includes(u) && CLASSES[u] && CLASSES[u].tier <= t.level && canUseClass(t, u)) out.push(u);
   return out;
 }
@@ -1505,7 +1505,7 @@ const r1 = v => Math.round(v * 1000) / 1000;
 // turn a game tank back into editable Lab data (asCopy: add " Copy" to the name)
 function classToRaw(key, src, asCopy = true){
   const c = src || CLASSES[key];
-  return {name:asCopy ? (c.name + ' Copy').slice(0, 20) : c.name.slice(0, 20), parent:PARENT[key] || 'default', tier:c.tier || 1, reload:c.reload || 0.6, flameRate:c.flameRate || 0.045, cylEnergy:c.cylEnergy ?? 100, energyUse:c.energyUse ?? 1, energyRegen:c.energyRegen ?? 60, energyDelay:c.energyDelay ?? 1,
+  return {name:asCopy ? (c.name + ' Copy').slice(0, 20) : c.name.slice(0, 20), parent:PARENT[key] || 'default', parents:(c.alsoFrom || []).slice(), tier:c.tier || 1, reload:c.reload || 0.6, flameRate:c.flameRate || 0.045, cylEnergy:c.cylEnergy ?? 100, energyUse:c.energyUse ?? 1, energyRegen:c.energyRegen ?? 60, energyDelay:c.energyDelay ?? 1,
     maxMines:c.maxMines ?? 12, fov:c.fov || 1, spd:c.spd || 1, size:c.size || 1, hpMul:c.hpMul || 1, bodyMul:c.bodyMul ?? 1,
     statMul:Object.assign({}, NO_STATMUL, c.statMul || {}),
     acc:(c.acc || []).map(a => ({type:a.type, a:r1(a.a * 180 / Math.PI), dist:a.dist, size:a.size, layer:a.layer, color:a.color, count:a.count, spin:r1(a.spin * 180 / Math.PI)})),
@@ -1555,9 +1555,12 @@ function tankExtras(d){
   const shop = d.shop && typeof d.shop === 'object' && d.shop.on ? {price:Math.round(n(d.shop.price, 0, 1e7, 500))} : null;
   // unlock by a QUEST (typed in the Tank Lab, e.g. 'Get 1000 kills with Mini Tank'): finishing it gives you the tank
   const q = d.quest && typeof d.quest === 'object' && d.quest.on ? d.quest : null;
+  const ids = (a, max) => (Array.isArray(a) ? a : []).filter(s => typeof s === 'string' && /^[a-z0-9_]{1,44}$/i.test(s)).slice(0, max || 40);
   const quest = q ? {type:['kills','shapes','bosses','exp','level','games'].includes(q.type) ? q.type : 'kills', n:Math.round(n(q.n, 1, 1e9, 100)),
-    tank:/^[a-z0-9_]{1,44}$/i.test(String(q.tank || '')) ? String(q.tank) : '', text:String(q.text || '').slice(0, 120)} : null;
-  return {drop:dr, shop, quest, trade:!!d.trade, locked:!!(dr || shop || quest), anyParent:d.parent === '*', value:Math.round(n(d.value, 0, 1e7, 0))};
+    tank:/^[a-z0-9_]{1,44}$/i.test(String(q.tank || '')) ? String(q.tank) : '', tanks:ids(q.tanks), lines:ids(q.lines), kinds:ids(q.kinds, 3).filter(k => ['gun', 'flame', 'mine'].includes(k)),
+    life:!!q.life, text:String(q.text || '').slice(0, 160)} : null;
+  // "also upgrades from": more tanks (besides the main "upgrades from") that can upgrade into this one
+  return {drop:dr, shop, quest, trade:!!d.trade, locked:!!(dr || shop || quest), anyParent:d.parent === '*', alsoFrom:ids(d.parents, 30), value:Math.round(n(d.value, 0, 1e7, 0))};
 }
 const tankName = k => k === '*' ? 'any tank' : CLASSES[k] && k[0] !== '_' ? CLASSES[k].name : CUSTOM[k] ? entryDef(CUSTOM[k]).name || '?' : '?';
 // name of something you can kill for a drop: a shape, a Lab food or a Lab boss
@@ -1602,6 +1605,16 @@ function rebuildTree(){
   }
   for (const k in PARENT) delete PARENT[k];
   for (const k in CLASSES) for (const u of (CLASSES[k].upg || [])) PARENT[u] = k;
+  // extra "also upgrades from" links (never from itself, its main parent, or one of its own upgrades)
+  for (const k in CLASSES) delete CLASSES[k].also;
+  for (const k in CLASSES) {
+    if (k[0] === '_' || k === 'default') continue;
+    for (const p of CLASSES[k].alsoFrom || []) {
+      if (!CLASSES[p] || p[0] === '_' || p === k || PARENT[k] === p || pathTo(p).includes(k)) continue;
+      const a = CLASSES[p].also || (CLASSES[p].also = []);
+      if (!a.includes(k)) a.push(k);
+    }
+  }
   ANY_UPG = Object.keys(CLASSES).filter(k => k[0] !== '_' && CLASSES[k].anyParent && !PARENT[k] && k !== 'default');
   // custom food + bosses
   for (const k of Object.keys(SHAPE)) if (SHAPE[k].custom) delete SHAPE[k];
@@ -1645,7 +1658,7 @@ function coreApi(){
     update, moveStep, initWorld, resetWorld, newTank, placeTank, setClass, refreshTank, addStat, freePoints, availableUpgrades, canUseClass,
     lvlScore, levelFor, viewRange, applyRules, cleanRules, setCustom, cleanCustom, publicCustom, rollCrate, pointsAt, effLvl,
     BOSSES, makeBoss, makeHunter, sourceName, compileFood, capCost, capOf, maxZoomOut, STAT_CAP_MAX, ZOOM_IN_MAX, setPlaza, get plaza(){ return PLAZA; }, PLAZA_HALF, CX, CY,
-    skinValue, tankValue, get CUSTOM(){ return CUSTOM; }, hasFlame, energyMax, flameEnergy,
+    skinValue, tankValue, get CUSTOM(){ return CUSTOM; }, hasFlame, energyMax, flameEnergy, PARENT,
   };
 }
 

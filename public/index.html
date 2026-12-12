@@ -229,6 +229,11 @@
   .qEdit{background:#f7f8fa;border:2px dashed #b8bfca;border-radius:8px;padding:8px;margin:8px 0}
   .qSaid{font-weight:700;color:#1f8a43;margin:6px 0}
   .qRow{display:flex;gap:6px;flex-wrap:wrap}
+  .qSub{font-size:12px;font-weight:800;color:#6b7280;margin-top:8px;letter-spacing:.5px}
+  .qAdd{display:flex;flex-direction:column;gap:4px}
+  .qAdd select{margin:0}
+  .qCounts{font-size:12px;color:#4b5563;margin:4px 0}
+  .uchip.line{border-color:#7c5cff;background:#f1edff}
   .qRow select,.qRow input{flex:1;min-width:120px}
   .setRow{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fff;border:3px solid var(--ol);border-radius:10px;padding:8px 12px;margin:6px 0;text-align:left}
   .setLbl b{display:block;font-size:15px}
@@ -2975,7 +2980,7 @@ function renderEditor(){
   } else {
     const self = builtin ? c.base : labSel;
     if (!d.parent) d.parent = PARENT[self] || 'default';
-    const kids = (CLASSES[self] && CLASSES[self].upg || []).map(tankName);
+    const kids = (CLASSES[self] && (CLASSES[self].upg || []).concat(CLASSES[self].also || []) || []).map(tankName);
     E.append(el('p', {class:'hint'}, `Pick which tank it upgrades from and the level it unlocks at.${kids.length ? ' Upgrades into: ' + kids.join(', ') + ' (they move with it).' : ''}`));
     const ps = el('select');
     ps.append(el('option', {value:'*'}, 'Upgrades from: ★ ANY TANK (once you reach the unlock level)'));
@@ -2987,8 +2992,22 @@ function renderEditor(){
     }
     ps.value = d.parent;
     if (ps.value !== d.parent) { d.parent = 'default'; ps.value = 'default'; }
-    ps.addEventListener('change', () => { d.parent = ps.value; onEdit(false); });
+    ps.addEventListener('change', () => { d.parent = ps.value; if (Array.isArray(d.parents)) d.parents = d.parents.filter(k => k !== d.parent); onEdit(true); });
     E.append(ps);
+    // more tanks that can ALSO upgrade into this one (it keeps its place in the tree under the main one)
+    if (!Array.isArray(d.parents)) d.parents = [];
+    if (d.parent !== '*') {
+      const as = el('select', null, el('option', {value:''}, '+ Also upgrades from… (add as many tanks as you like)'));
+      for (const k of opts) {
+        if (k === labSel || k === self || k === d.parent || d.parents.includes(k) || chainHas(k, labSel) || chainHas(k, self)) continue;
+        as.append(el('option', {value:k}, 'Also upgrades from: ' + tankName(k) + (CUSTOM[k] ? ' (custom)' : '')));
+      }
+      as.addEventListener('change', () => { if (as.value && !d.parents.includes(as.value)) { d.parents.push(as.value); onEdit(true); } });
+      const chips = el('div', {class:'chips'});
+      chips.append(el('span', {class:'uchip admin'}, 'Main: ' + tankName(d.parent)));
+      for (const k of d.parents) chips.append(el('span', {class:'uchip'}, tankName(k), el('i', {title:'Remove', onclick:() => { d.parents.splice(d.parents.indexOf(k), 1); onEdit(true); }}, '×')));
+      E.append(as, chips, el('p', {class:'hint'}, d.parents.length ? 'Players can upgrade into this tank from any of these: ' + [d.parent].concat(d.parents).map(tankName).join(', ') + '. Publish to make it live.' : 'Add more tanks here if you want it to be an upgrade choice for several different tanks.'));
+    }
     E.append(numField({label:'Unlock level', min:1, max:300, step:1}, () => d.tier, v => { d.tier = v; onEdit(false); }));
     // drop: get this tank by killing a shape / Lab food / boss
     const dropOf = () => (d.drop && typeof d.drop === 'object' ? d.drop : (d.drop = {from:'', chance:5}));
@@ -3001,7 +3020,7 @@ function renderEditor(){
     ds.value = qOn ? '__quest' : curFrom;
     if (ds.value !== (qOn ? '__quest' : curFrom)) ds.value = '';
     ds.addEventListener('change', () => {
-      if (ds.value === '__quest') { d.quest = Object.assign({text:'', type:'kills', n:100, tank:''}, d.quest || {}, {on:true}); if (d.drop) d.drop.from = ''; }
+      if (ds.value === '__quest') { d.quest = Object.assign({text:'', type:'kills', n:100, tanks:[], lines:[], kinds:[], life:false}, d.quest || {}, {on:true}); if (d.drop) d.drop.from = ''; }
       else { if (d.quest) d.quest.on = false; dropOf().from = ds.value; }
       onEdit(true);
     });
@@ -3649,7 +3668,7 @@ function renderSiteEditor(){
   D.quests.forEach((q, i) => nav.append(item((q.on === false ? '⏸ ' : '🏆 ') + (q.title || 'Quest'), {k:'quest', i}, q.text || SL.goalText(q.goal || {}, k => tankName(k)))));
   nav.append(el('button', {class:'it add', type:'button', onclick:() => {
     if (D.quests.length >= SL.LIM.quests) return;
-    D.quests.push({id:'q' + Date.now().toString(36), title:'New quest', text:'Destroy 50 tanks', on:true, goal:{type:'kills', n:50, tank:'', text:'Destroy 50 tanks'}, reward:{gems:100, coins:0, tank:'', skin:''}});
+    D.quests.push({id:'q' + Date.now().toString(36), title:'New quest', text:'Destroy 50 tanks', on:true, goal:{type:'kills', n:50, tanks:[], lines:[], kinds:[], life:false, text:'Destroy 50 tanks'}, reward:{gems:100, coins:0, tank:'', skin:''}});
     siteSel = {k:'quest', i:D.quests.length - 1}; siteEdited(); renderSiteEditor();
   }}, '+ New quest'));
   nav.append(el('div', {class:'grp'}, 'PAGES'));
@@ -4811,35 +4830,67 @@ function closeQuests(){ qsEl.classList.add('hidden'); if (!playing) showMenu(); 
 $('questsBtn').addEventListener('click', openQuests);
 $('qsClose').addEventListener('click', closeQuests);
 
+// which tanks a tank upgrades from, and its barrel kinds (same as the server uses for quests)
+const questInfo = {
+  parents: k => [PARENT[k]].concat((CLASSES[k] && CLASSES[k].alsoFrom) || []).filter(Boolean),
+  kinds: k => CLASSES[k] ? [...new Set(CLASSES[k].barrels.map(b => b.kind))] : [],
+};
 // ---- the quest goal editor: type the quest, it works out what it means, and you can fix it with the boxes below
-// g = the goal object being edited ({text, type, n, tank}); changed() = mark as edited
+// g = the goal object being edited ({text, type, n, tanks, lines, kinds, life}); changed() = mark as edited
 function goalEditor(g, changed, opts){
   opts = opts || {};
+  // older quests had one "tank": it becomes the first of the list
+  if (g.tank) { g.tanks = [g.tank].concat((g.tanks || []).filter(k => k !== g.tank)); g.tank = ''; }
+  for (const k of ['tanks', 'lines', 'kinds']) if (!Array.isArray(g[k])) g[k] = [];
   const wrap = el('div', {class:'qEdit'});
-  const said = el('div', {class:'qSaid'});
-  const type = el('select'), amt = el('input', {type:'number', min:1, step:1}), tk = el('select');
+  const said = el('div', {class:'qSaid'}), counts = el('div', {class:'qCounts'});
+  const type = el('select'), amt = el('input', {type:'number', min:1, step:1});
   for (const k in SL.QUEST_TYPES) type.append(el('option', {value:k}, SL.QUEST_TYPES[k]));
-  tk.append(el('option', {value:''}, 'With any tank'));
-  for (const t of questTanks()) tk.append(el('option', {value:t.key}, 'With ' + t.name));
+  const chips = el('div', {class:'chips'});
+  const life = el('input', {type:'checkbox'});
+  const KIND = {gun:'🔫 Any bullet tank', flame:'🔥 Any flame tank', mine:'💣 Any mine tank'};
+  const addTank = el('select'), addLine = el('select'), addKind = el('select');
+  addTank.append(el('option', {value:''}, '+ Add one tank…'));
+  addLine.append(el('option', {value:''}, '+ Add a tank type (the tank AND all its upgrades)…'));
+  addKind.append(el('option', {value:''}, '+ Add a barrel type…'));
+  for (const t of questTanks()) { addTank.append(el('option', {value:t.key}, t.name)); if ((CLASSES[t.key].upg || []).length || (CLASSES[t.key].also || []).length) addLine.append(el('option', {value:t.key}, 'Any ' + t.name + '-type tank')); }
+  for (const k in KIND) addKind.append(el('option', {value:k}, KIND[k]));
   const show = () => {
-    type.value = g.type; amt.value = g.n; tk.value = g.tank || '';
+    type.value = g.type; amt.value = g.n; life.checked = !!g.life;
+    life.disabled = g.type === 'games' || g.type === 'level';
     said.textContent = '✓ Players must: ' + SL.goalText(g, k => tankName(k));
+    chips.textContent = '';
+    const chip = (label, list, k, cls) => chips.append(el('span', {class:'uchip ' + (cls || '')}, label,
+      el('i', {title:'Remove', onclick:() => { list.splice(list.indexOf(k), 1); show(); changed(); }}, '×')));
+    for (const k of g.tanks) chip(tankName(k), g.tanks, k);
+    for (const k of g.lines) chip('Any ' + tankName(k) + '-type', g.lines, k, 'line');
+    for (const k of g.kinds) chip(KIND[k] || k, g.kinds, k, 'line');
+    if (!chips.childNodes.length) chips.append(el('span', {class:'uchip admin'}, 'Any tank counts'));
+    const all = questTanks(), fit = all.filter(t => SL.tankFits(SL.cleanGoal(g), t.key, questInfo));
+    counts.textContent = fit.length === all.length ? 'Counts with every tank.' : fit.length ? 'Counts with: ' + fit.map(t => t.name).join(', ') : '⚠ No tank fits this yet.';
   };
-  const txt = el('input', {type:'text', maxLength:120, placeholder:opts.ph || 'e.g. Get 1000 kills with Mini Tank', value:g.text || ''});
+  const add = (sel, list) => sel.addEventListener('change', () => { const v = sel.value; sel.value = ''; if (v && !g[list].includes(v)) { g[list].push(v); show(); changed(); } });
+  add(addTank, 'tanks'); add(addLine, 'lines'); add(addKind, 'kinds');
+  const txt = el('input', {type:'text', maxLength:160, placeholder:opts.ph || 'e.g. Get 100 kills with any Spammer-type tank', value:g.text || ''});
   txt.addEventListener('input', () => {
     g.text = txt.value;
-    const p = SL.parseGoal(txt.value, questTanks());
-    g.type = p.type; g.n = p.n; g.tank = p.tank;
+    const p = SL.parseGoal(txt.value, questTanks(), questInfo);
+    Object.assign(g, {type:p.type, n:p.n, tanks:p.tanks, lines:p.lines, kinds:p.kinds, life:p.life});
     show(); changed();
   });
-  type.addEventListener('change', () => { g.type = type.value; show(); changed(); });
+  type.addEventListener('change', () => { g.type = type.value; if (g.type === 'games' || g.type === 'level') g.life = false; show(); changed(); });
   amt.addEventListener('input', () => { g.n = Math.max(1, Math.round(+amt.value || 1)); show(); changed(); });
-  tk.addEventListener('change', () => { g.tank = tk.value; show(); changed(); });
+  life.addEventListener('change', () => { g.life = life.checked; show(); changed(); });
   show();
   wrap.append(el('label', {class:'sf'}, el('span', null, opts.label || 'Quest (type it in)'), txt,
-      el('small', null, 'Write it like you would say it: "Get 1000 kills with Mini Tank", "Destroy 500 blocks", "Reach level 60 with Sniper", "Defeat 3 bosses", "Earn 1m EXP", "Play 20 games".')),
+      el('small', null, 'Write it like you would say it: "Get 1000 kills with Mini Tank", "Get 100 kills with any Spammer-type tank", "Destroy 500 blocks with Twin or Sniper", "Reach level 60 with any flame tank", "Get 20 kills in one life", "Earn 1m EXP", "Play 20 games".')),
     said,
-    el('div', {class:'qRow'}, type, amt, tk));
+    el('div', {class:'qRow'}, type, amt),
+    el('div', {class:'qSub'}, 'WHICH TANKS COUNT'),
+    chips,
+    el('div', {class:'qAdd'}, addTank, addLine, addKind),
+    counts,
+    el('label', {class:'sfChk'}, life, 'All in one life (dying starts it again)'));
   return wrap;
 }
 

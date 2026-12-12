@@ -802,6 +802,7 @@ function spawn(c, fresh, roomId){
   w.tanks.push(t);
   c.tank = t; c.inGame = true; c.inputQ = []; c.deathPos = null; c.deathScore = 0;
   c.qScore = t.score; c.qLevel = 0;   // quests count EXP from here on
+  if (!run || run.afterDeath) c.qLife = {};   // a new life: "in one life" quests start again
   if (!run) questEvent(c, 'games', 1, t.cls);
   markAcct(c.acct);
   heartbeatSoon();
@@ -1515,14 +1516,19 @@ let questCache = null, questCacheAt = 0;
 function questList(){
   if (questCache && now() - questCacheAt < 3000) return questCache;
   const out = [];
-  for (const q of (db.site && db.site.quests) || []) if (q.on && q.goal) out.push({key:'q:' + q.id, goal:q.goal, reward:q.reward || {}, name:q.title || q.text || SITE.goalText(q.goal)});
+  for (const q of (db.site && db.site.quests) || []) if (q.on && q.goal) out.push({key:'q:' + q.id, goal:SITE.cleanGoal(q.goal), reward:q.reward || {}, name:q.title || q.text || SITE.goalText(q.goal)});
   for (const k in REF.CLASSES) {
     const c = REF.CLASSES[k];
-    if (c.quest && k[0] !== '_') out.push({key:'t:' + k, goal:c.quest, reward:{tank:k}, name:'Unlock ' + c.name});
+    if (c.quest && k[0] !== '_') out.push({key:'t:' + k, goal:SITE.cleanGoal(c.quest), reward:{tank:k}, name:'Unlock ' + c.name});
   }
   questCache = out; questCacheAt = now();
   return out;
 }
+// which tanks a tank upgrades from, and its barrel kinds (for quests like "with any Spammer-type tank" / "with any flame tank")
+const questInfo = {
+  parents: k => [REF.PARENT[k]].concat((REF.CLASSES[k] && REF.CLASSES[k].alsoFrom) || []).filter(Boolean),
+  kinds: k => REF.CLASSES[k] ? [...new Set(REF.CLASSES[k].barrels.map(b => b.kind))] : [],
+};
 function questEvent(c, type, amt, cls){
   const a = c && c.acct && db.accounts[c.acct];
   if (!a || !(amt > 0) || (c.room && c.room.plaza)) return;
@@ -1530,8 +1536,16 @@ function questEvent(c, type, amt, cls){
   let changed = false;
   for (const q of questList()) {
     const g = q.goal;
-    if (g.type !== type || done[q.key] || (g.tank && g.tank !== cls)) continue;
-    const v = type === 'level' ? Math.max(qp[q.key] || 0, amt) : (qp[q.key] || 0) + amt;
+    if (g.type !== type || done[q.key] || !SITE.tankFits(g, cls, questInfo)) continue;
+    let v;
+    if (type === 'level') v = Math.max(qp[q.key] || 0, amt);
+    else if (g.life) {   // all in one life: progress is this life's count, the bar shows your best life
+      const L = c.qLife || (c.qLife = {});
+      L[q.key] = (L[q.key] || 0) + amt;
+      v = Math.max(qp[q.key] || 0, L[q.key]);
+      if (L[q.key] >= g.n) v = Math.max(v, g.n);
+    }
+    else v = (qp[q.key] || 0) + amt;
     if (v === qp[q.key]) continue;
     qp[q.key] = Math.min(v, 1e12); changed = true;
     if (v >= g.n) finishQuest(c, a, q);

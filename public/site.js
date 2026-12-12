@@ -132,16 +132,33 @@
   }
 
   // ---- QUEST GOALS: what you have to do. Also used for "unlock this tank by a quest" in the Tank Lab.
+  // {type, n, tanks:[exact tanks], lines:[a tank AND everything that upgrades from it], kinds:['flame'|'mine'|'gun'], life:true = all in one life}
+  // No tanks, lines or kinds = any tank counts. Otherwise a tank counts if it matches ANY of them.
   const QUEST_TYPES = {kills:'Destroy tanks', shapes:'Destroy blocks', bosses:'Defeat bosses', exp:'Earn EXP', level:'Reach level', games:'Play games'};
+  const KIND_WORD = {gun:'bullet', flame:'flame', mine:'mine'};
+  const idList = (a, max) => {
+    const out = [];
+    for (const s of Array.isArray(a) ? a : []) if (typeof s === 'string' && /^[a-z0-9_]{1,44}$/i.test(s) && !out.includes(s)) out.push(s);
+    return out.slice(0, max || 40);
+  };
   function cleanGoal(g){
     g = g && typeof g === 'object' ? g : {};
+    const tanks = idList([].concat(g.tank ? [String(g.tank)] : [], g.tanks || []));
     return {type:QUEST_TYPES[g.type] ? g.type : 'kills', n:Math.max(1, Math.min(1e9, Math.floor(+g.n || 1))),
-      tank:/^[a-z0-9_]{1,44}$/i.test(String(g.tank || '')) ? String(g.tank) : ''};
+      tanks, lines:idList(g.lines), kinds:idList(g.kinds, 3).filter(k => KIND_WORD[k]), life:!!g.life && g.type !== 'games' && g.type !== 'level',
+      text:String(g.text || '').slice(0, 160)};
   }
-  // what it says on screen, e.g. "Destroy 1,000 tanks with Twin"
+  const orList = a => a.length <= 1 ? (a[0] || '') : a.slice(0, -1).join(', ') + ' or ' + a[a.length - 1];
+  // "with High Gunner, any Spammer-type tank or any flame tank"
+  function withText(g, nameOf){
+    nameOf = nameOf || (k => k);
+    const parts = g.tanks.map(nameOf).concat(g.lines.map(k => 'any ' + nameOf(k) + '-type tank'), g.kinds.map(k => 'any ' + KIND_WORD[k] + ' tank'));
+    return parts.length ? ' with ' + orList(parts) : '';
+  }
+  // what it says on screen, e.g. "Destroy 1,000 tanks with any Spammer-type tank in one life"
   function goalText(g, nameOf){
     g = cleanGoal(g);
-    const n = g.n.toLocaleString(), w = g.tank ? ' with ' + (nameOf ? nameOf(g.tank) : g.tank) : '';
+    const n = g.n.toLocaleString(), w = withText(g, nameOf) + (g.life ? ' in one life' : '');
     if (g.type === 'kills') return `Destroy ${n} tank${g.n === 1 ? '' : 's'}${w}`;
     if (g.type === 'shapes') return `Destroy ${n} block${g.n === 1 ? '' : 's'}${w}`;
     if (g.type === 'bosses') return g.n === 1 ? `Defeat a boss${w}` : `Defeat ${n} bosses${w}`;
@@ -149,28 +166,73 @@
     if (g.type === 'level') return `Reach level ${n}${w}`;
     return `Play ${n} game${g.n === 1 ? '' : 's'}${w}`;
   }
-  // understand a typed quest, e.g. "Get 1000 kills with Mini Tank" -> {type:'kills', n:1000, tank:'<Mini Tank's id>'}
-  // tanks = [{key, name}]
-  function parseGoal(text, tanks){
-    const t = String(text || '').toLowerCase();
+  // does this tank count for the goal?  info = {parents(k) -> [tanks it upgrades from], kinds(k) -> [its barrel kinds]}
+  function tankFits(g, cls, info){
+    if (!g.tanks.length && !g.lines.length && !g.kinds.length) return true;
+    if (g.tanks.includes(cls)) return true;
+    if (g.kinds.length && info && info.kinds) { const ks = info.kinds(cls) || []; if (g.kinds.some(k => ks.includes(k))) return true; }
+    if (g.lines.length) {
+      // walk up through every tank it can upgrade from
+      const seen = new Set(), todo = [cls];
+      while (todo.length && seen.size < 300) {
+        const k = todo.pop();
+        if (seen.has(k)) continue;
+        seen.add(k);
+        if (g.lines.includes(k)) return true;
+        if (info && info.parents) for (const p of info.parents(k) || []) if (p && !seen.has(p)) todo.push(p);
+      }
+    }
+    return false;
+  }
+  // understand a typed quest. tanks = [{key, name}]
+  //   "Get 1000 kills with Mini Tank"
+  //   "Get 100 kills with any spammer type tank: high gunner, hurricane, spammer, pellet shooter"
+  //   "Destroy 500 blocks with Twin or Sniper", "Reach level 60 with any flame tank", "Get 20 kills in one life"
+  // info (optional, see tankFits): drops listed tanks that a listed type already covers
+  function parseGoal(text, tanks, info){
+    let t = ' ' + String(text || '').toLowerCase().replace(/[’']/g, '') + ' ';
+    const life = /\b(in (one|a single|1|a) (life|go|run)|without dying|in a row|one life|single life)\b/.test(t);
+    t = t.replace(/\b(in (one|a single|1|a) (life|go|run)|without dying|in a row|one life|single life)\b/g, ' ');
     const nm = /(\d[\d,]*(?:\.\d+)?)\s*(k|m|thousand|million)?\b/.exec(t);
-    let n = nm ? parseFloat(nm[1].replace(/,/g, '')) * ({k:1e3, thousand:1e3, m:1e6, million:1e6}[nm[2]] || 1) : 1;
+    const n = nm ? parseFloat(nm[1].replace(/,/g, '')) * ({k:1e3, thousand:1e3, m:1e6, million:1e6}[nm[2]] || 1) : 1;
     let type = 'kills';
     if (/boss/.test(t)) type = 'bosses';
     else if (/\b(level|lvl|lv)\b/.test(t)) type = 'level';
     else if (/block|shape|square|triangle|pentagon|food|polygon|crate/.test(t)) type = 'shapes';
     else if (/\b(exp|xp|score|points?)\b/.test(t)) type = 'exp';
     else if (/\b(games?|matches|match|rounds?|runs?)\b/.test(t) && !/kill|destroy|defeat/.test(t)) type = 'games';
-    // "with / using / as <tank>": the longest tank name that the words after it start with
-    let tank = '';
-    const norm = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\btank\b/g, ' ').replace(/\s+/g, ' ').trim();
-    const m = /\b(?:with|using|as|in)\s+(?:a |an |the )?(.+)$/.exec(t);
-    if (m && tanks) {
-      const after = norm(m[1]);
-      let best = 0;
-      for (const k of tanks) { const name = norm(k.name); if (name && (after === name || after.startsWith(name + ' ')) && name.length > best) { best = name.length; tank = k.key; } }
+    const out = {type, n:Math.round(n), tanks:[], lines:[], kinds:[], life, text:String(text || '')};
+    const m = /\b(?:with|using|as|playing|on)\s+(.+)$/.exec(t);
+    if (m) {
+      const norm = s => (' ' + String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ') + ' ').replace(/\s+/g, ' ');
+      const names = (tanks || []).map(k => ({key:k.key, n:norm(k.name).replace(/ tank /g, ' ')})).filter(k => k.n.trim()).sort((a, b) => b.n.length - a.n.length);
+      // each piece between commas / "or" / "and" / ":" is one tank, one tank type, or one barrel kind
+      for (let piece of m[1].split(/,|;|:|\/|&|\bor\b|\band\b|\be\.?g\.?\b|\blike\b|\bsuch as\b|\bincluding\b/)) {
+        piece = norm(piece);
+        if (!piece.trim()) continue;
+        const asLine = /\b(any|type|types|class|classes|line|family|branch|tree|upgrades?|style|kind|variants?|versions?)\b/.test(piece);
+        let rest = piece.replace(/ tanks? /g, ' ').replace(/ (\w+?)s /g, (w, a) => ' ' + a + 's ');
+        let found = false;
+        for (const k of names) {
+          // whole words, singular or plural ("spammer" / "spammers")
+          const bare = k.n.trim(), re = new RegExp('(^| )' + bare.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + 's?( |$)');
+          if (re.test(rest)) {
+            const list = asLine ? out.lines : out.tanks;
+            if (!list.includes(k.key)) list.push(k.key);
+            rest = rest.replace(re, ' ');
+            found = true;
+          }
+        }
+        if (!found) {
+          if (/\b(flames?|fire|burn\w*|flamers?)\b/.test(piece)) out.kinds.push('flame');
+          else if (/\b(mines?|traps?|landmines?)\b/.test(piece)) out.kinds.push('mine');
+          else if (/\b(bullets?|guns?|shooters?)\b/.test(piece) && /\bany\b/.test(piece)) out.kinds.push('gun');
+        }
+      }
+      // a tank that is also listed as a type is already covered by the type
+      out.tanks = out.tanks.filter(k => !out.lines.includes(k) && !(info && out.lines.length && tankFits({tanks:[], lines:out.lines, kinds:[]}, k, info)));
     }
-    return cleanGoal({type, n:Math.round(n), tank});
+    return cleanGoal(out);
   }
   // ---- the simple text format -> safe HTML (everything is escaped first; links must be http(s) or /)
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -353,6 +415,6 @@ ${S.image ? `<meta property="og:image" content="${esc(S.image)}">\n<meta name="t
       '</channel></rss>';
   }
 
-  const api = {QUEST_TYPES, cleanGoal, goalText, parseGoal, DEFAULT_SITE, cleanSite, md, summary, firstImage, slugify, fmtDate, pageNews, pagePost, pagePage, gameHead, gameNoscript, sitemap, rss, LIM};
+  const api = {QUEST_TYPES, cleanGoal, goalText, parseGoal, tankFits, withText, DEFAULT_SITE, cleanSite, md, summary, firstImage, slugify, fmtDate, pageNews, pagePost, pagePage, gameHead, gameNoscript, sitemap, rss, LIM};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.SITE_LIB = api;
 })(typeof window !== 'undefined' ? window : this);
