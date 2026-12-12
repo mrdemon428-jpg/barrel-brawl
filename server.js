@@ -38,7 +38,8 @@ const MAX_MSG = 4 * 1024 * 1024;   // biggest message accepted (Lab uploads)
 
 const CORE_SRC = fs.readFileSync(path.join(PUB, 'core.js'), 'utf8');
 // which version of the game this server runs (the website checks it before playing here from another server's page)
-const BUILD = crypto.createHash('sha1').update(CORE_SRC).update(fs.readFileSync(path.join(PUB, 'index.html'))).digest('hex').slice(0, 12);
+// (line endings ignored: Windows PCs store the same files with CRLF)
+const BUILD = crypto.createHash('sha1').update(CORE_SRC.replace(/\r\n/g, '\n')).update(fs.readFileSync(path.join(PUB, 'index.html'), 'utf8').replace(/\r\n/g, '\n')).digest('hex').slice(0, 12);
 const makeWorld = () => new Function(CORE_SRC + '\n;return coreApi();')();
 const REF = makeWorld();           // used for data checks (skins, crates, rules)
 const SITE = require('./public/site.js');   // website content: pages, news, banner (edited in Tank Developer -> Website)
