@@ -13,7 +13,11 @@ Set-Location $PSScriptRoot
 $Port = 47010
 while (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) { $Port++ }
 $Host.UI.RawUI.WindowTitle = 'Barrel Brawl - NSW server'
-function Say($text, $color) { if ($color) { Write-Host $text -ForegroundColor $color } else { Write-Host $text } }
+function Say($text, $color) {
+  if ($color) { Write-Host $text -ForegroundColor $color } else { Write-Host $text }
+  # also kept in a log file, so you can see later why it restarted
+  if ($text) { try { Add-Content -Path (Join-Path $env:TEMP "barrel-brawl-nsw.log") -Value ("{0:yyyy-MM-dd HH:mm:ss}  {1}" -f (Get-Date), $text.Trim()) } catch { } }
+}
 function Stop-WithMessage($text) { Say $text 'Red'; if (-not $Forever) { Read-Host 'Press Enter to close' }; exit 1 }
 # pick up programs installed since this window opened
 $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')

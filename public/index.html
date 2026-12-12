@@ -1829,13 +1829,23 @@ function setGame(url, id){
   lsSet('bb_game', GAME); lsSet('bb_game_id', GAME_ID);
 }
 // the server we were playing on went away (e.g. the NSW PC restarted and got a new link): find it again, or go home
+// the main website: asked for the server list when this page's own server can't be reached
+// (a home server's trycloudflare link changes when it restarts, so its old pages lose their server)
+const MAIN_SITE = 'https://tankevolution.com';
+const onHomeLink = () => /\.trycloudflare\.com$/.test(location.hostname);
+async function listServers(){
+  for (const base of ['', MAIN_SITE]) {
+    try { const r = await fetch(base + '/servers', {cache:'no-store'}); if (r.ok) return await r.json(); } catch (e) { }
+  }
+  return null;
+}
 async function refindGame(){
-  try {
-    const d = await (await fetch('/servers', {cache:'no-store'})).json();
-    const s = (d.servers || []).find(x => x.id === GAME_ID);
-    if (s && s.awake && s.url && s.url !== GAME) setGame(s.url, s.id);
-    else if (!s || (!s.awake && s.kind === 'home')) setGame('');
-  } catch (e) { setGame(''); }
+  const id = GAME ? GAME_ID : NET.srvId;
+  const d = await listServers();
+  if (!d) { if (GAME) setGame(''); return; }
+  const s = (d.servers || []).find(x => x.id === id);
+  if (s && s.awake && s.url && s.url !== (GAME || location.origin)) setGame(s.url, s.id);
+  else if (GAME && (!s || (!s.awake && s.kind === 'home'))) setGame('');
 }
 function connect(){
   netStatus(NET.tries ? 'Connection lost · reconnecting…' : SRV.switching ? `Connecting to ${SRV.switching}… (a sleeping server takes about a minute to wake up)` : 'Connecting to the game server…');
@@ -1858,7 +1868,7 @@ function connect(){
     if (NET.hop) { NET.hop = false; NET.tries = 0; connect(); return; }   // switching servers
     NET.tries++;
     netStatus('Connection lost · reconnecting…');
-    if (GAME && NET.tries % 4 === 0 && !SRV.switching) { refindGame().then(() => setTimeout(connect, 500)); return; }
+    if ((GAME || (onHomeLink() && NET.srvId)) && NET.tries % 4 === 0 && !SRV.switching) { refindGame().then(() => setTimeout(connect, 500)); return; }
     if (GAME && NET.tries >= 40) { SRV.switching = null; setGame(''); }   // never came back: play on this website's own server
     setTimeout(connect, Math.min(6000, 600 * NET.tries));
   };
@@ -1873,6 +1883,7 @@ function onDisconnect(){
 function onNet(m){
   switch (m.t) {
     case 'hello':
+      if (m.srv && !GAME) NET.srvId = m.srv;
       if (GAME && m.build) PAGE_BUILD.then(b => {
         if (!b || b === m.build) return;
         // that server runs a different version right now (mid-update): use its own copy of the game
