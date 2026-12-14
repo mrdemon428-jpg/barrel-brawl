@@ -250,7 +250,8 @@ function compileBoss(d){
 let UID = 0, gameTime = 0, FRAME = 0;
 let tanks = [], shapes = [], projs = [], flames = [], fx = [];
 // 8-player arenas: real players first, bots fill the empty seats (fixed, not adjustable)
-const MAX_PLAYERS = 8, botSkill = 1;
+// MAX_PLAYERS: most real players in one arena · BOT_FILL: bots top an arena up to this many tanks
+const MAX_PLAYERS = 14, BOT_FILL = 8, botSkill = 1;
 let humanSlots = 1;   // seats taken by real players (the server updates this)
 let noBots = false;   // private arenas: players only
 // Trading Plaza: a peaceful market (no shooting, no damage, no bots) in a square in the middle of the map
@@ -258,7 +259,7 @@ let PLAZA = false;
 const PLAZA_HALF = 1700;
 function setPlaza(on){ PLAZA = !!on; }
 const plazaBounds = () => PLAZA ? [CX - PLAZA_HALF, CX + PLAZA_HALF] : [0, WORLD];
-const botTarget = () => noBots ? 0 : Math.max(0, MAX_PLAYERS - humanSlots);
+const botTarget = () => noBots ? 0 : Math.max(0, BOT_FILL - humanSlots);
 // level you come back at after dying (e.g. 40% kept: Lvl 50 -> Lvl 20)
 const keptLevel = L => Math.max(1, Math.round(L * RULES.keepLevels / 100));
 let alphaTimer = 25;

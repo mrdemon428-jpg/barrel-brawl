@@ -1368,7 +1368,7 @@ function drawHUD(g){
       txt(g, msg, W / 2, cy + 13.5, 15, '#fff');
     }
   }
-  if (player && player.alive) { if (PLAZA) drawPlazaHud(g); else { drawStats(g); drawUpgrades(g); drawBars(g); drawSpinBtn(g); } }
+  if (player && player.alive) { if (PLAZA) drawPlazaHud(g); else { drawStats(g); drawUpgrades(g); drawBars(g); drawSpinBtn(g); drawZoomBtns(g); } }
   cv.style.cursor = hudHit(mouse.x, mouse.y) ? 'pointer' : 'crosshair';
 }
 const rankSort = (a, b) => b.level - a.level || b.score - a.score;
@@ -1432,6 +1432,35 @@ function drawLeaderboard(g){
   });
 }
 // auto rotate button (same as the C key), above the minimap
+// phones and tablets: magnifier buttons to zoom out / in (computers use the mouse wheel)
+function zoomBy(f){
+  const cls = player && player.alive && CLASSES[player.cls] ? player.cls : 'default';
+  userZoom = clamp(userZoom * f, ZOOM_IN_MAX, maxZoomOut(cls));
+  zoomShownAt = gameTime;
+}
+function drawZoomBtns(g){
+  if (!IS_TOUCH) return;
+  // a row of two, right above the Auto Rotate button
+  const sz = 54, gap = 12, y = H - 150 - 18 - 48 - 30 - 10 - sz, x0 = W - 18 - sz * 2 - gap;
+  const cls = player && CLASSES[player.cls] ? player.cls : 'default';
+  const btn = (x, plus, can, f) => {
+    const cx = x + sz / 2, cy = y + sz / 2, col = can ? '#fff' : 'rgba(255,255,255,.4)';
+    g.beginPath(); g.arc(cx, cy, sz / 2, 0, TAU);
+    g.fillStyle = can ? 'rgba(56,60,67,.8)' : 'rgba(56,60,67,.4)'; g.fill();
+    g.strokeStyle = COL.ol; g.lineWidth = 3; g.stroke();
+    // a magnifying glass: lens, handle, and - or + inside the lens
+    const lx = cx - 4, ly = cy - 4, r = sz * 0.2;
+    g.strokeStyle = col; g.lineCap = 'round';
+    g.lineWidth = 4; g.beginPath(); g.arc(lx, ly, r, 0, TAU); g.stroke();
+    g.lineWidth = 6; g.beginPath(); g.moveTo(lx + r * 0.72, ly + r * 0.72); g.lineTo(lx + r * 1.6, ly + r * 1.6); g.stroke();
+    g.lineWidth = 3.5; g.beginPath(); g.moveTo(lx - r * 0.5, ly); g.lineTo(lx + r * 0.5, ly);
+    if (plus) { g.moveTo(lx, ly - r * 0.5); g.lineTo(lx, ly + r * 0.5); }
+    g.stroke(); g.lineCap = 'butt';
+    hudRects.push({x:x - 5, y:y - 5, w:sz + 10, h:sz + 10, act:() => zoomBy(f)});
+  };
+  btn(x0, false, userZoom < maxZoomOut(cls) - 0.001, 1.25);          // zoom OUT: see more
+  btn(x0 + sz + gap, true, userZoom > ZOOM_IN_MAX + 0.001, 0.8);     // zoom IN
+}
 function drawSpinBtn(g){
   const w = 150, h = 30, x = W - 150 - 18, y = H - 150 - 18 - 48 - h;
   rrect(g, x, y, w, h, 15); g.fillStyle = autoSpin ? 'rgba(124,92,255,.92)' : 'rgba(56,60,67,.7)'; g.fill();
@@ -1461,7 +1490,7 @@ function drawMinimap(g){
     g.restore();
   }
   const humans = localMode ? 1 : all.filter(t => !t.isBot).length;
-  txt(g, localMode ? `${all.length}/${MAX_PLAYERS} tanks · offline` : PLAZA ? `🏪 ${humans} in the Trading Plaza` : `${humans} online · ${all.length}/${MAX_PLAYERS} tanks`, x + S / 2, y - 14, 13, '#ffffff');
+  txt(g, localMode ? `${all.length} tanks · offline` : PLAZA ? `🏪 ${humans} in the Trading Plaza` : `${humans}/${MAX_PLAYERS} players · ${all.length} tanks`, x + S / 2, y - 14, 13, '#ffffff');
   if (PLAZA) { const k2 = S / WORLD; g.strokeStyle = '#c9a35a'; g.lineWidth = 2; g.strokeRect(x + (CX - PLAZA_HALF) * k2, y + (CY - PLAZA_HALF) * k2, PLAZA_HALF * 2 * k2, PLAZA_HALF * 2 * k2); }
   if (!localMode) { const sv = hereServer(); const pg = player && NET.rtt ? Math.round(NET.rtt * 1000) : NET.ping; txt(g, `${sv ? sv.name : 'Server'}${pg ? ' · ' + pg + ' ms' : ''}${SET.showFps ? ' · ' + fpsShown + ' FPS' : ''}`, x + S / 2, y - 32, 12, pg > 170 ? '#ffb3a8' : '#ffffff'); }
   else if (SET.showFps) txt(g, fpsShown + ' FPS', x + S / 2, y - 32, 12, '#ffffff');
