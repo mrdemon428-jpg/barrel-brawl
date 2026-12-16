@@ -1465,7 +1465,7 @@ function drawSpinBtn(g){
   const w = 150, h = 30, x = W - 150 - 18, y = H - 150 - 18 - 48 - h;
   rrect(g, x, y, w, h, 15); g.fillStyle = autoSpin ? 'rgba(124,92,255,.92)' : 'rgba(56,60,67,.7)'; g.fill();
   g.strokeStyle = COL.ol; g.lineWidth = 3; g.stroke();
-  txt(g, '⟳ Auto Rotate: ' + (autoSpin ? 'ON' : 'OFF'), x + w / 2, y + h / 2 + 0.5, 14, '#fff');
+  txt(g, '⟳ Auto Rotate' + (IS_TOUCH ? '' : ' (Q)') + ': ' + (autoSpin ? 'ON' : 'OFF'), x + w / 2, y + h / 2 + 0.5, 14, '#fff');
   hudRects.push({x, y, w, h, act:() => { autoSpin = !autoSpin; addFeed('Auto Spin: ' + (autoSpin ? 'ON' : 'OFF'), '#b7adff'); }});
 }
 function drawMinimap(g){
@@ -1709,7 +1709,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyR' && !e.repeat) { leaveToMenu(); return; }
   if (PLAZA && e.code === 'KeyE' && !e.repeat) { keys[e.code] = false; plazaE(); return; }
   if (e.code === 'KeyE' && !e.repeat) { autoFire = !autoFire; addFeed('Auto Fire: ' + (autoFire ? 'ON' : 'OFF'), '#b7adff'); }
-  if (e.code === 'KeyC' && !e.repeat) { autoSpin = !autoSpin; addFeed('Auto Spin: ' + (autoSpin ? 'ON' : 'OFF'), '#b7adff'); }
+  if ((e.code === 'KeyC' || e.code === 'KeyQ') && !e.repeat) { autoSpin = !autoSpin; addFeed('Auto Spin: ' + (autoSpin ? 'ON' : 'OFF'), '#b7adff'); }
   if (e.code === 'KeyK' && sandbox && localMode) { player.score = Math.max(player.score, lvlScore(player.level + 1)); refreshTank(player); }
   const m = /^Digit([1-8])$/.exec(e.code) || /^Numpad([1-8])$/.exec(e.code);
   if (m) doStat(STATS[+m[1] - 1].key, e.shiftKey);
@@ -2757,6 +2757,7 @@ const TANK_FIELDS = [
   {key:'size',      label:'Body size ×',                  min:0.5,  max:2.5,  step:0.05},
   {key:'hpMul',     label:'Max health ×',                 min:0.25, max:5,    step:0.05},
   {key:'bodyMul',   label:'Body damage ×',                min:0,    max:10,   step:0.1},
+  {key:'ramKnock',  label:'Ramming knockback × (how hard its body / spikes push what it hits · 0 = none, 1 = normal)', min:0, max:10, step:0.1},
 ];
 const BF = (key, label, min, max, step, kinds) => ({key, label, min, max, step, kinds});
 const BARREL_FIELDS = [
