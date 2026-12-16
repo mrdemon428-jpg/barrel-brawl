@@ -2757,7 +2757,6 @@ const TANK_FIELDS = [
   {key:'size',      label:'Body size ×',                  min:0.5,  max:2.5,  step:0.05},
   {key:'hpMul',     label:'Max health ×',                 min:0.25, max:5,    step:0.05},
   {key:'bodyMul',   label:'Body damage ×',                min:0,    max:10,   step:0.1},
-  {key:'ramKnock',  label:'Ramming knockback × (how hard its body / spikes push what it hits · 0 = none, 1 = normal)', min:0, max:10, step:0.1},
 ];
 const BF = (key, label, min, max, step, kinds) => ({key, label, min, max, step, kinds});
 const BARREL_FIELDS = [
@@ -2783,6 +2782,7 @@ const BARREL_FIELDS = [
   BF('life', 'Flame length ×', 0.2, 4, 0.05, 'f'),
   BF('mlife', 'Mine lifetime (seconds)', 2, 60, 1, 'm'),
   BF('fric', 'Mine glide (higher = slides further)', 0.85, 0.99, 0.005, 'm'),
+  BF('push', 'Pushback ×', 0, 20, 0.1, 'm'),
   BF('spread', 'Spread (degrees)', 0, 90, 0.5, 'gf'),
   BF('count', 'Bullets per shot', 1, 30, 1, 'g'),
   BF('spdVar', 'Bullet speed randomness', 0, 0.6, 0.02, 'g'),

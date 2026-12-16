@@ -519,7 +519,7 @@ function fireBarrel(t, b, i, m){
     const sp = 520 * b.spd * m.mineSpd;
     const mine = {type:'mine', uid:++UID, owner:t, team:t.uid, color:t.color, x:mx, y:my,
       vx:ca * sp + t.vx * 0.3, vy:sa * sp + t.vy * 0.3, r:r * b.w * 0.55 * b.size,
-      dmg:3.5 * b.dmg * m.dmg * RULES.dmgMul, hp:6 * b.pen * m.pen, life:b.life * m.mineLife, age:0, fric:b.fric, rot:Math.random() * TAU};
+      dmg:3.5 * b.dmg * m.dmg * RULES.dmgMul, hp:6 * b.pen * m.pen, life:b.life * m.mineLife, age:0, fric:b.fric, push:b.push ?? 1, rot:Math.random() * TAU};
     mine.maxHp = mine.hp;
     projs.push(mine);
     t.mines.push(mine);
@@ -660,8 +660,8 @@ function collide(a, b){
   if (a.type === 'bullet' && b.type === 'bullet') return;
   if (a.type === 'bullet') { if (!b.dead) knock(b, a); return; }
   if (b.type === 'bullet') { if (!a.dead) knock(a, b); return; }
-  // ramming knockback × (Tank Lab): how hard a tank's body / spikes push what it runs into
-  const ka = a.type === 'tank' ? ((CLASSES[a.cls] || {}).ramKnock ?? 1) : 1, kb = b.type === 'tank' ? ((CLASSES[b.cls] || {}).ramKnock ?? 1) : 1;
+  // landmine pushback × (Tank Lab, per mine cannon): how hard a mine shoves the tank it hits
+  const ka = a.type === 'mine' && b.type === 'tank' ? (a.push ?? 1) : 1, kb = b.type === 'mine' && a.type === 'tank' ? (b.push ?? 1) : 1;
   if (ka === 1 && kb === 1) { separate(a, b, nx, ny, ov, massOf(a), massOf(b)); return; }
   const avx = a.vx, avy = a.vy, bvx = b.vx, bvy = b.vy;
   separate(a, b, nx, ny, ov, massOf(a), massOf(b));
@@ -1499,13 +1499,13 @@ const entryDef = c => (c && (c.def || c.live)) || {};
 
 function defBarrel(kind){
   const b = {kind, fire:true, a:0, y:0, x:0, len:1.9, w:0.84, w2:0, delay:0, dmg:1, pen:1, spd:1, size:1, life:1, mlife:22, spread:2,
-    count:1, spdVar:0, recoil:1, knock:1, fric:0.95, splitN:0, splitDmg:0.5, anim:true, sa:0, sy:0, sx:0, rate:1};
+    count:1, spdVar:0, recoil:1, knock:1, fric:0.95, push:1, splitN:0, splitDmg:0.5, anim:true, sa:0, sy:0, sx:0, rate:1};
   if (kind === 'flame') Object.assign(b, {len:1.65, w:0.55, w2:0.95, spread:11.5, recoil:0, anim:false});
   if (kind === 'mine') Object.assign(b, {len:1.5, w:0.8, dmg:2.4, pen:2.6, recoil:0.4});
   return b;
 }
 function blankDef(){
-  return {name:'New Tank', parent:'default', tier:15, reload:0.6, flameRate:0.045, cylEnergy:100, energyUse:1, energyRegen:60, energyDelay:1, maxMines:12, fov:1, spd:1, size:1, hpMul:1, bodyMul:1, ramKnock:1,
+  return {name:'New Tank', parent:'default', tier:15, reload:0.6, flameRate:0.045, cylEnergy:100, energyUse:1, energyRegen:60, energyDelay:1, maxMines:12, fov:1, spd:1, size:1, hpMul:1, bodyMul:1,
     statMul:Object.assign({}, NO_STATMUL), barrels:[defBarrel('gun')], acc:[]};
 }
 const r1 = v => Math.round(v * 1000) / 1000;
@@ -1513,14 +1513,14 @@ const r1 = v => Math.round(v * 1000) / 1000;
 function classToRaw(key, src, asCopy = true){
   const c = src || CLASSES[key];
   return {name:asCopy ? (c.name + ' Copy').slice(0, 20) : c.name.slice(0, 20), parent:PARENT[key] || 'default', parents:(c.alsoFrom || []).slice(), tier:c.tier || 1, reload:c.reload || 0.6, flameRate:c.flameRate || 0.045, cylEnergy:c.cylEnergy ?? 100, energyUse:c.energyUse ?? 1, energyRegen:c.energyRegen ?? 60, energyDelay:c.energyDelay ?? 1,
-    maxMines:c.maxMines ?? 12, fov:c.fov || 1, spd:c.spd || 1, size:c.size || 1, hpMul:c.hpMul || 1, bodyMul:c.bodyMul ?? 1, ramKnock:c.ramKnock ?? 1,
+    maxMines:c.maxMines ?? 12, fov:c.fov || 1, spd:c.spd || 1, size:c.size || 1, hpMul:c.hpMul || 1, bodyMul:c.bodyMul ?? 1,
     statMul:Object.assign({}, NO_STATMUL, c.statMul || {}),
     acc:(c.acc || []).map(a => ({type:a.type, a:r1(a.a * 180 / Math.PI), dist:a.dist, size:a.size, layer:a.layer, color:a.color, count:a.count, spin:r1(a.spin * 180 / Math.PI)})),
     barrels:c.barrels.map(b => Object.assign(defBarrel(b.kind), {
       fire:b.fire !== 0, a:r1(wrapA(b.a) * 180 / Math.PI), y:r1(b.y), x:r1(b.x || 0), len:r1(b.len), w:r1(b.w), w2:r1(b.w2 || 0), delay:r1(b.delay), dmg:r1(b.dmg), pen:r1(b.pen || 1),
       spd:r1(b.spd), size:r1(b.size), life:b.kind === 'mine' ? 1 : r1(b.life), mlife:b.kind === 'mine' ? b.life : 22,
       spread:r1(b.spread * 180 / Math.PI), count:b.count || 1, spdVar:r1(b.spdVar || 0), recoil:r1(b.recoil !== undefined ? b.recoil : 1),
-      knock:r1(b.knock || 1), fric:b.fric || 0.95, splitN:b.split ? b.split.n : 0, splitDmg:b.split ? b.split.dmg : 0.5, anim:!!b.anim,
+      knock:r1(b.knock || 1), fric:b.fric || 0.95, push:r1(b.push ?? 1), splitN:b.split ? b.split.n : 0, splitDmg:b.split ? b.split.dmg : 0.5, anim:!!b.anim,
       sa:r1((b.sa || 0) * 180 / Math.PI), sy:r1(b.sy || 0), sx:r1(b.sx || 0), rate:r1(b.rate || 1)}))};
 }
 function compileDef(d){
@@ -1541,7 +1541,7 @@ function compileDef(d){
     if (rate !== 1) common.rate = rate;
     common.fire = b.fire === false || b.fire === 0 ? 0 : 1;
     if (b.kind === 'flame') return F(Object.assign(common, {w2:n(b.w2, 0.2, 3, 0.95), life:n(b.life, 0.2, 4, 1), spread:n(b.spread, 0, 90, 11.5) * Math.PI / 180, recoil:recoilOn ? n(b.recoil, 0, 15, 0) : 0}));
-    if (b.kind === 'mine') return M(Object.assign(common, {pen:n(b.pen, 0.1, 30, 2.6), life:n(b.mlife, 2, 60, 22), recoil:recoilOn ? n(b.recoil, 0, 15, 0.4) : 0, fric:n(b.fric, 0.85, 0.99, 0.95)}));
+    if (b.kind === 'mine') return M(Object.assign(common, {pen:n(b.pen, 0.1, 30, 2.6), life:n(b.mlife, 2, 60, 22), recoil:recoilOn ? n(b.recoil, 0, 15, 0.4) : 0, fric:n(b.fric, 0.85, 0.99, 0.95), push:n(b.push, 0, 20, 1)}));
     const g = G(Object.assign(common, {pen:n(b.pen, 0.1, 30, 1), life:n(b.life, 0.1, 5, 1), spread:n(b.spread, 0, 90, 2) * Math.PI / 180,
       count:Math.round(n(b.count, 1, 30, 1)), spdVar:n(b.spdVar, 0, 0.6, 0), recoil:recoilOn ? n(b.recoil, 0, 15, 1) : 0, knock:n(b.knock, 0, 8, 1)}));
     if (+b.w2 > 0) g.w2 = n(b.w2, 0.15, 3, 1);
@@ -1553,7 +1553,7 @@ function compileDef(d){
   for (const k in NO_STATMUL) sm[k] = n(rawSm[k], 0, 5, 1);
   return {statMul:sm, acc:compileAcc(d.acc),name:String(d.name || 'Custom').slice(0, 20) || 'Custom', tier:Math.round(n(d.tier, 1, 300, 15)), reload:n(d.reload, 0.05, 8, 0.6),
     flameRate:n(d.flameRate, 0.02, 0.3, 0.045), cylEnergy:n(d.cylEnergy, 1, 1e6, 100), energyUse:n(d.energyUse, 0, 100, 1), energyRegen:n(d.energyRegen, 0, 1e6, 60), energyDelay:n(d.energyDelay, 0, 30, 1), maxMines:Math.round(n(d.maxMines, 0, 1000000, 12)), fov:n(d.fov, 0.6, 2, 1), spd:n(d.spd, 0.3, 2.5, 1),
-    size:n(d.size, 0.5, 2.5, 1), hpMul:n(d.hpMul, 0.25, 5, 1), bodyMul:n(d.bodyMul, 0, 10, 1), ramKnock:n(d.ramKnock, 0, 10, 1), barrels, custom:true, ...tankExtras(d)};
+    size:n(d.size, 0.5, 2.5, 1), hpMul:n(d.hpMul, 0.25, 5, 1), bodyMul:n(d.bodyMul, 0, 10, 1), barrels, custom:true, ...tankExtras(d)};
 }
 // how a tank is obtained: shop price, a drop from killing something, tradeable or not
 function tankExtras(d){
