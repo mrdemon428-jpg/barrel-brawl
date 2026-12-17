@@ -72,7 +72,7 @@ $url = $null; $tunnel = $null
 # a permanent tunnel to your own domain (set up once; nsw-tunnel.txt holds "<tunnel name> <domain>")
 $fixed = Join-Path $PSScriptRoot 'nsw-tunnel.txt'
 if (Test-Path $fixed) {
-  $parts = (Get-Content $fixed -Raw).Trim() -split 's+'
+  $parts = (Get-Content $fixed -Raw).Trim() -split '\s+'
   if ($parts.Count -ge 2) {
     if (Test-Path $log) { Remove-Item $log -Force }
     Say "Connecting $($parts[1]) to this PC (permanent Cloudflare tunnel)..."
