@@ -3,3 +3,5 @@ data/
 .env
 *.log
 tools/
+nsw-tunnel.txt
+DNS-before-tunnel.txt

@@ -69,8 +69,24 @@ foreach ($k in 'ADMIN_PASSCODE', 'UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_T
 # 4. Start the tunnel and wait for its link
 $log = Join-Path $env:TEMP 'barrel-brawl-tunnel.log'
 $url = $null; $tunnel = $null
+# a permanent tunnel to your own domain (set up once; nsw-tunnel.txt holds "<tunnel name> <domain>")
+$fixed = Join-Path $PSScriptRoot 'nsw-tunnel.txt'
+if (Test-Path $fixed) {
+  $parts = (Get-Content $fixed -Raw).Trim() -split 's+'
+  if ($parts.Count -ge 2) {
+    if (Test-Path $log) { Remove-Item $log -Force }
+    Say "Connecting $($parts[1]) to this PC (permanent Cloudflare tunnel)..."
+    $tunnel = Start-Process -FilePath $cf -ArgumentList @('tunnel', '--no-autoupdate', 'run', '--url', "http://127.0.0.1:$Port", $parts[0]) -RedirectStandardError $log -WindowStyle Hidden -PassThru
+    for ($i = 0; $i -lt 60 -and -not $url; $i++) {
+      Start-Sleep -Milliseconds 500
+      if ((Test-Path $log) -and (Select-String -Path $log -Pattern 'Registered tunnel connection' -Quiet -ErrorAction SilentlyContinue)) { $url = 'https://' + $parts[1] }
+      if ($tunnel.HasExited) { break }
+    }
+    if (-not $url) { Say 'The permanent tunnel did not connect; using a temporary link instead.' 'Yellow'; if (-not $tunnel.HasExited) { Stop-Process -Id $tunnel.Id -Force } }
+  }
+}
 # Cloudflare sometimes says "too many requests" for a moment: wait and try again
-foreach ($pause in 0, 15, 30, 45, 60) {
+if (-not $url) { foreach ($pause in 0, 15, 30, 45, 60) {
   if ($pause) { Say "Cloudflare is busy, trying again in $pause seconds..." 'Yellow'; Start-Sleep -Seconds $pause }
   if (Test-Path $log) { Remove-Item $log -Force }
   Say 'Getting a public link from Cloudflare...'
@@ -85,7 +101,7 @@ foreach ($pause in 0, 15, 30, 45, 60) {
   }
   if ($url) { break }
   if (-not $tunnel.HasExited) { Stop-Process -Id $tunnel.Id -Force }
-}
+} }
 if (-not $url) { Stop-WithMessage "Could not get a link from Cloudflare. Check your internet and try again later. (Details: $log)" }
 
 # 5. Run the game server
