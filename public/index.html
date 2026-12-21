@@ -115,6 +115,10 @@
   .askPanel button.danger{background:#e8555a}
   .askPanel button.danger:hover{background:#f06a6e}
   .plazaBtn{background:linear-gradient(135deg,#c9a35a,#ffd166 55%,#ff9f43);margin-top:10px}
+  .bossStats{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0 10px}
+  .bossStat{display:flex;align-items:center;justify-content:space-between;gap:6px;background:#3a414c;color:#fff;border-left:5px solid var(--sc);border-radius:8px;padding:5px 8px;font-weight:700;font-size:13px}
+  .bossStat input{width:64px}
+  .mazeBtn{background:linear-gradient(90deg,#00b2e1 0%,#3f8fd8 45%,#d8505a 55%,#f14e54 100%);margin-top:10px}
   .capsBtn{background:linear-gradient(135deg,#ff5a5a,#ff9f43)}
   .coinPill{margin-left:6px;background:#3a3020}
   .coinPill .ci{font-size:18px}
@@ -534,6 +538,7 @@
     </div>
     <button id="shopBtn" class="shopBtn"><span class="shine"></span><span class="gemIco"></span> SKINS SHOP <small>Open crates · unlock skins</small></button>
     <button id="plazaBtn" class="shopBtn plazaBtn"><span class="shine"></span>🏪 TRADING PLAZA <small>No fighting · sell items on the ground · buy with coins · up to 100 players</small></button>
+    <button id="mazeBtn" class="shopBtn mazeBtn"><span class="shine"></span>🧱 MAZE · 20 v 20 <small>Blue vs Red in a huge maze · bots fill empty seats · your levels come with you</small></button>
     <button id="invBtn" class="shopBtn invBtn"><span class="shine"></span>🎒 INVENTORY <small id="invNote">Your skins, tanks and gems · total value</small></button>
     <button id="tankShopBtn" class="shopBtn tankShopBtn"><span class="shine"></span>🛒 TANK SHOP <small>Buy special tanks with gems · see the tanks you own</small></button>
     <button id="serversBtn" class="srvBtn" type="button">🌍 SERVERS <small id="serverNow">Pick a server close to you for less lag</small></button>
@@ -1221,6 +1226,7 @@ function draw(){
   const vis = (x, y, pad) => x + pad > vx0 && x - pad < vx1 && y + pad > vy0 && y - pad < vy1;
   g.setTransform(DPR * z, 0, 0, DPR * z, DPR * (W / 2 - cam.x * z), DPR * (H / 2 - cam.y * z));
   g.fillStyle = COL.bg; g.fillRect(0, 0, WORLD, WORLD);
+  if (MAZE) drawMazeFloor(g);
   g.fillStyle = COL.nest; g.beginPath(); g.arc(CX, CY, NEST_R, 0, TAU); g.fill();
   // grid
   g.strokeStyle = COL.grid; g.lineWidth = 1.6;
@@ -1234,6 +1240,7 @@ function draw(){
   g.strokeStyle = COL.nestEdge; g.lineWidth = 4;
   g.beginPath(); g.arc(CX, CY, NEST_R, 0, TAU); g.stroke();
   if (PLAZA) { drawPlazaFloor(g); drawListings(g, vis); }
+  if (MAZE) drawMazeWalls(g, vis);
 
   // mines (on the ground)
   for (const p of projs) if (p.type === 'mine' && vis(p.x, p.y, p.r + 4)) drawMine(g, p);
@@ -1408,7 +1415,7 @@ function drawLeaderboard(g){
     // row + level bar
     rrect(g, lx, y, lw, rh, rh / 2); g.fillStyle = 'rgba(56,60,67,.82)'; g.fill();
     rrect(g, lx + 2, y + 2, Math.max(rh - 4, (lw - 4) * (PLAZA ? (t.value || 0) / Math.max(1, top[0].value || 1) : t.level / maxL)), rh - 4, (rh - 4) / 2);
-    g.fillStyle = me ? COL.player : COL.enemy; g.globalAlpha = 0.85; g.fill(); g.globalAlpha = 1;
+    g.fillStyle = MAZE && t.team ? TEAM_COL[t.team] : me ? COL.player : COL.enemy; g.globalAlpha = 0.85; g.fill(); g.globalAlpha = 1;
     if (me) { rrect(g, lx, y, lw, rh, rh / 2); g.strokeStyle = '#ffffff'; g.lineWidth = 2; g.stroke(); }
     // rank badge
     const bx = lx + 15, by = y + rh / 2;
@@ -1468,20 +1475,42 @@ function drawSpinBtn(g){
   txt(g, '⟳ Auto Rotate' + (IS_TOUCH ? '' : ' (Q)') + ': ' + (autoSpin ? 'ON' : 'OFF'), x + w / 2, y + h / 2 + 0.5, 14, '#fff');
   hudRects.push({x, y, w, h, act:() => { autoSpin = !autoSpin; addFeed('Auto Spin: ' + (autoSpin ? 'ON' : 'OFF'), '#b7adff'); }});
 }
+// maze floor: blue half, red half, a grey middle zone
+function drawMazeFloor(g){
+  const C = MAZE_CELL, m0 = MZ_MID0 * C, mw = (MZ_MID1 - MZ_MID0 + 1) * C, b0 = MZ_BASE0 * C, bh = (MZ_BASE1 - MZ_BASE0 + 1) * C;
+  g.fillStyle = 'rgba(0,178,225,.13)'; g.fillRect(0, 0, WORLD / 2, WORLD);
+  g.fillStyle = 'rgba(241,78,84,.13)'; g.fillRect(WORLD / 2, 0, WORLD / 2, WORLD);
+  g.fillStyle = 'rgba(205,207,212,.85)'; g.fillRect(m0, m0, mw, mw);   // the middle zone: no man's land
+  g.strokeStyle = 'rgba(120,124,135,.5)'; g.lineWidth = 10; g.strokeRect(m0, m0, mw, mw);
+  // team bases
+  g.fillStyle = 'rgba(0,178,225,.25)'; g.fillRect(0, b0, C * 2, bh);
+  g.fillStyle = 'rgba(241,78,84,.25)'; g.fillRect(WORLD - C * 2, b0, C * 2, bh);
+}
+function drawMazeWalls(g, vis){
+  g.fillStyle = '#b4b8bf'; g.strokeStyle = '#8b9098'; g.lineWidth = 6;
+  for (const w of MAZE.walls) {
+    if (!vis(w.x + w.w / 2, w.y + w.h / 2, Math.max(w.w, w.h) / 2 + 10)) continue;
+    g.fillRect(w.x, w.y, w.w, w.h); g.strokeRect(w.x + 3, w.y + 3, w.w - 6, w.h - 6);
+  }
+}
 function drawMinimap(g){
   const S = 150, x = W - S - 18, y = H - S - 18;
   g.fillStyle = 'rgba(205,209,215,.92)'; g.fillRect(x, y, S, S);
   g.strokeStyle = '#7d8189'; g.lineWidth = 4; g.strokeRect(x, y, S, S);
   const k = S / WORLD;
-  g.fillStyle = 'rgba(150,140,205,.35)'; g.beginPath(); g.arc(x + CX * k, y + CY * k, NEST_R * k, 0, TAU); g.fill();
+  if (MAZE) {
+    g.fillStyle = 'rgba(0,178,225,.3)'; g.fillRect(x, y, S / 2, S);
+    g.fillStyle = 'rgba(241,78,84,.3)'; g.fillRect(x + S / 2, y, S / 2, S);
+    g.fillStyle = '#7d8189'; for (const w of MAZE.walls) g.fillRect(x + w.x * k, y + w.y * k, Math.max(1, w.w * k), Math.max(1, w.h * k));
+  } else { g.fillStyle = 'rgba(150,140,205,.35)'; g.beginPath(); g.arc(x + CX * k, y + CY * k, NEST_R * k, 0, TAU); g.fill(); }
   // big map: show every other player (bots track everyone too)
   const all = boardList().filter(t => !t.boss), bosses = boardList().filter(t => t.boss && t.alive !== false);
   const leader = all.slice().sort(rankSort)[0];
   for (const b of bosses) { g.fillStyle = b.color || '#9b4dff'; g.strokeStyle = COL.ol; g.lineWidth = 1.5; g.beginPath(); g.arc(x + b.x * k, y + b.y * k, 4.5, 0, TAU); g.fill(); g.stroke(); }
   for (const t of all) {
     if (isMe(t)) continue;
-    g.fillStyle = t === leader ? '#ffcf4a' : COL.enemy;
-    g.beginPath(); g.arc(x + t.x * k, y + t.y * k, t === leader ? 3.5 : 2.6, 0, TAU); g.fill();
+    g.fillStyle = MAZE && t.team ? TEAM_COL[t.team] : t === leader ? '#ffcf4a' : COL.enemy;
+    g.beginPath(); g.arc(x + t.x * k, y + t.y * k, t === leader && !MAZE ? 3.5 : 2.6, 0, TAU); g.fill();
   }
   if (player && player.alive) {
     const px = x + player.x * k, py = y + player.y * k;
@@ -1490,7 +1519,7 @@ function drawMinimap(g){
     g.restore();
   }
   const humans = localMode ? 1 : all.filter(t => !t.isBot).length;
-  txt(g, localMode ? `${all.length} tanks · offline` : PLAZA ? `🏪 ${humans} in the Trading Plaza` : `${humans}/${MAX_PLAYERS} players · ${all.length} tanks`, x + S / 2, y - 14, 13, '#ffffff');
+  txt(g, localMode ? `${all.length} tanks · offline` : MAZE ? `🧱 Blue ${all.filter(t => t.team === 1).length}  vs  Red ${all.filter(t => t.team === 2).length}` : PLAZA ? `🏪 ${humans} in the Trading Plaza` : `${humans}/${MAX_PLAYERS} players · ${all.length} tanks`, x + S / 2, y - 14, 13, '#ffffff');
   if (PLAZA) { const k2 = S / WORLD; g.strokeStyle = '#c9a35a'; g.lineWidth = 2; g.strokeRect(x + (CX - PLAZA_HALF) * k2, y + (CY - PLAZA_HALF) * k2, PLAZA_HALF * 2 * k2, PLAZA_HALF * 2 * k2); }
   if (!localMode) { const sv = hereServer(); const pg = player && NET.rtt ? Math.round(NET.rtt * 1000) : NET.ping; txt(g, `${sv ? sv.name : 'Server'}${pg ? ' · ' + pg + ' ms' : ''}${SET.showFps ? ' · ' + fpsShown + ' FPS' : ''}`, x + S / 2, y - 32, 12, pg > 170 ? '#ffb3a8' : '#ffffff'); }
   else if (SET.showFps) txt(g, fpsShown + ' FPS', x + S / 2, y - 32, 12, '#ffffff');
@@ -1960,13 +1989,14 @@ function onNet(m){
       applyRules(m.data);
       if (!labEl.classList.contains('hidden') && labTab === 'rules') renderRules();
       break;
-    case 'watching': NET.room = m.room; break;
+    case 'watching': NET.room = m.room; setMaze(m.maze || 0); break;
     case 'friends': FR.data = m; renderFriends(); updateFriendNote(); break;
     case 'friendMsg': { const fm = $('frMsg'); fm.textContent = m.msg; fm.className = 'frMsg ' + (m.ok ? 'ok' : 'err'); break; }
     case 'hopok': if (SRV.hopWait) { const go = SRV.hopWait; SRV.hopWait = null; go(); } break;
     case 'joined':
       NET.room = m.room;
       setPlaza(!!m.plaza); NET.plaza = !!m.plaza; NET.listings = []; NET.zoomSent = 1;
+      setMaze(m.maze || 0); NET.team = m.team || 0;
       if (m.plaza) { autoFire = false; }
       if (m.priv) addFeed(`🔒 Private arena (${m.priv}'s) · friends only`, '#d9b8ff');
       NET.myUid = m.uid; NET.joined = true; NET.pending = []; NET.ghosts = []; NET.twins.clear(); NET.errX = NET.errY = 0; player = null;
@@ -2006,6 +2036,8 @@ function onNet(m){
   }
 }
 function myColor(){ return player ? player.color : currentSkin().base; }
+// maze: bullets and mines take their owner's team colour
+function teamColorOf(uid){ const o = MAZE && NET.boardObj.get(uid); return o && o.team ? TEAM_COL[o.team] : COL.enemy; }
 // how another tank looks to me: bots and plain skins are red; fancy skins show
 function tankLook(o, skinId){
   if (o.uid === NET.myUid && player) { o.color = player.color; o.skin = player.skin; return; }
@@ -2039,7 +2071,8 @@ function onSnap(m){
     keep.add(a[0]);
     o.name = a[1]; o.level = a[2]; o.score = a[3]; o.cls = CLASSES[a[4]] ? a[4] : 'default'; o.isBot = !!a[6]; o.x = a[7]; o.y = a[8]; o.alive = true;
     tankLook(o, a[5]);
-    o.boss = !!a[9]; o.value = a[11] || 0;
+    o.boss = !!a[9]; o.value = a[11] || 0; o.team = a[12] || 0;
+    if (o.team && MAZE) { o.color = TEAM_COL[o.team]; o.skin = null; }
     if (o.boss) { o.color = a[10] || '#9b4dff'; o.skin = null; }
     return o;
   });
@@ -2053,7 +2086,8 @@ function applyMe(m){
   if (!player || player.uid !== me.u) {
     const skin = currentSkin();
     player = newTank(playerName, false, skin.base);
-    player.uid = me.u; player.skin = skin; player.acctKey = account ? account.key : null; player.caps = ACCT ? ACCT.statCaps : null; player.shield = 0; player.hpFrac = 1;
+    player.uid = me.u; player.skin = skin;
+    if (NET.team && MAZE) { player.color = TEAM_COL[NET.team]; player.skin = null; player.mteam = NET.team; } player.acctKey = account ? account.key : null; player.caps = ACCT ? ACCT.statCaps : null; player.shield = 0; player.hpFrac = 1;
     player.x = me.x; player.y = me.y; player.vx = me.vx; player.vy = me.vy;
     NET.pending = []; NET.errX = NET.errY = 0;
     cam.x = me.x; cam.y = me.y;
@@ -2222,7 +2256,7 @@ function netBuild(dt){
   // looking at, which is itself drawn NET.delay in the past; push it forward by both to line up with your screen
   const rtt = NET.rtt || (NET.ping || 150) / 1000, lead = NET.delay + rtt;
   const nowS = performance.now() / 1000, wait = NET.delay + rtt + 0.35;
-  for (const g of NET.ghosts) { g.x += g.vx * dt; g.y += g.vy * dt; if (!g.twin) g.age += dt; }
+  for (const g of NET.ghosts) { g.x += g.vx * dt; g.y += g.vy * dt; if (!g.twin) g.age += dt; if (MAZE && inWall(g.x, g.y, (g.r || 6) * 0.6)) g.dead = true; }
   for (const c of s1.P) {
     const uid = c[0], b = s0.mP.get(uid), mine = c[1] === 1;
     if (!b && !mine) continue;   // brand-new bullet: wait one update so it never stands still
@@ -2231,7 +2265,7 @@ function netBuild(dt){
     const e = get(uid, () => { fresh = true; return {type:mine ? 'mine' : 'bullet', uid, age:0}; });
     if (fresh && c[5] !== NET.myUid) SFX.far(c[2], c[3], mine ? 'mine' : 'gun');
     e.x = L(bb[2], c[2]); e.y = L(bb[3], c[3]); e.r = c[4]; e.team = c[5];
-    e.color = c[5] === NET.myUid ? myColor() : COL.enemy;
+    e.color = c[5] === NET.myUid ? myColor() : teamColorOf(c[5]);
     e.life = L(bb[6], c[6]); e.age = 0;
     if (mine) e.rot = LA(bb[7], c[7]);
     if (!mine && c[5] === NET.myUid) {
@@ -2498,7 +2532,7 @@ HOOKS.afterUpdate = () => {
 function startLocal(){
   send({t:'local', on:true});
   localMode = true; playing = true;
-  resetWorld(); humanSlots = 1; initWorld();
+  setMaze(0); resetWorld(); humanSlots = 1; initWorld();
   spawnPlayer();
 }
 function endLocal(){
@@ -2763,7 +2797,7 @@ const TANK_FIELDS = [
   {key:'size',      label:'Body size ×',                  min:0.5,  max:2.5,  step:0.05},
   {key:'hpMul',     label:'Max health ×',                 min:0.25, max:5,    step:0.05},
   {key:'bodyMul',   label:'Body damage ×',                min:0,    max:10,   step:0.1},
-  {key:'spdPierce', label:'Bullet speed adds pierce × (more Range points = faster bullets = more pierce · 0 = off, 1 = snipers)', min:0, max:10, step:0.1},
+  {key:'spdPierce', label:'Bullet speed adds pierce × (more Range points = faster bullets = more pierce · 0 = off · tanks that look like snipers get 1 automatically)', min:0, max:10, step:0.1},
 ];
 const BF = (key, label, min, max, step, kinds) => ({key, label, min, max, step, kinds});
 const BARREL_FIELDS = [
@@ -3069,7 +3103,7 @@ function renderEditor(){
 
   // body
   E.append(el('div', {class:'sec'}, 'BODY & WEAPON TIMING'));
-  for (const f of TANK_FIELDS) E.append(numField(f, () => d[f.key] ?? blankDef()[f.key], v => { d[f.key] = v; onEdit(false); }));
+  for (const f of TANK_FIELDS) E.append(numField(f, () => d[f.key] ?? (f.key === 'spdPierce' ? (CLASSES.__preview || compileDef(d)).spdPierce : blankDef()[f.key]), v => { d[f.key] = v; onEdit(false); }));
 
   // stat scaling for THIS tank only
   E.append(el('div', {class:'sec'}, 'STAT SCALING (this tank only)'));
@@ -4155,6 +4189,23 @@ function renderWorldEditor(kind){
   E.append(area);
   E.append(el('div', {class:'sec'}, kind === 'food' ? 'STATS' : 'POWER & REWARDS'));
   for (const f of kind === 'food' ? FOOD_FIELDS : BOSS_FIELDS) E.append(numField(f, () => d[f.key] ?? (kind === 'food' ? defFood() : defBoss())[f.key], v => { d[f.key] = v; onWEdit(false); }));
+  if (kind === 'boss') {
+    E.append(el('div', {class:'sec'}, 'BOSS STATS (always exactly this many points)'));
+    E.append(el('p', {class:'hint'}, `Type a number (0-${STAT_CAP_MAX}) to lock a stat: e.g. Fire Rate 10 = the boss ALWAYS has 10 Fire Rate. Leave it empty and the boss builds that stat by itself from its level.`));
+    const G = el('div', {class:'bossStats'});
+    for (const st of STATS) {
+      const inp = el('input', {type:'number', min:0, max:STAT_CAP_MAX, step:1, placeholder:'auto'});
+      const cur = d.stats && d.stats[st.key]; inp.value = cur === undefined || cur === null ? '' : cur;
+      inp.addEventListener('change', () => {
+        d.stats = Object.assign({}, d.stats);
+        if (inp.value === '') delete d.stats[st.key];
+        else { const v = clamp(Math.round(+inp.value || 0), 0, STAT_CAP_MAX); inp.value = v; d.stats[st.key] = v; }
+        onWEdit(false);
+      });
+      G.append(el('label', {class:'bossStat', style:`--sc:${st.color}`}, el('span', null, st.name), inp));
+    }
+    E.append(G);
+  }
   E.append(el('div', {class:'sec'}, 'TANK DROPS'));
   const drops = dropsFrom(id);
   if (!drops.length) E.append(el('p', {class:'hint'}, `No tanks drop from this ${kind} yet. To add one: Tanks tab → pick a tank → UPGRADE PATH → "Get it by killing: ${d.name}" and type the % chance.`));
@@ -4434,6 +4485,10 @@ function drawPlazaHud(g){
   txt(g, hint, W / 2, H - 132.5, 15, '#fff');
   void bw;
 }
+$('mazeBtn').addEventListener('click', () => {
+  if (!account || !NET.open) return;
+  startNet({t:'play', maze:true});
+});
 $('plazaBtn').addEventListener('click', () => {
   if (!account) return;
   if (!NET.open) return;

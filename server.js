@@ -257,7 +257,7 @@ async function dropSession(token){
 // ---- server list: every server writes its own line (name, link, players) once a minute
 let serverCache = {at:0, list:null};
 function serverInfo(){
-  const arenas = rooms.map(r => ({id:r.id, players:r.seats(), bots:r.w.tanks.filter(t => t.isBot && t.alive).length, priv:r.priv ? 1 : 0, plaza:r.plaza ? 1 : 0, owner:r.ownerName || ''}));
+  const arenas = rooms.map(r => ({id:r.id, players:r.seats(), bots:r.w.tanks.filter(t => t.isBot && t.alive).length, priv:r.priv ? 1 : 0, plaza:r.plaza ? 1 : 0, maze:r.maze ? 1 : 0, owner:r.ownerName || ''}));
   // logged-in players here, so friends on any server can see where you are (kept out of the public /servers page)
   const online = [];
   for (const c of clients) if (c.acct) online.push({k:c.acct, n:(db.accounts[c.acct] || {}).name || c.acct, room:c.room ? c.room.id : 0, playing:!!(c.tank && c.tank.alive)});
@@ -577,6 +577,7 @@ class Room {
     // private arena: only the owner and the owner's friends can join (normal levels / saving still apply)
     this.priv = !!(opts && opts.priv); this.owner = opts && opts.owner || null; this.ownerName = opts && opts.ownerName || '';
     this.plaza = !!(opts && opts.plaza); this.listings = new Map();   // Trading Plaza: items for sale on the ground
+    this.maze = opts && opts.maze ? 1 + Math.floor(Math.random() * 2e9) : 0;   // Maze mode: the seed that builds this arena's walls
     const w = this.w = makeWorld();
     w.HOOKS.noFx = true;
     w.applyRules(db.rules);
@@ -584,6 +585,7 @@ class Room {
     w.humanSlots = 0;
     w.noBots = this.priv || this.plaza;   // private arenas: just you and your friends; the Plaza: real people only
     w.setPlaza(this.plaza);
+    if (this.maze) w.setMaze(this.maze);
     w.initWorld();
     this.tick = 0; this.acc = 0; this.empty = 0;
     w.HOOKS.beforeUpdate = () => this.applyInputs();
@@ -632,6 +634,7 @@ class Room {
   }
   members(){ const out = []; for (const c of clients) if (c.room === this) out.push(c); return out; }
   seats(){ let n = 0; for (const c of clients) if (c.room === this && c.inGame) n++; return n; }
+  teamSeats(){ const n = {1:0, 2:0}; for (const c of clients) if (c.room === this && c.inGame && c.team) n[c.team]++; return n; }
   applyInputs(){
     for (const c of clients) {
       if (c.room !== this || !c.tank || !c.tank.alive) continue;
@@ -678,6 +681,7 @@ class Room {
     let n = 0;
     while (this.acc >= STEP && n < 5) {
       this.w.humanSlots = this.seats();
+      if (this.maze) { const n = this.teamSeats(); this.w.setMazeHumans(n[1], n[2]); }
       this.w.update(STEP);
       this.acc -= STEP; n++; this.tick++;
       if (this.tick % SNAP_EVERY === 0) this.sendSnapshots();
@@ -689,7 +693,7 @@ class Room {
     const w = this.w, tanks = w.tanks;
     // scoreboard + minimap: every tank in this arena
     const board = tanks.filter(t => t.alive).map(t => [t.uid, t.name, t.level, Math.floor(t.score), t.cls, t.skinId || '', t.isBot ? 1 : 0, Math.round(t.x), Math.round(t.y), t.boss ? 1 : 0, t.boss ? t.color : '',
-      this.plaza && t.client ? invValue(t.client.acct) : 0]);   // the Plaza scoreboard ranks inventory value
+      this.plaza && t.client ? invValue(t.client.acct) : 0, t.mteam || 0]);   // the Plaza scoreboard ranks inventory value
     let leader = null;
     for (const t of tanks) if (t.alive && !t.boss && (!leader || t.level > leader.level || (t.level === leader.level && t.score > leader.score))) leader = t;
     for (const c of clients) {
@@ -736,9 +740,16 @@ class Room {
     }
   }
 }
+// Maze: 20 real players a side at most
+const MAZE_SEATS = REF.MAZE_TEAM * 2;
+function pickMaze(pref){
+  if (pref && pref.maze && pref.seats() < MAZE_SEATS) return pref;
+  for (const r of rooms) if (r.maze && r.seats() < MAZE_SEATS) return r;
+  const r = new Room({maze:true}); rooms.push(r); console.log('Opened Maze arena', r.id); return r;
+}
 function pickRoom(pref){
-  if (pref && !pref.plaza && pref.seats() < REF.MAX_PLAYERS) return pref;
-  for (const r of rooms) if (!r.priv && !r.plaza && r.seats() < REF.MAX_PLAYERS) return r;
+  if (pref && !pref.plaza && !pref.maze && pref.seats() < REF.MAX_PLAYERS) return pref;
+  for (const r of rooms) if (!r.priv && !r.plaza && !r.maze && r.seats() < REF.MAX_PLAYERS) return r;
   const r = new Room(); rooms.push(r); console.log('Opened arena', r.id); return r;
 }
 
@@ -783,9 +794,10 @@ function removeTank(c){
   if (t && t.alive) { t.alive = false; t.dead = true; for (const m of t.mines) m.dead = true; }
   c.tank = null;
 }
-function spawn(c, fresh, roomId){
+function spawn(c, fresh, roomId, maze){
   const a = db.accounts[c.acct]; if (!a) return;
-  const room = c.room = pickRoom(rooms.find(r => r.id === roomId) || c.room), w = room.w;
+  const want = rooms.find(r => r.id === roomId), prevRoom = c.room;
+  const room = c.room = maze || (want && want.maze) ? pickMaze(want) : pickRoom(want || c.room), w = room.w;
   if (fresh) a.run = null;
   const run = !fresh && a.run ? a.run : null;
   const skin = REF.SKIN_BY_ID[a.skin] || REF.SKIN_BY_ID.sky;
@@ -798,6 +810,11 @@ function spawn(c, fresh, roomId){
   else a.games++;
   if (+a.giftExp > 0) { t.score += +a.giftExp; a.giftExp = 0; }   // admin-gifted EXP
   w.refreshTank(t); t.hp = t.maxHp;
+  if (room.maze) {
+    const n = room.teamSeats();
+    if (!(c.team && c.inGame && prevRoom === room)) c.team = n[1] <= n[2] ? 1 : 2;   // a respawn keeps your team
+    t.mteam = c.team; t.color = REF.TEAM_COL[c.team];
+  } else c.team = 0;
   w.placeTank(t);
   w.tanks.push(t);
   c.tank = t; c.inGame = true; c.inputQ = []; c.deathPos = null; c.deathScore = 0;
@@ -806,7 +823,7 @@ function spawn(c, fresh, roomId){
   if (!run) questEvent(c, 'games', 1, t.cls);
   markAcct(c.acct);
   heartbeatSoon();
-  c.send({t:'joined', uid:t.uid, room:room.id, priv:room.priv ? room.ownerName : '', welcome:run ? (run.afterDeath ? `Back at Lvl ${t.level} (kept ${w.RULES.keepLevels}% of your levels) · pick a tank & build` : `Welcome back! Lvl ${t.level} · pick a tank & build`) : ''});
+  c.send({t:'joined', uid:t.uid, room:room.id, maze:room.maze, team:c.team, priv:room.priv ? room.ownerName : '', welcome:room.maze ? `🧱 MAZE · you are on the ${REF.TEAM_NAME[c.team].toUpperCase()} team · Lvl ${t.level}` : run ? (run.afterDeath ? `Back at Lvl ${t.level} (kept ${w.RULES.keepLevels}% of your levels) · pick a tank & build` : `Welcome back! Lvl ${t.level} · pick a tank & build`) : ''});
   c.sendAcct();
 }
 function leaveGame(c, why){
@@ -822,6 +839,8 @@ function leaveGame(c, why){
   }
   c.inGame = false; c.deathScore = 0;
   if (c.room && c.room.plaza && why !== 'disconnect') c.room = rooms[0];   // back in the menu you watch a normal arena again
+  if (c.room && c.room.maze && why !== 'disconnect') { c.room = rooms[0]; c.send({t:'watching', room:c.room.id, maze:0}); }
+  c.team = 0;
   return true;
 }
 function broadcastCustom(except){
@@ -1221,7 +1240,7 @@ function handle(c, m){
     case 'watch': {   // look at a different arena from the menu (private ones: owner + friends only)
       const r = rooms.find(x => x.id === +m.room);
       if (!r || (c.tank && c.tank.alive)) return;
-      (r.priv ? mayJoin(r, c.acct) : Promise.resolve(true)).then(ok => { if (ok) { c.room = r; c.spec = null; c.deathPos = null; c.send({t:'watching', room:r.id}); } }, () => {});
+      (r.priv ? mayJoin(r, c.acct) : Promise.resolve(true)).then(ok => { if (ok) { c.room = r; c.spec = null; c.deathPos = null; c.send({t:'watching', room:r.id, maze:r.maze}); } }, () => {});
       return;
     }
   }
@@ -1231,6 +1250,7 @@ function handle(c, m){
       if (c.tank && c.tank.alive) return;
       c.local = false;
       if (m.plaza) return spawnPlaza(c);
+      if (m.maze) return spawn(c, false, 0, true);
       const r = rooms.find(x => x.id === +m.room);
       if (r && r.priv) {
         mayJoin(r, c.acct).then(ok => {

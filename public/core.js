@@ -104,7 +104,7 @@ function pointsAt(l, cap){ const p = Math.min(l, 28) - 1 + Math.max(0, Math.floo
 const STAT_CAP_MAX = 30;
 const STAT_CAP_COST = [49, 99, 299, 799, 1999, 4999, 9999, 24999, 49999, 99999];
 const capCost = cur => { const i = cur - MAXSTAT; if (i < 0) return 0; return i < STAT_CAP_COST.length ? STAT_CAP_COST[i] : STAT_CAP_COST[STAT_CAP_COST.length - 1] * Math.pow(2, i - STAT_CAP_COST.length + 1); };
-const capOf = (t, k) => Math.max(MAXSTAT, Math.min(STAT_CAP_MAX, Math.floor((t.caps && +t.caps[k]) || MAXSTAT)));
+const capOf = (t, k) => t.fixed && t.fixed[k] !== undefined ? t.fixed[k] : Math.max(MAXSTAT, Math.min(STAT_CAP_MAX, Math.floor((t.caps && +t.caps[k]) || MAXSTAT)));
 const capSum = t => { let n = 0; for (const s of STATS) n += capOf(t, s.key); return n; };
 // zoom: scroll to zoom in / out; tanks with a wider view (snipers) can zoom out much further
 const ZOOM_IN_MAX = 0.6;
@@ -235,13 +235,28 @@ function compileLook(d, sides){
       spin:n(l.spin, -720, 720, 0) * Math.PI / 180, color:col(l.color) || '#ffffff', outline:l.outline !== false}))};
 }
 function defFoodLayer(type){ return {type:FOOD_LAYERS.includes(type) ? type : 'circle', sides:5, inner:0.5, size:0.4, x:0, y:0, rot:0, count:1, spin:0, color:'#ffffff', outline:true}; }
+// "looks like a sniper": its shooting barrels are guns, there are only a few, and they are long and fire one bullet at a time
+function looksSniper(barrels){
+  const guns = (barrels || []).filter(b => b.fire !== 0);
+  return guns.length > 0 && guns.length <= 3 && guns.every(b => b.kind === 'gun' && (b.len || 0) >= 2.3 && (b.count || 1) === 1);
+}
 function compileBoss(d){
   const n = (v, lo, hi, def) => { v = +v; return isFinite(v) ? clamp(v, lo, hi) : def; };
   return {name:String(d.name || 'Boss').slice(0, 20) || 'Boss', cls:typeof d.tank === 'string' && d.tank ? d.tank : 'default',
     level:Math.round(n(d.level, 1, 300, 45)), hpMul:n(d.hpMul, 0.1, 100, 10), sizeMul:n(d.sizeMul, 0.3, 8, 2.2), dmgMul:n(d.dmgMul, 0.1, 20, 1.6),
     spdMul:n(d.spdMul, 0.1, 4, 0.75), bodyMul:n(d.bodyMul, 0, 50, 3), color:/^#[0-9a-f]{6}$/i.test(d.color) ? d.color : '#9b4dff',
     count:Math.round(n(d.count, 1, 5, 1)), respawn:n(d.respawn, 10, 3600, 180), area:['out', 'nest', 'any'].includes(d.area) ? d.area : 'any',
-    xp:n(d.xp, 0, 1e7, 8000), gems:Math.round(n(d.gems, 0, 100000, 60))};
+    xp:n(d.xp, 0, 1e7, 8000), gems:Math.round(n(d.gems, 0, 100000, 60)), stats:bossStats(d.stats)};
+}
+// a boss's fixed stat points (Tank Lab -> Bosses): {rate:10} = Fire Rate is always exactly 10. Missing = picked automatically.
+function bossStats(src){
+  const o = {};
+  if (src && typeof src === 'object') for (const s of STATS) { const v = +src[s.key]; if (src[s.key] !== '' && src[s.key] !== null && isFinite(v)) o[s.key] = clamp(Math.round(v), 0, STAT_CAP_MAX); }
+  return o;
+}
+function applyBossStats(t){
+  const fx = t.boss && t.boss.stats; t.fixed = fx && Object.keys(fx).length ? fx : null;
+  if (t.fixed) for (const k in t.fixed) t.stats[k] = t.fixed[k];
 }
 
 // ======================================================================
@@ -251,7 +266,7 @@ let UID = 0, gameTime = 0, FRAME = 0;
 let tanks = [], shapes = [], projs = [], flames = [], fx = [];
 // 8-player arenas: real players first, bots fill the empty seats (fixed, not adjustable)
 // MAX_PLAYERS: most real players in one arena · BOT_FILL: bots top an arena up to this many tanks
-const MAX_PLAYERS = 14, BOT_FILL = 8, botSkill = 1;
+const MAX_PLAYERS = 14, BOT_FILL = 14, botSkill = 1;
 let humanSlots = 1;   // seats taken by real players (the server updates this)
 let noBots = false;   // private arenas: players only
 // Trading Plaza: a peaceful market (no shooting, no damage, no bots) in a square in the middle of the map
@@ -259,6 +274,168 @@ let PLAZA = false;
 const PLAZA_HALF = 1700;
 function setPlaza(on){ PLAZA = !!on; }
 const plazaBounds = () => PLAZA ? [CX - PLAZA_HALF, CX + PLAZA_HALF] : [0, WORLD];
+// ======================================================================
+//  MAZE MODE: a huge map full of walls. Blue team (left half) vs red team (right half), an open zone in the middle.
+//  20 a side: real players first, bots fill the rest. The same seed always builds the same maze (server and page).
+// ======================================================================
+const MAZE_N = 32, MAZE_CELL = WORLD / MAZE_N, MAZE_WALL = 80, MAZE_TEAM = 20;
+const TEAM_COL = {1:'#00b2e1', 2:'#f14e54'}, TEAM_NAME = {1:'Blue', 2:'Red'};
+const MZ_MID0 = MAZE_N / 2 - 4, MZ_MID1 = MAZE_N / 2 + 3;   // middle zone: the 8x8 cells in the centre (open, no walls)
+const MZ_BASE0 = MAZE_N / 2 - 2, MZ_BASE1 = MAZE_N / 2 + 1;   // team bases: 2 columns at each edge, these rows
+let MAZE = null;                    // {seed, walls:[{x,y,w,h}], open:Uint8Array (1 right, 2 down, 4 left, 8 up), grid:[[wall indexes]]}
+let mazeHumans = {1:0, 2:0};        // real players on each team (the server updates this)
+const mazeRng = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+function buildMaze(seed){
+  const N = MAZE_N, H = N / 2, R = mazeRng(seed), open = new Uint8Array(N * N);
+  const id = (i, j) => j * N + i;
+  const link = (i, j, d) => {   // d: 1 right, 2 down, 4 left, 8 up
+    const di = d === 1 ? 1 : d === 4 ? -1 : 0, dj = d === 2 ? 1 : d === 8 ? -1 : 0, i2 = i + di, j2 = j + dj;
+    if (i2 < 0 || j2 < 0 || i2 >= N || j2 >= N) return;
+    open[id(i, j)] |= d; open[id(i2, j2)] |= d === 1 ? 4 : d === 4 ? 1 : d === 2 ? 8 : 2;
+  };
+  // 1) a perfect maze on the left half (recursive backtracker)
+  const seen = new Uint8Array(N * N), stack = [[0, 0]]; seen[0] = 1;
+  while (stack.length) {
+    const [i, j] = stack[stack.length - 1], nb = [];
+    for (const d of [1, 2, 4, 8]) {
+      const i2 = i + (d === 1 ? 1 : d === 4 ? -1 : 0), j2 = j + (d === 2 ? 1 : d === 8 ? -1 : 0);
+      if (i2 >= 0 && j2 >= 0 && i2 < H && j2 < N && !seen[id(i2, j2)]) nb.push([d, i2, j2]);
+    }
+    if (!nb.length) { stack.pop(); continue; }
+    const [d, i2, j2] = nb[Math.floor(R() * nb.length)];
+    link(i, j, d); seen[id(i2, j2)] = 1; stack.push([i2, j2]);
+  }
+  // 2) knock out extra walls so there are loops and flanking routes (not one long corridor)
+  for (let j = 0; j < N; j++) for (let i = 0; i < H; i++) {
+    if (i < H - 1 && !(open[id(i, j)] & 1) && R() < 0.3) link(i, j, 1);
+    if (j < N - 1 && !(open[id(i, j)] & 2) && R() < 0.3) link(i, j, 2);
+  }
+  // 3) open areas: the middle zone and each team's base (left edge / right edge, middle rows)
+  const clearBox = (i0, i1, j0, j1) => { for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { if (i < i1) link(i, j, 1); if (j < j1) link(i, j, 2); } };
+  clearBox(MZ_MID0, H - 1, MZ_MID0, MZ_MID1);
+  clearBox(0, 1, MZ_BASE0, MZ_BASE1);
+  // 4) mirror the left half onto the right half (fair for both teams)
+  for (let j = 0; j < N; j++) for (let i = 0; i < H; i++) {
+    const o = open[id(i, j)], m = N - 1 - i;
+    open[id(m, j)] = (o & 2) | (o & 8) | (o & 1 ? 4 : 0) | (o & 4 ? 1 : 0);
+  }
+  // 5) doors across the centre line: the whole middle zone, plus a few more for side routes
+  clearBox(MZ_MID0, MZ_MID1, MZ_MID0, MZ_MID1);
+  for (let j = 0; j < N; j++) if (j < MZ_MID0 || j > MZ_MID1) { if (R() < 0.35 || j === 2 || j === N - 3) link(H - 1, j, 1); }
+  // walls as rectangles, merging straight runs
+  const C = MAZE_CELL, T = MAZE_WALL, walls = [];
+  for (let i = 0; i < N - 1; i++) {   // vertical walls between column i and i+1
+    let run = -1;
+    for (let j = 0; j <= N; j++) {
+      const shut = j < N && !(open[id(i, j)] & 1);
+      if (shut && run < 0) run = j;
+      if (!shut && run >= 0) { walls.push({x:(i + 1) * C - T / 2, y:run * C - T / 2, w:T, h:(j - run) * C + T}); run = -1; }
+    }
+  }
+  for (let j = 0; j < N - 1; j++) {   // horizontal walls between row j and j+1
+    let run = -1;
+    for (let i = 0; i <= N; i++) {
+      const shut = i < N && !(open[id(i, j)] & 2);
+      if (shut && run < 0) run = i;
+      if (!shut && run >= 0) { walls.push({x:run * C - T / 2, y:(j + 1) * C - T / 2, w:(i - run) * C + T, h:T}); run = -1; }
+    }
+  }
+  // which walls touch each cell (so collision checks only look at a handful)
+  const grid = Array.from({length:N * N}, () => []);
+  walls.forEach((w, k) => {
+    const i0 = Math.max(0, Math.floor(w.x / C)), i1 = Math.min(N - 1, Math.floor((w.x + w.w) / C));
+    const j0 = Math.max(0, Math.floor(w.y / C)), j1 = Math.min(N - 1, Math.floor((w.y + w.h) / C));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) grid[id(i, j)].push(k);
+  });
+  return {seed, walls, open, grid, flow:new Map()};
+}
+function setMaze(seed){ MAZE = seed ? buildMaze(seed) : null; }
+function setMazeHumans(b, r){ mazeHumans = {1:b | 0, 2:r | 0}; }
+const mzCell = v => clamp(Math.floor(v / MAZE_CELL), 0, MAZE_N - 1);
+// walls near a circle at (x, y) with radius r
+function wallsNear(x, y, r, fn){
+  if (!MAZE) return;
+  const i0 = mzCell(x - r), i1 = mzCell(x + r), j0 = mzCell(y - r), j1 = mzCell(y + r);
+  if (i0 === i1 && j0 === j1) { for (const k of MAZE.grid[j0 * MAZE_N + i0]) fn(MAZE.walls[k]); return; }
+  const seen = new Set();
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) for (const k of MAZE.grid[j * MAZE_N + i]) if (!seen.has(k)) { seen.add(k); fn(MAZE.walls[k]); }
+}
+function inWall(x, y, r){
+  let hit = false;
+  wallsNear(x, y, r, w => { if (!hit) { const cx = clamp(x, w.x, w.x + w.w), cy = clamp(y, w.y, w.y + w.h); if ((x - cx) ** 2 + (y - cy) ** 2 < r * r) hit = true; } });
+  return hit;
+}
+// push a circle out of the walls (and stop it moving into them). Returns true if it touched one.
+function wallPush(e, bounce){
+  let hit = false;
+  for (let pass = 0; pass < 2; pass++) wallsNear(e.x, e.y, e.r, w => {
+    const cx = clamp(e.x, w.x, w.x + w.w), cy = clamp(e.y, w.y, w.y + w.h);
+    let dx = e.x - cx, dy = e.y - cy, d2 = dx * dx + dy * dy;
+    if (d2 >= e.r * e.r) return;
+    hit = true;
+    let d = Math.sqrt(d2), nx, ny;
+    if (d < 0.01) {   // centre inside the wall: leave by the nearest side
+      const l = e.x - w.x, rr = w.x + w.w - e.x, t = e.y - w.y, b = w.y + w.h - e.y, m = Math.min(l, rr, t, b);
+      nx = m === l ? -1 : m === rr ? 1 : 0; ny = m === t ? -1 : m === b ? 1 : 0; if (!nx && !ny) nx = 1;
+      d = -(m === l ? l : m === rr ? rr : m === t ? t : b);
+    } else { nx = dx / d; ny = dy / d; }
+    const push = e.r - d; e.x += nx * push; e.y += ny * push;
+    const vn = e.vx * nx + e.vy * ny;
+    if (vn < 0) { const k = bounce ? 2 : 1; e.vx -= vn * nx * k; e.vy -= vn * ny * k; }
+  });
+  return hit;
+}
+// can you see (and shoot) from one point to another without a wall in the way?
+function losClear(x0, y0, x1, y1, pad){
+  if (!MAZE) return true;
+  const d = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.ceil(d / 60));
+  for (let k = 1; k < n; k++) { const f = k / n; if (inWall(x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, pad || 8)) return false; }
+  return true;
+}
+// how many steps from every cell to a goal cell (cached per goal)
+function mazeFlow(goal){
+  let D = MAZE.flow.get(goal);
+  if (D) return D;
+  const N = MAZE_N; D = new Int16Array(N * N).fill(-1); D[goal] = 0;
+  const q = [goal];
+  for (let h = 0; h < q.length; h++) {
+    const c = q[h], i = c % N, j = (c - i) / N, o = MAZE.open[c];
+    const nb = [o & 1 ? c + 1 : -1, o & 2 ? c + N : -1, o & 4 ? c - 1 : -1, o & 8 ? c - N : -1];
+    for (const n of nb) if (n >= 0 && D[n] < 0) { D[n] = D[c] + 1; q.push(n); }
+    void j;
+  }
+  MAZE.flow.set(goal, D);
+  return D;
+}
+// the next point to walk to on the way to (gx, gy) through the maze
+function mazeStep(t, gx, gy){
+  const N = MAZE_N, C = MAZE_CELL;
+  if (losClear(t.x, t.y, gx, gy, t.r + 6)) return {x:gx, y:gy};
+  const D = mazeFlow(mzCell(gy) * N + mzCell(gx));
+  let c = mzCell(t.y) * N + mzCell(t.x), best = null;
+  for (let s = 0; s < 3; s++) {   // look up to 3 cells ahead and take the furthest one in plain sight
+    const o = MAZE.open[c]; let nx = -1;
+    for (const [bit, n] of [[1, c + 1], [2, c + N], [4, c - 1], [8, c - N]]) if (o & bit && D[n] >= 0 && D[n] < D[c] && (nx < 0 || D[n] < D[nx])) nx = n;
+    if (nx < 0) break;
+    const px = (nx % N + 0.5) * C, py = (Math.floor(nx / N) + 0.5) * C;
+    if (s > 0 && !losClear(t.x, t.y, px, py, t.r + 6)) break;
+    best = {x:px, y:py}; c = nx;
+  }
+  return best || {x:gx, y:gy};
+}
+// a random open spot (not inside a wall). side: 1 blue half, 2 red half, 'mid' middle zone, 'base1' / 'base2'
+function mazeSpot(side, r){
+  const C = MAZE_CELL;
+  for (let k = 0; k < 40; k++) {
+    let x, y;
+    if (side === 'base1' || side === 'base2') { x = rnd(C * 0.35, C * 1.65); y = rnd(C * (MZ_BASE0 + 0.3), C * (MZ_BASE1 + 0.7)); if (side === 'base2') x = WORLD - x; }
+    else if (side === 'mid') { x = rnd(C * MZ_MID0, C * (MZ_MID1 + 1)); y = rnd(C * MZ_MID0, C * (MZ_MID1 + 1)); }
+    else { x = rnd(150, WORLD / 2 - 150); y = rnd(150, WORLD - 150); if (side === 2) x = WORLD - x; else if (!side && Math.random() < 0.5) x = WORLD - x; }
+    if (!inWall(x, y, (r || 30) + 20)) return {x, y};
+  }
+  return {x:CX, y:CY};
+}
+const sameTeam = (a, b) => !!(a.mteam && a.mteam === b.mteam);
 const botTarget = () => noBots ? 0 : Math.max(0, BOT_FILL - humanSlots);
 // level you come back at after dying (e.g. 40% kept: Lvl 50 -> Lvl 20)
 const keptLevel = L => Math.max(1, Math.round(L * RULES.keepLevels / 100));
@@ -266,7 +443,7 @@ let alphaTimer = 25;
 let botQueue = [];
 // start an empty arena (used when switching between the online match and Sandbox / Test drive)
 function resetWorld(){
-  tanks = []; shapes = []; projs = []; flames = []; fx = []; botQueue = [];
+  tanks = []; shapes = []; projs = []; flames = []; fx = []; botQueue = []; mazeQueue[1] = mazeQueue[2] = null;
   for (const k in bossTimers) delete bossTimers[k];
   for (const k in foodTimers) delete foodTimers[k];
   lastBossAt = -1e9;
@@ -282,8 +459,10 @@ function initWorld(){
   if (RULES.alpha) spawnShape('alpha', true);
   for (const k in SHAPE) { const d = SHAPE[k]; if (d.custom && d.chance >= 100) for (let i = 0; i < d.amount * RULES.shapeMul; i++) spawnShape(k, foodNest(d)); }
   alphaTimer = 60;
-  for (let i = 0; i < botTarget(); i++) makeBot(1 + Math.floor(Math.pow(Math.random(), 1.4) * 52));
+  if (MAZE) { for (const tm of [1, 2]) for (let i = 0; i < mazeBotTarget(tm); i++) makeBot(1 + Math.floor(Math.pow(Math.random(), 1.4) * 52), tm); }
+  else for (let i = 0; i < botTarget(); i++) makeBot(1 + Math.floor(Math.pow(Math.random(), 1.4) * 52));
 }
+const mazeBotTarget = tm => Math.max(0, MAZE_TEAM - (mazeHumans[tm] || 0));
 // ======================================================================
 //  SPATIAL GRID
 // ======================================================================
@@ -321,7 +500,7 @@ function spawnShape(kind, nest){
   for (let i = 0; i < 14; i++) {
     if (nest) { const a = Math.random() * TAU, rr = Math.sqrt(Math.random()) * (NEST_R - d.R - 20); x = CX + Math.cos(a) * rr; y = CY + Math.sin(a) * rr; }
     else { x = rnd(60, WORLD - 60); y = rnd(60, WORLD - 60); if (Math.hypot(x - CX, y - CY) < NEST_R + 60) continue; }
-    let ok = true;
+    let ok = !(MAZE && inWall(x, y, d.R + 15));
     for (const t of tanks) if ((t.x - x) ** 2 + (t.y - y) ** 2 < 320 * 320) { ok = false; break; }
     if (ok) break;
   }
@@ -342,6 +521,7 @@ function newTank(name, isBot, color){
 }
 function placeTank(t){
   if (PLAZA) { t.x = CX + rnd(-PLAZA_HALF + 200, PLAZA_HALF - 200); t.y = CY + rnd(-PLAZA_HALF + 200, PLAZA_HALF - 200); return; }
+  if (MAZE) { const p = mazeSpot(t.mteam ? 'base' + t.mteam : 0, t.r); t.x = p.x; t.y = p.y; return; }
   let best = null, bestD = -1;
   for (let i = 0; i < 30; i++) {
     const x = rnd(250, WORLD - 250), y = rnd(250, WORLD - 250);
@@ -375,6 +555,7 @@ const freePoints = t => pointsAt(t.level, capSum(t)) - t.spent;
 const NO_STATMUL = {regen:1, hp:1, body:1, range:1, pen:1, dmg:1, rate:1, spd:1};
 const statMulOf = t => (CLASSES[t.cls] && CLASSES[t.cls].statMul) || NO_STATMUL;
 function addStat(t, k){
+  if (t.fixed && t.fixed[k] !== undefined) return false;
   if (freePoints(t) > 0 && t.stats[k] < capOf(t, k)) { t.stats[k]++; t.spent++; refreshTank(t); return true; }
   return false;
 }
@@ -420,7 +601,7 @@ function massOf(e){
   if (e.type === 'mine') return 4 * (e.r / 14) ** 2;
   return 0.5;
 }
-const teamOf = e => e.type === 'shape' ? 0 : e.type === 'tank' ? e.uid : e.team;
+const teamOf = e => e.type === 'shape' ? 0 : e.mteam ? -e.mteam : e.type === 'tank' ? e.uid : e.team;
 const ownerOf = s => !s ? null : s.type === 'tank' ? s : (s.owner || null);
 
 // ======================================================================
@@ -475,7 +656,7 @@ function useEnergy(o, amt, k){
   o.eUsed = gameTime;
 }
 function makeBullet(t, x, y, a, sp, r, dmg, hp, life, knock, split){
-  const p = {type:'bullet', uid:++UID, owner:t, team:t.uid, color:t.color, x, y, vx:Math.cos(a) * sp, vy:Math.sin(a) * sp,
+  const p = {type:'bullet', uid:++UID, owner:t, team:t.uid, mteam:t.mteam, color:t.color, x, y, vx:Math.cos(a) * sp, vy:Math.sin(a) * sp,
     r, dmg, hp, maxHp:hp, life, age:0, split, knock};
   projs.push(p);
   return p;
@@ -508,7 +689,7 @@ function fireBarrel(t, b, i, m){
     const a = ang + (Math.random() * 2 - 1) * b.spread;
     const sp = 600 * b.spd * rnd(0.85, 1.15);
     const r0 = r * b.w2 * 0.32 * b.size * m.flameSize;
-    flames.push({type:'flame', uid:++UID, owner:t, team:t.uid, key:t.uid * 16 + i, x:mx - ca * r0 * 0.5, y:my - sa * r0 * 0.5,
+    flames.push({type:'flame', uid:++UID, owner:t, team:t.uid, mteam:t.mteam, key:t.uid * 16 + i, x:mx - ca * r0 * 0.5, y:my - sa * r0 * 0.5,
       vx:Math.cos(a) * sp + t.vx * 0.5, vy:Math.sin(a) * sp + t.vy * 0.5, r0, r:r0, age:0,
       maxLife:0.42 * b.life * m.life * rnd(0.85, 1.1), dmg:3.8 * b.dmg * m.dmg * RULES.dmgMul,
       burnDps:1.8 * b.dmg * m.dmg * m.burn * RULES.dmgMul, burnTime:m.burnTime, eUse:CLASSES[t.cls].energyUse ?? 1, dead:false});
@@ -517,7 +698,7 @@ function fireBarrel(t, b, i, m){
   }
   if (b.kind === 'mine') {
     const sp = 520 * b.spd * m.mineSpd;
-    const mine = {type:'mine', uid:++UID, owner:t, team:t.uid, color:t.color, x:mx, y:my,
+    const mine = {type:'mine', uid:++UID, owner:t, team:t.uid, mteam:t.mteam, color:t.color, x:mx, y:my,
       vx:ca * sp + t.vx * 0.3, vy:sa * sp + t.vy * 0.3, r:r * b.w * 0.55 * b.size,
       dmg:3.5 * b.dmg * m.dmg * RULES.dmgMul, hp:6 * b.pen * m.pen, life:b.life * m.mineLife, age:0, fric:b.fric, push:b.push ?? 1, rot:Math.random() * TAU};
     mine.maxHp = mine.hp;
@@ -653,6 +834,7 @@ function collide(a, b){
   const A = teamOf(a), B = teamOf(b);
   if (A !== 0 && A === B) {
     if (a.type === 'mine' && b.type === 'mine') separate(a, b, nx, ny, ov, 1, 1);
+    else if (a.type === 'tank' && b.type === 'tank') separate(a, b, nx, ny, ov, massOf(a), massOf(b));   // teammates bump, no damage
     return;
   }
   if (a.type === 'shape' && b.type === 'shape') { separate(a, b, nx, ny, ov, SHAPE[a.kind].mass, SHAPE[b.kind].mass); return; }
@@ -720,8 +902,9 @@ function pickName(){
   const free = BOT_NAMES.filter(n => !used.has(n));
   return (free.length ? free : BOT_NAMES)[Math.floor(Math.random() * (free.length || BOT_NAMES.length))];
 }
-function makeBot(level){
-  const t = newTank(pickName(), true, COL.enemy);
+function makeBot(level, team){
+  const t = newTank(pickName(), true, team ? TEAM_COL[team] : COL.enemy);
+  if (team) t.mteam = team;
   let leaf = LEAVES[Math.floor(Math.random() * LEAVES.length)];
   if (leaf === 'side' && Math.random() < 0.6) leaf = LEAVES[Math.floor(Math.random() * LEAVES.length)];
   t.ai = {path:pathTo(leaf), arch:archetype(leaf), skill:clamp(botSkill * rnd(0.93, 1.05), 0.3, 1), mode:'farm', think:0,
@@ -746,8 +929,10 @@ function makeBoss(id){
   t.ai = {path:[B.cls], arch:archetype(B.cls), skill:1, mode:'farm', think:0, target:null, threat:null, shape:null, strafe:Math.random() < 0.5 ? 1 : -1, strafeT:1,
     err:0, errT:0, wx:rnd(400, WORLD - 400), wy:rnd(400, WORLD - 400), wanderT:0, hunger:0, prey:null, aggro:1.4};
   t.score = lvlScore(B.level);
+  applyBossStats(t);
   const nest = B.area === 'nest' || (B.area === 'any' && Math.random() < 0.35);
-  if (nest) { const a = Math.random() * TAU, rr = Math.random() * NEST_R * 0.6; t.x = CX + Math.cos(a) * rr; t.y = CY + Math.sin(a) * rr; }
+  if (MAZE) { const p = mazeSpot('mid', 60); t.x = p.x; t.y = p.y; }
+  else if (nest) { const a = Math.random() * TAU, rr = Math.random() * NEST_R * 0.6; t.x = CX + Math.cos(a) * rr; t.y = CY + Math.sin(a) * rr; }
   else placeTank(t);
   refreshTank(t);
   botLevelUp(t);
@@ -766,11 +951,11 @@ function botLevelUp(t){
   for (let g = 0; g < 60 && freePoints(t) > 0; g++) {
     let best = null, bv = -1;
     for (const k in tgt) {
-      if (!tgt[k] || t.stats[k] >= tgt[k]) continue;
+      if (!tgt[k] || t.stats[k] >= tgt[k] || (t.fixed && t.fixed[k] !== undefined)) continue;
       const v = (tgt[k] - t.stats[k]) / tgt[k] + Math.random() * 0.15;
       if (v > bv) { bv = v; best = k; }
     }
-    if (!best) best = Object.keys(t.stats).find(k => t.stats[k] < MAXSTAT);
+    if (!best) best = Object.keys(t.stats).find(k => t.stats[k] < Math.min(MAXSTAT, capOf(t, k)) && !(t.fixed && t.fixed[k] !== undefined));
     if (hasFlame(CLASSES[t.cls]) && !t.stats.pen) best = 'pen';   // no Cylinders = no flames
     if (!best) break;
     addStat(t, best);
@@ -824,7 +1009,7 @@ function botDecide(t){
   const prevTarget = ai.target;
   let best = null, bestS = -1e9, danger = null, dangerS = 0, nd = 1e9, gang = 0;
   for (const e of tanks) {
-    if (e === t || !e.alive || (t.boss && e.boss)) continue;
+    if (e === t || !e.alive || (t.boss && e.boss) || sameTeam(t, e)) continue;
     const d = Math.hypot(e.x - t.x, e.y - t.y);
     if (d > view) continue;
     const eP = power(e);
@@ -854,7 +1039,7 @@ function botDecide(t){
     if (canHunt) {
       let prey = null, ps = -1e9;
       for (const e of tanks) {
-        if (e === t || !e.alive || e.shield > 0) continue;
+        if (e === t || !e.alive || e.shield > 0 || sameTeam(t, e)) continue;
         const ratio = myP / power(e);
         if (ratio < 0.8 && e !== prevTarget) continue;
         // don't cross the map to bully fresh spawns (still fights them if they meet)
@@ -902,12 +1087,14 @@ function botAct(t, dt){
   const range = effRange(t, P, m);
   let mx = 0, my = 0, aimX = null, aimY = null, avx = 0, avy = 0, aimR = 0, wantFire = false;
   const tgt = ai.target && ai.target.alive ? ai.target : null;
+  let goal = null;   // maze: where it is trying to get to
 
   if (tgt && (ai.mode === 'fight' || ai.mode === 'flee')) {
     const dx = tgt.x - t.x, dy = tgt.y - t.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
     aimX = tgt.x; aimY = tgt.y; avx = tgt.vx; avy = tgt.vy; aimR = tgt.r;
     wantFire = d < range * 1.12 + tgt.r;
     if (ai.mode === 'fight') {
+      goal = tgt;
       const D = prefDist(t, P, range, tgt);
       const radial = clamp((d - D) / (D * 0.5 + 60), -1, 1);
       mx += ux * radial; my += uy * radial;
@@ -924,6 +1111,7 @@ function botAct(t, dt){
     const p = ai.prey, d0 = Math.hypot(p.x - t.x, p.y - t.y);
     // head for where the prey is going, not where it is
     const lt = Math.min(2.5, d0 / 400), tx = p.x + p.vx * lt, ty = p.y + p.vy * lt;
+    goal = {x:tx, y:ty};
     const dx = tx - t.x, dy = ty - t.y, d = Math.hypot(dx, dy) || 1;
     mx += dx / d; my += dy / d;
     // pick off shapes that are in the way
@@ -937,6 +1125,7 @@ function botAct(t, dt){
       const dx = s.x - t.x, dy = s.y - t.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
       let D = P.kind === 'none' ? -s.r * 0.5 : P.kind === 'flame' ? range * 0.5 : P.kind === 'mine' ? range * 0.85 : ai.arch === 'heavy' ? 300 : clamp(range * 0.4, 150, 420);
       D += s.r;
+      goal = s;
       const radial = clamp((d - D) / (D * 0.5 + 40), -1, 1);
       mx += ux * radial; my += uy * radial;
       mx += -uy * ai.strafe * 0.25; my += ux * ai.strafe * 0.25;
@@ -946,9 +1135,11 @@ function botAct(t, dt){
       ai.wanderT -= dt;
       if (ai.wanderT <= 0 || Math.hypot(ai.wx - t.x, ai.wy - t.y) < 200) {
         ai.wanderT = rnd(4, 9);
-        if (t.level >= 25 && Math.random() < 0.6) { const a = Math.random() * TAU, rr = Math.random() * NEST_R * 0.8; ai.wx = CX + Math.cos(a) * rr; ai.wy = CY + Math.sin(a) * rr; }
+        if (MAZE) { const p = mazeSpot(Math.random() < 0.45 ? 'mid' : Math.random() < 0.7 ? 3 - (t.mteam || 1) : t.mteam, t.r); ai.wx = p.x; ai.wy = p.y; }   // push to the middle and into enemy land
+        else if (t.level >= 25 && Math.random() < 0.6) { const a = Math.random() * TAU, rr = Math.random() * NEST_R * 0.8; ai.wx = CX + Math.cos(a) * rr; ai.wy = CY + Math.sin(a) * rr; }
         else { ai.wx = rnd(400, WORLD - 400); ai.wy = rnd(400, WORLD - 400); }
       }
+      goal = {x:ai.wx, y:ai.wy};
       const dx = ai.wx - t.x, dy = ai.wy - t.y, d = Math.hypot(dx, dy) || 1;
       mx += dx / d * 0.8; my += dy / d * 0.8;
     }
@@ -958,7 +1149,7 @@ function botAct(t, dt){
   let ex = 0, ey = 0;
   gQuery(t.x, t.y, 440, e => {
     if (e.dead) return;
-    if (e.type === 'bullet' && e.team !== t.uid) {
+    if (e.type === 'bullet' && teamOf(e) !== teamOf(t)) {
       // bots only notice about half the bullets aimed at them, and react late
       if ((e.uid * 7 + t.uid * 13) % 10 >= 5) return;
       const px = e.x - t.x, py = e.y - t.y, rvx = e.vx - t.vx * 0.3, rvy = e.vy - t.vy * 0.3;
@@ -969,7 +1160,7 @@ function botAct(t, dt){
       const urg = (1 - tt / 0.55) * (1 - miss / safe * 0.6) * Math.min(1.5, 0.5 + e.dmg * 0.1);
       if (miss > 1) { ex -= cx / miss * urg; ey -= cy / miss * urg; }
       else { const vl = Math.sqrt(vv); ex -= rvy / vl * urg; ey += rvx / vl * urg; }
-    } else if (e.type === 'mine' && e.team !== t.uid) {
+    } else if (e.type === 'mine' && teamOf(e) !== teamOf(t)) {
       const px = t.x - e.x, py = t.y - e.y, d = Math.hypot(px, py) || 1, safe = t.r + e.r + 70;
       if (d < safe) { const k = (1 - d / safe) * 2.4; ex += px / d * k; ey += py / d * k; }
     } else if (e.type === 'shape' && P.kind !== 'none') {
@@ -979,10 +1170,17 @@ function botAct(t, dt){
   });
   // keep away from enemy flames
   for (const e of tanks) {
-    if (e === t || !e.alive || prof(e.cls).kind !== 'flame' || P.kind === 'flame') continue;
+    if (e === t || !e.alive || sameTeam(t, e) || prof(e.cls).kind !== 'flame' || P.kind === 'flame') continue;
     const px = t.x - e.x, py = t.y - e.y, d = Math.hypot(px, py) || 1, safe = 300 + e.r;
     if (d < safe) { const k = (1 - d / safe) * 1.5; ex += px / d * k; ey += py / d * k; }
   }
+  if (MAZE && goal && !losClear(t.x, t.y, goal.x, goal.y, t.r + 6)) {
+    // can't see it: follow the corridors instead of pushing into a wall
+    const st = mazeStep(t, goal.x, goal.y), dx = st.x - t.x, dy = st.y - t.y, d = Math.hypot(dx, dy) || 1;
+    mx = dx / d; my = dy / d;
+    if (aimX !== null && !losClear(t.x, t.y, aimX, aimY, 6)) { wantFire = false; aimX = null; }
+  }
+  if (MAZE && aimX !== null && wantFire && !losClear(t.x, t.y, aimX, aimY, 6)) wantFire = false;
   const dodgeW = 1.1 * ai.skill;
   mx += ex * dodgeW; my += ey * dodgeW;
   const wm = 240;
@@ -1015,7 +1213,8 @@ function botAct(t, dt){
     t.firing = wantFire && (Math.abs(diff) < tol + 0.12 || P.omni);
   } else {
     t.firing = false;
-    t.angle += dt * 0.6;
+    if (MAZE && (t.input.x || t.input.y)) t.angle += clamp(wrapA(Math.atan2(t.input.y, t.input.x) - t.angle), -dt * 4, dt * 4);   // look where it's going
+    else t.angle += dt * 0.6;
   }
 }
 
@@ -1159,6 +1358,7 @@ function moveStep(t, ix, iy, dt){
   if (t.y < lo + t.r) { t.y = lo + t.r; if (t.vy < 0) t.vy = 0; }
   if (t.x > hi - t.r) { t.x = hi - t.r; if (t.vx > 0) t.vx = 0; }
   if (t.y > hi - t.r) { t.y = hi - t.r; if (t.vy > 0) t.vy = 0; }
+  if (MAZE) wallPush(t);
 }
 function updateTank(t, dt){
   refreshTank(t);
@@ -1190,6 +1390,7 @@ function updateShapes(dt){
     if (s.y < s.R) { s.y = s.R; s.vy = Math.abs(s.vy); s.drift = -s.drift; }
     if (s.x > WORLD - s.R) { s.x = WORLD - s.R; s.vx = -Math.abs(s.vx); s.drift = Math.PI - s.drift; }
     if (s.y > WORLD - s.R) { s.y = WORLD - s.R; s.vy = -Math.abs(s.vy); s.drift = -s.drift; }
+    if (MAZE && wallPush(s, true)) s.drift = Math.atan2(s.vy, s.vx);
     if (s.nest) {
       const dx = s.x - CX, dy = s.y - CY, d = Math.hypot(dx, dy);
       if (d > NEST_R - s.R * 0.5) { s.vx -= dx / d * 2; s.vy -= dy / d * 2; s.drift = Math.atan2(-dy, -dx); }
@@ -1205,11 +1406,12 @@ function updateProjs(dt){
     if (p.type === 'bullet') {
       p.x += p.vx * dt; p.y += p.vy * dt;
       p.age += dt;
-      if (p.age >= p.life) kill(p, null);
+      if (p.age >= p.life || (MAZE && inWall(p.x, p.y, p.r * 0.6))) kill(p, null);
     } else {
       p.vx *= p.fric; p.vy *= p.fric;
       p.x = clamp(p.x + p.vx * dt, p.r, WORLD - p.r);
       p.y = clamp(p.y + p.vy * dt, p.r, WORLD - p.r);
+      if (MAZE) wallPush(p, true);
       p.age += dt;
       p.rot += dt * (0.4 + Math.hypot(p.vx, p.vy) * 0.01);
       if (p.age >= p.life) kill(p, null);
@@ -1223,10 +1425,10 @@ function updateFlames(dt){
     f.x += f.vx * dt; f.y += f.vy * dt;
     f.age += dt;
     f.r = f.r0 * (1 + 1.7 * f.age / f.maxLife);
-    if (f.age >= f.maxLife) { f.dead = true; continue; }
+    if (f.age >= f.maxLife || (MAZE && inWall(f.x, f.y, f.r * 0.4))) { f.dead = true; continue; }
     const hr = f.r * 0.85;
     gQuery(f.x, f.y, hr, e => {
-      if (e.dead || teamOf(e) === f.team) return;
+      if (e.dead || teamOf(e) === teamOf(f)) return;
       const dx = e.x - f.x, dy = e.y - f.y, rr = e.r + hr;
       if (dx * dx + dy * dy > rr * rr) return;
       // flames burn enemy bullets away
@@ -1294,6 +1496,7 @@ function spawnLoop(dt){
 }
 let botTrimT = 0;
 function botLoop(){
+  if (MAZE) return mazeBotLoop();
   const bots = tanks.filter(t => t.isBot && !t.boss && !t.duel).length;
   // a real player took a seat: one extra bot quietly leaves every couple of seconds (one that isn't mid-fight)
   if (bots > botTarget() && gameTime >= botTrimT) {
@@ -1308,6 +1511,22 @@ function botLoop(){
       botQueue.splice(i, 1);
       if (tanks.filter(t => t.isBot && !t.boss && !t.duel).length < botTarget()) makeBot(1 + Math.floor(Math.pow(Math.random(), 2) * 30));
     }
+  }
+}
+// maze: each team topped up to 20 (bots leave one at a time when a real player joins that team)
+const mazeQueue = {1:null, 2:null};
+function mazeBotLoop(){
+  for (const tm of [1, 2]) {
+    const mine = tanks.filter(t => t.isBot && !t.boss && t.mteam === tm && t.alive), want = mazeBotTarget(tm);
+    if (mine.length > want && gameTime >= botTrimT) {
+      botTrimT = gameTime + 1;
+      const calm = mine.filter(t => gameTime - t.lastHurt > 4).sort((a, b) => a.score - b.score)[0];
+      if (calm) { calm.alive = false; calm.dead = true; for (const m of calm.mines) m.dead = true; pushFx(calm, 0.35); }
+    }
+    // each missing bot comes back 1-3 seconds after it left
+    const Q = mazeQueue[tm] || (mazeQueue[tm] = []);
+    while (mine.length + Q.length < want) Q.push(gameTime + rnd(1, 3));
+    for (let i = Q.length - 1; i >= 0; i--) if (gameTime >= Q[i]) { Q.splice(i, 1); if (tanks.filter(t => t.isBot && !t.boss && t.mteam === tm && t.alive).length < want) makeBot(1 + Math.floor(Math.pow(Math.random(), 2) * 30), tm); }
   }
 }
 const colliders = [];
@@ -1507,7 +1726,7 @@ function defBarrel(kind){
   return b;
 }
 function blankDef(){
-  return {name:'New Tank', parent:'default', tier:15, reload:0.6, flameRate:0.045, cylEnergy:100, energyUse:1, energyRegen:60, energyDelay:1, maxMines:12, fov:1, spd:1, size:1, hpMul:1, bodyMul:1, spdPierce:0,
+  return {name:'New Tank', parent:'default', tier:15, reload:0.6, flameRate:0.045, cylEnergy:100, energyUse:1, energyRegen:60, energyDelay:1, maxMines:12, fov:1, spd:1, size:1, hpMul:1, bodyMul:1,
     statMul:Object.assign({}, NO_STATMUL), barrels:[defBarrel('gun')], acc:[]};
 }
 const r1 = v => Math.round(v * 1000) / 1000;
@@ -1555,7 +1774,7 @@ function compileDef(d){
   for (const k in NO_STATMUL) sm[k] = n(rawSm[k], 0, 5, 1);
   return {statMul:sm, acc:compileAcc(d.acc),name:String(d.name || 'Custom').slice(0, 20) || 'Custom', tier:Math.round(n(d.tier, 1, 300, 15)), reload:n(d.reload, 0.05, 8, 0.6),
     flameRate:n(d.flameRate, 0.02, 0.3, 0.045), cylEnergy:n(d.cylEnergy, 1, 1e6, 100), energyUse:n(d.energyUse, 0, 100, 1), energyRegen:n(d.energyRegen, 0, 1e6, 60), energyDelay:n(d.energyDelay, 0, 30, 1), maxMines:Math.round(n(d.maxMines, 0, 1000000, 12)), fov:n(d.fov, 0.6, 2, 1), spd:n(d.spd, 0.3, 2.5, 1),
-    size:n(d.size, 0.5, 2.5, 1), hpMul:n(d.hpMul, 0.25, 5, 1), bodyMul:n(d.bodyMul, 0, 10, 1), spdPierce:n(d.spdPierce, 0, 10, 0), barrels, custom:true, ...tankExtras(d)};
+    size:n(d.size, 0.5, 2.5, 1), hpMul:n(d.hpMul, 0.25, 5, 1), bodyMul:n(d.bodyMul, 0, 10, 1), spdPierce:d.spdPierce === undefined || d.spdPierce === null || d.spdPierce === '' ? (looksSniper(barrels) ? 1 : 0) : n(d.spdPierce, 0, 10, 0), barrels, custom:true, ...tankExtras(d)};
 }
 // how a tank is obtained: shop price, a drop from killing something, tradeable or not
 function tankExtras(d){
@@ -1649,6 +1868,7 @@ function rebuildTree(){
       if (!B) { t.alive = false; t.dead = true; for (const m of t.mines) m.dead = true; continue; }
       t.boss = B; t.name = B.name; t.color = B.color; t.bossMul = {hp:B.hpMul, size:B.sizeMul, dmg:B.dmgMul, spd:B.spdMul, body:B.bodyMul};
       if (t.cls !== B.cls) { setClass(t, B.cls); t.ai.path = [B.cls]; t.ai.arch = archetype(B.cls); }
+      applyBossStats(t); refreshTank(t);
       continue;
     }
     if (!CLASSES[t.cls] || (t.isBot && !t.duel && (CLASSES[t.cls].allow || CLASSES[t.cls].locked))) setClass(t, 'default');
@@ -1666,7 +1886,7 @@ function coreApi(){
     get gameTime(){ return gameTime; }, get humanSlots(){ return humanSlots; }, set humanSlots(v){ humanSlots = v; }, get noBots(){ return noBots; }, set noBots(v){ noBots = !!v; }, keptLevel,
     update, moveStep, initWorld, resetWorld, newTank, placeTank, setClass, refreshTank, addStat, freePoints, availableUpgrades, canUseClass,
     lvlScore, levelFor, viewRange, applyRules, cleanRules, setCustom, cleanCustom, publicCustom, rollCrate, pointsAt, effLvl,
-    BOSSES, makeBoss, makeHunter, sourceName, compileFood, capCost, capOf, maxZoomOut, STAT_CAP_MAX, ZOOM_IN_MAX, setPlaza, get plaza(){ return PLAZA; }, PLAZA_HALF, CX, CY,
+    BOSSES, makeBoss, makeHunter, sourceName, compileFood, capCost, capOf, maxZoomOut, STAT_CAP_MAX, ZOOM_IN_MAX, setPlaza, get plaza(){ return PLAZA; }, botQueueLen:() => botQueue.length, PLAZA_HALF, CX, CY, setMaze, setMazeHumans, get maze(){ return MAZE; }, MAZE_TEAM, TEAM_COL, TEAM_NAME, looksSniper, inWall,
     skinValue, tankValue, get CUSTOM(){ return CUSTOM; }, hasFlame, energyMax, flameEnergy, PARENT,
   };
 }
