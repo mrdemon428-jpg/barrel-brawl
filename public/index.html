@@ -2763,6 +2763,7 @@ const TANK_FIELDS = [
   {key:'size',      label:'Body size ×',                  min:0.5,  max:2.5,  step:0.05},
   {key:'hpMul',     label:'Max health ×',                 min:0.25, max:5,    step:0.05},
   {key:'bodyMul',   label:'Body damage ×',                min:0,    max:10,   step:0.1},
+  {key:'spdPierce', label:'Bullet speed adds pierce × (more Range points = faster bullets = more pierce · 0 = off, 1 = snipers)', min:0, max:10, step:0.1},
 ];
 const BF = (key, label, min, max, step, kinds) => ({key, label, min, max, step, kinds});
 const BARREL_FIELDS = [

@@ -150,10 +150,10 @@ const CLASSES = {
   bigshot:{name:'Big Shot',tier:45,reload:3.2,barrels:[G({len:1.75,w:1.8,dmg:6.5,pen:8,spd:0.55,life:1.4,spread:0,recoil:10,knock:3.2})]},
 
   // ---- Sniper line
-  sniper:{name:'Sniper',tier:15,reload:1.3,fov:1.18,barrels:[G({len:2.55,dmg:1.5,pen:1.25,spd:1.45,life:1.25,spread:0.008,recoil:1.6})],upg:['scout','buckshot','shotgun']},
-  scout:{name:'Scout',tier:30,reload:1.45,fov:1.32,barrels:[G({len:2.85,dmg:1.8,pen:1.4,spd:1.7,life:1.4,spread:0.004,recoil:2})],upg:['hitman']},
-  hitman:{name:'Hitman',tier:45,reload:1.6,fov:1.46,spd:0.95,barrels:[G({len:3.15,w:0.9,dmg:2.15,pen:1.65,spd:1.95,life:1.5,spread:0,recoil:2.6})],upg:['divider']},
-  divider:{name:'Divider',tier:60,reload:1.85,fov:1.42,spd:0.95,barrels:[G({len:2.95,w:1.0,dmg:2.0,pen:1.5,spd:1.7,life:1.3,spread:0,recoil:2.6,split:{n:7,dmg:0.55,pen:0.7,spd:0.8,life:0.45,size:0.55}})]},
+  sniper:{name:'Sniper',tier:15,reload:1.3,fov:1.18,spdPierce:1,barrels:[G({len:2.55,dmg:1.5,pen:1.25,spd:1.45,life:1.25,spread:0.008,recoil:1.6})],upg:['scout','buckshot','shotgun']},
+  scout:{name:'Scout',tier:30,reload:1.45,fov:1.32,spdPierce:1,barrels:[G({len:2.85,dmg:1.8,pen:1.4,spd:1.7,life:1.4,spread:0.004,recoil:2})],upg:['hitman']},
+  hitman:{name:'Hitman',tier:45,reload:1.6,fov:1.46,spdPierce:1,spd:0.95,barrels:[G({len:3.15,w:0.9,dmg:2.15,pen:1.65,spd:1.95,life:1.5,spread:0,recoil:2.6})],upg:['divider']},
+  divider:{name:'Divider',tier:60,reload:1.85,fov:1.42,spdPierce:1,spd:0.95,barrels:[G({len:2.95,w:1.0,dmg:2.0,pen:1.5,spd:1.7,life:1.3,spread:0,recoil:2.6,split:{n:7,dmg:0.55,pen:0.7,spd:0.8,life:0.45,size:0.55}})]},
   buckshot:{name:'Buckshot',tier:30,reload:1.55,fov:1.12,barrels:[G(Object.assign({len:2.45,w:0.95,count:6,recoil:2},BUCK))],upg:['doublebuck']},
   doublebuck:{name:'Double Buck',tier:45,reload:1.65,fov:1.12,barrels:[
     G(Object.assign({y:-0.5,len:2.4,w:0.78,count:5,recoil:1.6},BUCK)),
@@ -539,7 +539,9 @@ function fireBarrel(t, b, i, m){
     const lifeK = n > 1 ? 0.85 + R() * 0.25 : 1;
     const dmg = 3.5 * b.dmg * m.dmg * RULES.dmgMul;
     const knock = (3 + dmg * 0.8 * Math.max(1, br / 12)) * b.knock;
-    makeBullet(t, mx + px * lat, my + py * lat, a, sp, br, dmg, 6 * b.pen * m.pen, BULLET_LIFE * RULES.bulletRange * b.life * m.life * lifeK, knock, b.split).shot = t.shots;
+    // snipers: faster bullets (more Range points) also pierce more (Tank Lab: "Bullet speed adds pierce ×")
+    const spdPierce = 1 + ((CLASSES[t.cls] || {}).spdPierce || 0) * (m.bspd - 1);
+    makeBullet(t, mx + px * lat, my + py * lat, a, sp, br, dmg, 6 * b.pen * m.pen * spdPierce, BULLET_LIFE * RULES.bulletRange * b.life * m.life * lifeK, knock, b.split).shot = t.shots;
   }
   t.vx -= rca * b.recoil * 40; t.vy -= rsa * b.recoil * 40;
 }
@@ -1505,7 +1507,7 @@ function defBarrel(kind){
   return b;
 }
 function blankDef(){
-  return {name:'New Tank', parent:'default', tier:15, reload:0.6, flameRate:0.045, cylEnergy:100, energyUse:1, energyRegen:60, energyDelay:1, maxMines:12, fov:1, spd:1, size:1, hpMul:1, bodyMul:1,
+  return {name:'New Tank', parent:'default', tier:15, reload:0.6, flameRate:0.045, cylEnergy:100, energyUse:1, energyRegen:60, energyDelay:1, maxMines:12, fov:1, spd:1, size:1, hpMul:1, bodyMul:1, spdPierce:0,
     statMul:Object.assign({}, NO_STATMUL), barrels:[defBarrel('gun')], acc:[]};
 }
 const r1 = v => Math.round(v * 1000) / 1000;
@@ -1513,7 +1515,7 @@ const r1 = v => Math.round(v * 1000) / 1000;
 function classToRaw(key, src, asCopy = true){
   const c = src || CLASSES[key];
   return {name:asCopy ? (c.name + ' Copy').slice(0, 20) : c.name.slice(0, 20), parent:PARENT[key] || 'default', parents:(c.alsoFrom || []).slice(), tier:c.tier || 1, reload:c.reload || 0.6, flameRate:c.flameRate || 0.045, cylEnergy:c.cylEnergy ?? 100, energyUse:c.energyUse ?? 1, energyRegen:c.energyRegen ?? 60, energyDelay:c.energyDelay ?? 1,
-    maxMines:c.maxMines ?? 12, fov:c.fov || 1, spd:c.spd || 1, size:c.size || 1, hpMul:c.hpMul || 1, bodyMul:c.bodyMul ?? 1,
+    maxMines:c.maxMines ?? 12, fov:c.fov || 1, spd:c.spd || 1, size:c.size || 1, hpMul:c.hpMul || 1, bodyMul:c.bodyMul ?? 1, spdPierce:c.spdPierce || 0,
     statMul:Object.assign({}, NO_STATMUL, c.statMul || {}),
     acc:(c.acc || []).map(a => ({type:a.type, a:r1(a.a * 180 / Math.PI), dist:a.dist, size:a.size, layer:a.layer, color:a.color, count:a.count, spin:r1(a.spin * 180 / Math.PI)})),
     barrels:c.barrels.map(b => Object.assign(defBarrel(b.kind), {
@@ -1553,7 +1555,7 @@ function compileDef(d){
   for (const k in NO_STATMUL) sm[k] = n(rawSm[k], 0, 5, 1);
   return {statMul:sm, acc:compileAcc(d.acc),name:String(d.name || 'Custom').slice(0, 20) || 'Custom', tier:Math.round(n(d.tier, 1, 300, 15)), reload:n(d.reload, 0.05, 8, 0.6),
     flameRate:n(d.flameRate, 0.02, 0.3, 0.045), cylEnergy:n(d.cylEnergy, 1, 1e6, 100), energyUse:n(d.energyUse, 0, 100, 1), energyRegen:n(d.energyRegen, 0, 1e6, 60), energyDelay:n(d.energyDelay, 0, 30, 1), maxMines:Math.round(n(d.maxMines, 0, 1000000, 12)), fov:n(d.fov, 0.6, 2, 1), spd:n(d.spd, 0.3, 2.5, 1),
-    size:n(d.size, 0.5, 2.5, 1), hpMul:n(d.hpMul, 0.25, 5, 1), bodyMul:n(d.bodyMul, 0, 10, 1), barrels, custom:true, ...tankExtras(d)};
+    size:n(d.size, 0.5, 2.5, 1), hpMul:n(d.hpMul, 0.25, 5, 1), bodyMul:n(d.bodyMul, 0, 10, 1), spdPierce:n(d.spdPierce, 0, 10, 0), barrels, custom:true, ...tankExtras(d)};
 }
 // how a tank is obtained: shop price, a drop from killing something, tradeable or not
 function tankExtras(d){
