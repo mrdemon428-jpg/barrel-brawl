@@ -135,6 +135,8 @@ function Get-Online {
   return -1
 }
 $env:STOP_FILE = Join-Path $env:TEMP "barrel-brawl-stop-$Port"
+$env:WARN_FILE = Join-Path $env:TEMP "barrel-brawl-warn-$Port"
+$updateSeen = $null
 Remove-Item $env:STOP_FILE -ErrorAction SilentlyContinue
 $node = $null
 try {
@@ -147,7 +149,18 @@ try {
     if ($tunnel.HasExited) { Say 'The Cloudflare link dropped. Restarting to get a new one...' 'Yellow'; break }
     if ($Forever -and ((Get-Date) - $checked).TotalMinutes -ge 2) {
       $checked = Get-Date
-      if ((Test-Update) -and (Get-Online) -eq 0) { Say 'A game update is out and nobody is on. Restarting to install it...' 'Yellow'; break }
+      if (Test-Update) {
+        $online = Get-Online
+        if ($online -eq 0) { Say 'A game update is out and nobody is on. Restarting to install it...' 'Yellow'; break }
+        # people are playing: wait up to 3 minutes for a quiet moment, then warn everyone and restart a minute later
+        if (-not $updateSeen) { $updateSeen = Get-Date; Say "A game update is out. $online playing: waiting up to 3 minutes for a quiet moment..." 'Yellow' }
+        elseif (((Get-Date) - $updateSeen).TotalMinutes -ge 3) {
+          Say 'Warning everyone: restarting for the game update in 60 seconds (levels are saved)...' 'Yellow'
+          New-Item -ItemType File -Force $env:WARN_FILE | Out-Null
+          Start-Sleep -Seconds 60
+          break
+        }
+      }
     }
   }
   if ($node.HasExited) { Say "The game server stopped (code $($node.ExitCode))." 'Yellow' }

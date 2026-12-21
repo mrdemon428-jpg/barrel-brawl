@@ -1590,7 +1590,7 @@ function finishQuest(c, a, q){
 let stopping = false;
 async function shutdown(){
   if (stopping) return; stopping = true;
-  for (const c of clients) if (c.tank && c.tank.alive && c.acct && !inCombat(c)) saveRun(c, true);
+  for (const c of clients) if (c.tank && c.tank.alive && c.acct) saveRun(c, true);   // a restart is never your fault: everyone keeps their full level
   const t = setTimeout(() => process.exit(0), 8000);
   if (useKv) { const me = serverInfo(); me.seen = 0; me.players = 0; me.arenas = []; await kv(['HSET', P + 'servers', SERVER.id, JSON.stringify(me)]).catch(() => {}); }
   await flushAll();
@@ -1600,6 +1600,15 @@ async function shutdown(){
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 // home server script asks for a clean stop by creating this file (Windows has no SIGTERM)
+// ...and warns everyone a minute before an update restart (WARN_FILE)
+if (process.env.WARN_FILE) setInterval(() => {
+  if (!fs.existsSync(process.env.WARN_FILE)) return;
+  try { fs.unlinkSync(process.env.WARN_FILE); } catch (e) {}
+  for (const c of clients) {
+    c.send({t:'feed', m:'⚠ Game update! The server restarts in 60 seconds · your level is saved, just rejoin', c:'#ffd166'});
+    if (c.tank && c.tank.alive && c.acct) saveRun(c, true);
+  }
+}, 1000);
 if (process.env.STOP_FILE) setInterval(() => { if (fs.existsSync(process.env.STOP_FILE)) { try { fs.unlinkSync(process.env.STOP_FILE); } catch (e) {} shutdown(); } }, 1000);
 
 // start: load the save data first, then open the arena and the website
