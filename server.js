@@ -641,9 +641,10 @@ class Room {
     for (const c of clients) {
       if (c.room !== this || !c.tank || !c.tank.alive) continue;
       const q = c.inputQ;
-      if (q.length > 40) q.splice(0, q.length - 12);   // hopelessly behind (connection froze): skip ahead
+      if (q.length > 40) { for (const x of q.splice(0, q.length - 12)) if (x.act) { x.act(); c.actId = x.id; } }   // hopelessly behind (connection froze): skip ahead (upgrades still happen)
       // how many of this player's inputs to play this tick: normally 1, 2 to catch up after a burst, 0 if none arrived yet
-      c.tank.inputSteps = q.length > 3 ? 2 : q.length ? 1 : 0;
+      let n = 0; for (const x of q) if (!x.act) n++;
+      c.tank.inputSteps = n > 3 ? 2 : n ? 1 : 0;
     }
   }
   onDeath(v, k, killer, gems){
@@ -738,7 +739,7 @@ class Room {
       }
       const msg = {t:'s', st:Math.round(w.gameTime * 1000) / 1000, T, S, P, F, L:board, cx:Math.round(cx), cy:Math.round(cy)};
       if (me) msg.me = {u:me.uid, sc:Math.floor(me.score), st:me.stats, sp:me.spent, cls:me.cls, k:me.kills, cb:Math.max(0, Math.round((me.combatUntil - w.gameTime) * 10) / 10),
-        x:Math.round(me.x * 10) / 10, y:Math.round(me.y * 10) / 10, vx:Math.round(me.vx * 10) / 10, vy:Math.round(me.vy * 10) / 10, ack:c.ack, born:Math.round(me.born * 10) / 10, sh:me.shots || 0};
+        x:Math.round(me.x * 10) / 10, y:Math.round(me.y * 10) / 10, vx:Math.round(me.vx * 10) / 10, vy:Math.round(me.vy * 10) / 10, ack:c.ack, born:Math.round(me.born * 10) / 10, sh:me.shots || 0, ai:c.actId || 0};
       if (me && me.eMax !== undefined) { msg.me.en = Math.round(me.energy * 10) / 10; msg.me.em = me.eMax; }   // flame energy
       c.send(msg);
     }
@@ -785,6 +786,18 @@ setInterval(() => {
 // ======================================================================
 //  PLAYERS
 // ======================================================================
+// the next move from this player's queue. Stat points and upgrades sit in the queue between moves, in the
+// exact order the player did them, so the server fires with the new tank from the same shot as their screen does
+function nextIn(c){
+  const q = c.inputQ;
+  while (q.length && q[0].act) { const a = q.shift(); a.act(); c.actId = a.id; }
+  return q.shift();
+}
+function queueAct(c, id, fn){
+  id = Math.max(0, Math.floor(+id || 0));
+  if (c.inputQ.some(x => !x.act)) c.inputQ.push({act:fn, id});   // moves sent before it still waiting: do it after them
+  else { fn(); if (id) c.actId = id; }
+}
 const inCombat = c => !!(c.tank && c.tank.alive && c.room.w.gameTime < c.tank.combatUntil);
 function saveRun(c, urgent){
   if (c.room && c.room.plaza) return;   // walking around the Plaza never touches your battle run
@@ -808,7 +821,7 @@ function spawn(c, fresh, roomId, maze){
   const t = w.newTank(a.name, false, skin.base);
   t.skinId = skin.id; t.acctKey = c.acct; t.client = c; t.owned = a.tanks; t.caps = a.statCaps;
   // load this player's next input (called by the game once per input step)
-  t.nextInput = () => { const inp = c.inputQ.shift(); if (!inp) return; t.input.x = inp[1]; t.input.y = inp[2]; t.angle = inp[3]; t.firing = !!inp[4]; c.ack = inp[0]; };
+  t.nextInput = () => { const inp = nextIn(c); if (!inp) return; t.input.x = inp[1]; t.input.y = inp[2]; t.angle = inp[3]; t.firing = !!inp[4]; c.ack = inp[0]; };
   t.score = w.lvlScore(Math.max(1, Math.min(60, Math.round(w.RULES.startLevel))));
   if (run) { t.score = Math.max(t.score, +run.score || 0); t.kills = +run.kills || 0; t.born = w.gameTime - (+run.time || 0); }
   else a.games++;
@@ -1120,7 +1133,7 @@ function spawnPlaza(c){
   const skin = REF.SKIN_BY_ID[a.skin] || REF.SKIN_BY_ID.sky;
   const t = w.newTank(a.name, false, skin.base);
   t.skinId = skin.id; t.acctKey = c.acct; t.client = c; t.owned = a.tanks; t.caps = a.statCaps; t.shield = 0;
-  t.nextInput = () => { const inp = c.inputQ.shift(); if (!inp) return; t.input.x = inp[1]; t.input.y = inp[2]; t.angle = inp[3]; t.firing = false; c.ack = inp[0]; };
+  t.nextInput = () => { const inp = nextIn(c); if (!inp) return; t.input.x = inp[1]; t.input.y = inp[2]; t.angle = inp[3]; t.firing = false; c.ack = inp[0]; };
   w.setPlaza(true); w.placeTank(t); w.refreshTank(t); t.hp = t.maxHp;
   w.tanks.push(t);
   c.tank = t; c.inGame = true; c.inputQ = []; c.deathPos = null; c.local = false;
@@ -1315,12 +1328,13 @@ function handle(c, m){
       return;
     case 'stat': {
       const t = c.tank; if (!t || !t.alive || !REF.STATS.some(s => s.key === m.k)) return;
-      if (m.max) { while (c.room.w.addStat(t, m.k)); } else c.room.w.addStat(t, m.k);
+      queueAct(c, m.id, () => { if (!t.alive) return; if (m.max) { while (c.room.w.addStat(t, m.k)); } else c.room.w.addStat(t, m.k); });
       return;
     }
     case 'upg': {
       const t = c.tank; if (!t || !t.alive) return;
-      if (c.room.w.availableUpgrades(t).includes(m.c)) { c.room.w.setClass(t, m.c); c.send({t:'feed', m:`You upgraded to ${c.room.w.CLASSES[m.c].name}!`, c:'#ffd166'}); }
+      const w = c.room.w;
+      queueAct(c, m.id, () => { if (t.alive && w.availableUpgrades(t).includes(m.c)) { w.setClass(t, m.c); c.send({t:'feed', m:`You upgraded to ${w.CLASSES[m.c].name}!`, c:'#ffd166'}); } });
       return;
     }
     case 'crate': {

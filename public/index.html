@@ -1637,13 +1637,22 @@ function drawBars(g){
 function doStat(k, max){
   if (!player || !player.alive) return;
   if (localMode) { if (max) { while (addStat(player, k)); } else addStat(player, k); return; }
-  if (freePoints(player) > 0 && player.stats[k] < capOf(player, k)) send({t:'stat', k, max:!!max});
+  if (freePoints(player) > 0 && player.stats[k] < capOf(player, k)) {
+    const id = ++NET.actId;
+    NET.acts.push({id, kind:'stat', k, max:!!max});
+    if (max) { while (addStat(player, k)); } else addStat(player, k);
+    send({t:'stat', k, max:!!max, id});
+  }
 }
 function doUpgrade(u){
   SFX.upgrade();
   if (!player || !player.alive) return;
   if (localMode) { setClass(player, u); addFeed(`You upgraded to ${CLASSES[u].name}!`, '#ffd166'); return; }
-  send({t:'upg', c:u});
+  if (!availableUpgrades(player).includes(u)) return;
+  const id = ++NET.actId;
+  NET.acts.push({id, kind:'upg', u});
+  setClass(player, u); refreshTank(player);
+  send({t:'upg', c:u, id});
 }
 
 // ======================================================================
@@ -1911,7 +1920,7 @@ $('devBtn').addEventListener('click', () => openLab());
 // ======================================================================
 // how far in the past others are drawn: sized automatically from how unevenly updates arrive on YOUR connection
 const INTERP_MIN = 0.06, INTERP_MAX = 0.25;
-const NET = {ws:null, open:false, tries:0, offset:null, snaps:[], board:[], boardObj:new Map(), ents:new Map(),
+const NET = {ws:null, open:false, actId:0, acts:[], tries:0, offset:null, snaps:[], board:[], boardObj:new Map(), ents:new Map(),
   myUid:0, joined:false, seq:0, pending:[], acc:0, errX:0, errY:0, camX:CX, camY:CY, ghosts:[], ping:0, rtt:0, delay:0.1, delayTarget:0.1, lates:[], stats:{frames:0, late:0, frozen:0}, sentAt:new Map(), twins:new Map(), shotSeen:new Map(), pairStats:{n:0, sum:0, max:0}};
 function netStatus(text, ok){ const b = $('netBar'); b.textContent = text; b.classList.toggle('hidden', !text); b.classList.toggle('ok', !!ok); }
 // ONE WEBSITE FOR EVERY SERVER: the page always stays on the same link; picking a server in SERVERS only changes
@@ -2065,6 +2074,8 @@ function onNet(m){
 }
 function myColor(){ return player ? player.color : currentSkin().base; }
 // maze: bullets and mines take their owner's team colour
+// a bullet of yours flying into the enemy team's safe base
+function bulletBlocked(x, y, r){ const b = MAZE && NET.team ? baseAt(x, y, (r || 5) * 0.5) : 0; return b !== 0 && b !== NET.team; }
 function teamColorOf(uid){ const o = MAZE && NET.boardObj.get(uid); return o && o.team ? TEAM_COL[o.team] : COL.enemy; }
 // how another tank looks to me: bots and plain skins are red; fancy skins show
 function tankLook(o, skinId){
@@ -2117,14 +2128,18 @@ function applyMe(m){
     player.uid = me.u; player.skin = skin;
     if (NET.team && MAZE) { player.color = TEAM_COL[NET.team]; player.skin = null; player.mteam = NET.team; } player.acctKey = account ? account.key : null; player.caps = ACCT ? ACCT.statCaps : null; player.shield = 0; player.hpFrac = 1;
     player.x = me.x; player.y = me.y; player.vx = me.vx; player.vy = me.vy;
-    NET.pending = []; NET.errX = NET.errY = 0;
+    NET.pending = []; NET.errX = NET.errY = 0; NET.acts = [];
     cam.x = me.x; cam.y = me.y;
     playing = true; deathInfo = null;
   }
   const p = player;
+  NET.acts = NET.acts.filter(a => a.id > (me.ai || 0));
   p.score = me.sc; p.stats = me.st; p.spent = me.sp; p.kills = me.k;
-  if (p.cls !== me.cls && CLASSES[me.cls]) setClass(p, me.cls);
-  refreshTank(p);   // level, size and max health from score + stats (same maths as the server)
+  let cls = CLASSES[me.cls] ? me.cls : p.cls;
+  for (const a of NET.acts) if (a.kind === 'upg' && CLASSES[a.u]) cls = a.u;
+  if (p.cls !== cls) setClass(p, cls);
+  refreshTank(p);
+  for (const a of NET.acts) if (a.kind === 'stat') { if (a.max) { while (addStat(p, a.k)); } else addStat(p, a.k); }   // level, size and max health from score + stats (same maths as the server)
   p.combatUntil = gameTime + me.cb;
   if (me.em !== undefined) { p.energy = me.en; p.eMax = me.em; } else { p.energy = undefined; p.eMax = undefined; }
   const ta = m.mT.get(me.u);
@@ -2284,7 +2299,15 @@ function netBuild(dt){
   // looking at, which is itself drawn NET.delay in the past; push it forward by both to line up with your screen
   const rtt = NET.rtt || (NET.ping || 150) / 1000, lead = NET.delay + rtt;
   const nowS = performance.now() / 1000, wait = NET.delay + rtt + 0.35;
-  for (const g of NET.ghosts) { g.x += g.vx * dt; g.y += g.vy * dt; if (!g.twin) g.age += dt; if (MAZE && inWall(g.x, g.y, (g.r || 6) * 0.6)) g.dead = true; }
+  for (const g of NET.ghosts) {
+    // check the whole path this frame (a slow frame could jump a fast bullet right over a thin wall)
+    const n = MAZE ? Math.max(1, Math.ceil(Math.hypot(g.vx, g.vy) * dt / 30)) : 1, x0 = g.x, y0 = g.y;
+    for (let i = 1; i <= n && !g.dead; i++) {
+      g.x = x0 + g.vx * dt * i / n; g.y = y0 + g.vy * dt * i / n;
+      if (MAZE && (inWall(g.x, g.y, (g.r || 6) * 0.6) || bulletBlocked(g.x, g.y, g.r || 6))) { pushFx(g, 0.15); g.dead = true; }
+    }
+    if (!g.twin) g.age += dt;
+  }
   for (const c of s1.P) {
     const uid = c[0], b = s0.mP.get(uid), mine = c[1] === 1;
     if (!b && !mine) continue;   // brand-new bullet: wait one update so it never stands still
@@ -2299,7 +2322,15 @@ function netBuild(dt){
     if (!mine && c[5] === NET.myUid) {
       // where the server's copy really is now (it is drawn from slightly in the past otherwise)
       let vx = 0, vy = 0;
-      if (b && s1 !== s0) { const dts = s1.st - s0.st; vx = (c[2] - b[2]) / dts; vy = (c[3] - b[3]) / dts; e.x += vx * lead; e.y += vy * lead; }
+      if (b && s1 !== s0) {
+        const dts = s1.st - s0.st; vx = (c[2] - b[2]) / dts; vy = (c[3] - b[3]) / dts;
+        // push it forward to "now", but stop at a wall: it will be gone on the server by then
+        const n = MAZE ? Math.max(1, Math.ceil(Math.hypot(vx, vy) * lead / 40)) : 1;
+        let k = 1;
+        if (MAZE) for (let i = 1; i <= n; i++) { const f = i / n; if (inWall(e.x + vx * lead * f, e.y + vy * lead * f, e.r * 0.6) || bulletBlocked(e.x + vx * lead * f, e.y + vy * lead * f, e.r)) { k = (i - 1) / n; e.blocked = true; break; } }
+        e.x += vx * lead * k; e.y += vy * lead * k;
+      }
+      if (e.blocked) { const g0 = NET.twins.get(uid); if (g0 && !g0.dead) { g0.dead = true; pushFx(g0, 0.15); } NET.twins.delete(uid); continue; }
       let g = NET.twins.get(uid);
       if (!g && fresh) {
         // pair with exactly this shot (and pellet) - the server tells us the shot number
@@ -2316,7 +2347,10 @@ function netBuild(dt){
         // both sides fire the exact same path, so the instant bullet just keeps flying; it is only pulled
         // onto the server copy if they really disagree (e.g. you were bumped at the moment you fired)
         const gap = Math.hypot(e.x - g.x, e.y - g.y);
-        if (gap > 70) { const k = 1 - Math.exp(-dt * 10); g.x += (e.x - g.x) * k; g.y += (e.y - g.y) * k; if (vx || vy) { g.vx = vx; g.vy = vy; } }
+        // flying a different way (or far apart): it was the wrong guess - show the server's bullet instead of bending this one
+        const turn = (vx || vy) ? Math.abs(Math.atan2(g.vx * vy - g.vy * vx, g.vx * vx + g.vy * vy)) : 0;
+        if (gap > 220 || turn > 0.12) { g.dead = true; NET.twins.delete(uid); P.push(e); continue; }
+        if (gap > 70) { const k = 1 - Math.exp(-dt * 10); g.x += (e.x - g.x) * k; g.y += (e.y - g.y) * k; }   // same direction, just a bit off: slide over, never turn
         g.r = e.r; g.life = e.life; g.age = 0; g.seen = true;
         continue;   // drawn as the ghost below
       }
