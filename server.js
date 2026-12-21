@@ -602,13 +602,16 @@ class Room {
     if (!a) return;
     if (e && e.type === 'shape') questEvent(c, 'shapes', 1, k.cls);
     if (gems > 0) { a.gems += gems; markAcct(c.acct); c.send({t:'gem', n:gems, x:Math.round(e ? e.x : k.x), y:Math.round(e ? e.y : k.y)}); c.sendAcct(); }
-    const C = this.w.CLASSES, table = [], got = [], items = [], won = [];
+    const C = this.w.CLASSES, got = [], won = [];
     const lab = this.w.CUSTOM[src], roll = !!(lab && lab.live && lab.live.roll);   // Lab toggle: rolling animation
-    for (const key in C) {
-      const d = C[key].drop;
-      if (!d || d.from !== src || key[0] === '_') continue;
-      table.push(`${C[key].name} ${d.chance}%`); items.push({cls:key, name:C[key].name, chance:d.chance});
-      if (Math.random() * 100 >= d.chance) continue;
+    let items = [];
+    for (const key in C) { const d = C[key].drop; if (d && d.from === src && key[0] !== '_') items.push({cls:key, name:C[key].name, chance:d.chance}); }
+    items = dropOdds(items);
+    const table = items.map(it => `${it.name} ${it.chance}%`);
+    const hit = items.length ? rollOne(items) : null;
+    if (items.length) noteRoll(src, name, items, hit);
+    for (const it of hit ? [hit] : []) {
+      const key = it.cls, d = it;
       a.tanks.push(key); got.push(key);   // double ups are fine: you get another copy
       const n = a.tanks.filter(x => x === key).length;
       const msg = {t:'feed', m:`🎉 ${a.name} got the ${C[key].name} tank from ${name}!`, c:'#ffd166'};
@@ -747,8 +750,10 @@ class Room {
 }
 // Maze: 20 real players a side at most
 const MAZE_SEATS = REF.MAZE_TEAM * 2;
-function pickMaze(pref){
-  if (pref && pref.maze && pref.seats() < MAZE_SEATS) return pref;
+function pickMaze(pref, team){
+  const fits = r => r.maze && r.seats() < MAZE_SEATS && (!team || r.teamSeats()[team] < REF.MAZE_TEAM);
+  if (pref && fits(pref)) return pref;
+  for (const r of rooms) if (fits(r)) return r;
   for (const r of rooms) if (r.maze && r.seats() < MAZE_SEATS) return r;
   const r = new Room({maze:true}); rooms.push(r); console.log('Opened Maze arena', r.id); return r;
 }
@@ -798,6 +803,30 @@ function queueAct(c, id, fn){
   if (c.inputQ.some(x => !x.act)) c.inputQ.push({act:fn, id});   // moves sent before it still waiting: do it after them
   else { fn(); if (id) c.actId = id; }
 }
+// fair dice: the operating system's secure random numbers (uniform 0..1)
+const fairRandom = () => crypto.randomBytes(6).readUIntBE(0, 6) / 2 ** 48;   // 0 <= x < 1
+// ONE roll per break: each tank gets exactly its % of the 0-100 line, the rest is "nothing".
+// (if the chances add up past 100%, they are shrunk to fit and the shown odds say so)
+function dropOdds(list){
+  const total = list.reduce((t, it) => t + it.chance, 0), k = total > 100 ? 100 / total : 1;
+  return list.map(it => Object.assign({}, it, {chance:Math.round(it.chance * k * 1000) / 1000}));
+}
+function rollOne(list){
+  let x = fairRandom() * 100;
+  for (const it of list) { if (x < it.chance) return it; x -= it.chance; }
+  return null;
+}
+// real results of every drop roll, kept in the data folder: breaks and wins per tank
+const STATS_FILE = path.join(DATA_DIR, 'drop-stats.json');
+let dropStats = {}; try { dropStats = JSON.parse(fs.readFileSync(STATS_FILE, 'utf8')) || {}; } catch {}
+let statsTimer = null;
+function noteRoll(src, name, list, won){
+  const st = dropStats[src] = dropStats[src] || {name, rolls:0, wins:{}, odds:{}};
+  st.name = name; st.rolls++;
+  for (const it of list) st.odds[it.cls] = it.chance;
+  if (won) st.wins[won.cls] = (st.wins[won.cls] || 0) + 1;
+  if (!statsTimer) statsTimer = setTimeout(() => { statsTimer = null; try { fs.mkdirSync(DATA_DIR, {recursive:true}); fs.writeFileSync(STATS_FILE, JSON.stringify(dropStats)); } catch (e) { console.error('Could not save drop stats:', e.message); } }, 5000);
+}
 const inCombat = c => !!(c.tank && c.tank.alive && c.room.w.gameTime < c.tank.combatUntil);
 function saveRun(c, urgent){
   if (c.room && c.room.plaza) return;   // walking around the Plaza never touches your battle run
@@ -811,10 +840,10 @@ function removeTank(c){
   if (t && t.alive) { t.alive = false; t.dead = true; for (const m of t.mines) m.dead = true; }
   c.tank = null;
 }
-function spawn(c, fresh, roomId, maze){
+function spawn(c, fresh, roomId, maze, pickTeam){
   const a = db.accounts[c.acct]; if (!a) return;
   const want = rooms.find(r => r.id === roomId), prevRoom = c.room;
-  const room = c.room = maze || (want && want.maze) ? pickMaze(want) : pickRoom(want || c.room), w = room.w;
+  const room = c.room = maze || (want && want.maze) ? pickMaze(want, pickTeam) : pickRoom(want || c.room), w = room.w;
   if (fresh) a.run = null;
   const run = !fresh && a.run ? a.run : null;
   const skin = REF.SKIN_BY_ID[a.skin] || REF.SKIN_BY_ID.sky;
@@ -829,7 +858,8 @@ function spawn(c, fresh, roomId, maze){
   w.refreshTank(t); t.hp = t.maxHp;
   if (room.maze) {
     const n = room.teamSeats();
-    if (!(c.team && c.inGame && prevRoom === room)) c.team = n[1] <= n[2] ? 1 : 2;   // a respawn keeps your team
+    if (pickTeam) c.team = n[pickTeam] < REF.MAZE_TEAM ? pickTeam : 3 - pickTeam;   // the team you picked (the other one if yours is full of real players)
+    else if (!(c.team && c.inGame && prevRoom === room)) c.team = n[1] <= n[2] ? 1 : 2;   // a respawn keeps your team
     t.mteam = c.team; t.color = REF.TEAM_COL[c.team];
   } else c.team = 0;
   w.placeTank(t);
@@ -1267,7 +1297,7 @@ function handle(c, m){
       if (c.tank && c.tank.alive) return;
       c.local = false;
       if (m.plaza) return spawnPlaza(c);
-      if (m.maze) return spawn(c, false, 0, true);
+      if (m.maze) return spawn(c, false, 0, true, m.team === 1 || m.team === 2 ? m.team : 0);
       const r = rooms.find(x => x.id === +m.room);
       if (r && r.priv) {
         mayJoin(r, c.acct).then(ok => {
@@ -1340,7 +1370,7 @@ function handle(c, m){
     case 'crate': {
       const cr = REF.CRATES.find(x => x.id === m.id); if (!cr) return;
       if (a.gems < cr.cost) return c.send({t:'crate', ok:false, msg:`You need ${cr.cost - a.gems} more gems. Destroy tanks to earn gems (higher level = more gems)!`});
-      const prize = REF.rollCrate(cr), isNew = !a.skins.includes(prize.id);
+      const prize = REF.rollCrate(cr, fairRandom), isNew = !a.skins.includes(prize.id);
       a.gems -= cr.cost;
       if (isNew) a.skins.push(prize.id); else a.gems += REF.RARITY[prize.rarity].refund;
       markAcct(c.acct, true);
@@ -1362,6 +1392,15 @@ function handle(c, m){
     case 'tradePlayers': case 'tradeAsk': case 'tradeAnswer': case 'tradeOffer': case 'tradeLock': case 'tradeConfirm': case 'tradeCancel':
       return handleTrade(c, a, m);
     // ---- admin
+    case 'dropStats': {
+      if (!c.admin) return;
+      const id = String(m.id || '').slice(0, 44), st = dropStats[id];
+      return c.send({t:'dropStats', id, rolls:st ? st.rolls : 0, wins:st ? st.wins : {}, odds:st ? st.odds : {}});
+    }
+    case 'mazeTeams': {
+      const r = rooms.find(x => x.maze && x.seats() < MAZE_SEATS);
+      return c.send({t:'mazeTeams', n:r ? r.teamSeats() : {1:0, 2:0}, max:REF.MAZE_TEAM});
+    }
     case 'gift':
       if (!c.admin) return;
       return adminGift(c, m);

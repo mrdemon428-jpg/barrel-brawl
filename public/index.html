@@ -113,6 +113,14 @@
   .askPanel .askM{font-size:16px;font-weight:700;line-height:1.4;text-shadow:none;opacity:.95}
   .askPanel .btns button{font-size:19px;margin-top:16px}
   .askPanel button.danger{background:#e8555a}
+  .teamPick{display:flex;gap:12px;margin-top:14px}
+  #teamBox .teamPick button{flex:1;font-size:24px;font-weight:900;padding:18px 8px 14px;border-radius:12px;color:#fff;border:4px solid var(--ol);cursor:pointer}
+  #teamBox .teamPick small{display:block;font-size:13px;font-weight:700;opacity:.92;margin-top:4px}
+  #teamBox .tBlue{background:#00b2e1} #teamBox .tBlue:hover{background:#19c3f0}
+  #teamBox .tRed{background:#f14e54} #teamBox .tRed:hover{background:#ff6268}
+  #teamBox .teamPick button:disabled{opacity:.45;cursor:not-allowed}
+  .dropStats{margin:8px 0;padding:8px 10px;border-radius:10px;background:rgba(0,0,0,.18);font-size:13px;line-height:1.5}
+  .dropStats b{display:block;margin-bottom:2px}
   .askPanel button.danger:hover{background:#f06a6e}
   .plazaBtn{background:linear-gradient(135deg,#c9a35a,#ffd166 55%,#ff9f43);margin-top:10px}
   .bossStats{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0 10px}
@@ -686,6 +694,7 @@
   </div>
 </div>
 <div id="giftToast" class="giftToast hidden"></div>
+<div id="teamBox" class="askWrap hidden"><div class="askPanel"><div class="askT">🧱 PICK YOUR TEAM</div><div class="askM">Bots fill the empty seats on both sides.</div><div class="teamPick"><button id="teamBlue" class="tBlue" type="button">BLUE<small id="teamBlueN">…</small></button><button id="teamRed" class="tRed" type="button">RED<small id="teamRedN">…</small></button></div><div class="btns"><button id="teamCancel" class="alt" type="button">CANCEL</button><button id="teamAny" class="alt" type="button">ANY TEAM</button></div></div></div>
 <div id="askBox" class="askWrap hidden"><div class="askPanel"><div id="askTitle" class="askT">ARE YOU SURE?</div><div id="askText" class="askM"></div><div class="btns"><button id="askNo" class="alt" type="button">CANCEL</button><button id="askYes" type="button">YES</button></div></div></div>
 <div id="rollBox" class="rollWrap hidden"><button id="rollSkip" class="rollSkip alt" type="button">SKIP ⏩</button><div id="rollTitle" class="rollT"></div><div id="rollSub" class="rollSub"></div><div class="rollWin"><div id="rollStrip" class="rollStrip"></div><div class="rollNeedle"></div></div><div id="rollRes" class="rollRes"></div><div id="rollOdds" class="rollOdds"></div></div>
 <button id="huntBtn" class="huntBtn hidden" type="button">🤖 SPAWN BOT <small>(B)</small></button>
@@ -1760,6 +1769,7 @@ cv.addEventListener('contextmenu', e => e.preventDefault());
 window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.down = false; });
 window.addEventListener('keydown', e => {
   const tag = document.activeElement ? document.activeElement.tagName : '';
+  if (!$('teamBox').classList.contains('hidden')) { if (e.code === 'Escape') teamPicked(null); return; }
   if (!$('askBox').classList.contains('hidden')) { if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); askDone(true); } if (e.code === 'Escape') askDone(false); return; }
   if (!authEl.classList.contains('hidden')) { if (e.code === 'Enter' || e.code === 'NumpadEnter') authSubmit(); return; }
   if (!labEl.classList.contains('hidden')) return;
@@ -2068,6 +2078,24 @@ function onNet(m){
       showAuth(); $('authMsg').textContent = m.msg;
       break;
     case 'gift': onGift(m); break;
+    case 'dropStats': {
+      const box = $('dropStatsLine'); if (!box) break;
+      if (!m.rolls) { box.textContent = '📊 Real drop results: none yet (nobody has broken a published one).'; break; }
+      const rows = Object.keys(m.odds).map(k => {
+        const won = m.wins[k] || 0, exp = m.rolls * m.odds[k] / 100;
+        return el('div', null, `${(CLASSES[k] || {}).name || k} · ${m.odds[k]}% · won ${won} time${won === 1 ? '' : 's'} (expected about ${exp < 10 ? exp.toFixed(1) : Math.round(exp)}) · real rate ${(won / m.rolls * 100).toFixed(2)}%`);
+      });
+      box.replaceChildren(el('b', null, `📊 Real drop results · ${m.rolls.toLocaleString()} broken`), ...rows);
+      break;
+    }
+    case 'mazeTeams': {
+      for (const [t, id] of [[1, 'teamBlue'], [2, 'teamRed']]) {
+        const n = (m.n || {})[t] || 0, full = n >= (m.max || 20);
+        $(id + 'N').textContent = full ? 'FULL' : `${n} player${n === 1 ? '' : 's'} · ${(m.max || 20) - n} seats`;
+        $(id).disabled = full;
+      }
+      break;
+    }
     case 'giftRes': admSay(m.msg, m.ok); if (m.ok) admClear(); break;
     case 'backup': downloadBackup(m.data); break;
     case 'restored': { const f = $('fileMsg'); if (f) { f.textContent = 'Backup loaded on the server. It is live now.'; f.className = 'status ok'; } break; }
@@ -3944,17 +3972,12 @@ function rollCard(it){
 function spinTo(m, target, n, of){
   return new Promise(done => {
     const strip = $('rollStrip'), items = m.items, W = 108, COUNT = 60, AT = 50;
-    // card weights: rarer items show up less, but always show up; "nothing" cards only if you can miss
-    const pool = [];
-    for (const it of items) for (let i = 0, k = Math.max(1, Math.round(Math.sqrt(it.chance) * 2)); i < k; i++) pool.push(it);
-    const canMiss = items.every(it => it.chance < 100);
-    if (canMiss) for (let i = 0, k = Math.max(3, Math.round(pool.length * 0.6)); i < k; i++) pool.push(null);
+    // honest strip: every card is drawn with the real odds (a 2% tank is about 1 card in 50), and the card it
+    // stops on is the server's real result. No planted "near misses".
+    const pick = () => { let x = Math.random() * 100; for (const it of items) { if (x < it.chance) return it; x -= it.chance; } return null; };
     const seq = [];
-    for (let i = 0; i < COUNT; i++) seq.push(pool[Math.floor(Math.random() * pool.length)]);
+    for (let i = 0; i < COUNT; i++) seq.push(pick());
     seq[AT] = target;
-    // near miss: put the rarest thing right next to where it stops
-    const rare = items.slice().sort((x, y) => x.chance - y.chance)[0];
-    if (rare && rare !== target && Math.random() < 0.7) seq[AT + (Math.random() < 0.5 ? -1 : 1)] = rare;
     strip.replaceChildren(...seq.map(rollCard));
     const winW = strip.parentNode.clientWidth;
     const end = AT * W + 50 - winW / 2 + (Math.random() - 0.5) * 70;   // land somewhere on the card, not dead centre
@@ -3990,7 +4013,7 @@ async function nextRoll(){
   rolling = {skipped:false, skip:() => {}};
   const box = $('rollBox'); box.classList.remove('hidden', 'out');
   $('rollTitle').textContent = '📦 ' + m.from.toUpperCase();
-  $('rollSub').textContent = m.preview ? 'Preview roll (nothing is given)' : 'Rolling for everything inside…';
+  $('rollSub').textContent = (m.preview ? 'Preview roll (nothing is given) · ' : '') + 'One roll · each tank has exactly the chance shown';
   $('rollOdds').replaceChildren(...m.items.slice().sort((x, y) => y.chance - x.chance).map(it => { const s = el('span', null, `${it.name} ${it.chance}%`); s.style.setProperty('--rc', rarityCol(it.chance)); return s; }));
   const targets = m.won.length ? m.won : [null];
   for (let i = 0; i < targets.length; i++) {
@@ -4238,6 +4261,8 @@ function renderWorldEditor(kind){
     el('button', {class:'grey', onclick:() => { const nid = 'c_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); CUSTOM[nid] = {kind, def:Object.assign(JSON.parse(JSON.stringify(d)), {name:(d.name + ' 2').slice(0, 20)}), live:null, author:account ? account.name : '', updated:Date.now()}; labWSel[kind] = nid; saveCustom(); renderList(); renderEditor(); }}, 'Duplicate'),
     el('button', {class:'red', onclick:async () => { if (!(await askConfirm(`Delete "${d.name}" for good?`, {ok:'DELETE', danger:true}))) return; const wasLive = !!c.live; delete CUSTOM[id]; labWSel[kind] = null; saveCustom(); if (wasLive) rebuildTree(); pickWorldSel(kind); renderList(); renderEditor(); }}, 'Delete')));
   E.append(el('div', {id:'labStatusLine', class:'status'}));
+  E.append(el('div', {id:'dropStatsLine', class:'dropStats'}, NET.open ? 'Loading real drop results…' : ''));
+  if (NET.open) send({t:'dropStats', id});
   E.append(el('div', {class:'sec'}, 'LOOK'));
   const col = el('input', {type:'color', value:/^#[0-9a-f]{6}$/i.test(d.color) ? d.color : '#7ee08a'});
   col.addEventListener('input', () => { d.color = col.value; onWEdit(false); });
@@ -4255,8 +4280,11 @@ function renderWorldEditor(kind){
       for (const k in CLASSES) { const dr = CLASSES[k].drop; if (dr && dr.from === id && k[0] !== '_') items.push({cls:k, name:CLASSES[k].name, chance:dr.chance}); }
       for (const k in CUSTOM) { const t = CUSTOM[k], dr = t && !t.kind && t.def && t.def.drop; if (dr && dr.from === id && !items.some(x => x.cls === k)) items.push({cls:k, name:t.def.name, chance:+dr.chance || 0}); }
       if (!items.length) { $('labStatusLine').textContent = 'No tanks drop from this yet: set one up in a tank UPGRADE PATH.'; return; }
-      const won = items.filter(it => Math.random() * 100 < it.chance).sort((x, y) => x.chance - y.chance);
-      queueRoll({from:d.name || 'Food', items, won, preview:true});
+      const tot = items.reduce((t, it) => t + it.chance, 0), sc = tot > 100 ? 100 / tot : 1;
+      for (const it of items) it.chance = Math.round(it.chance * sc * 1000) / 1000;
+      let x = Math.random() * 100, hit = null;
+      for (const it of items) { if (x < it.chance) { hit = it; break; } x -= it.chance; }
+      queueRoll({from:d.name || 'Food', items, won:hit ? [hit] : [], preview:true});
     }}, '▶ Preview the roll')));
     renderFoodLook(E, d);
   }
@@ -4574,8 +4602,20 @@ function drawPlazaHud(g){
 }
 $('mazeBtn').addEventListener('click', () => {
   if (!account || !NET.open) return;
-  startNet({t:'play', maze:true});
+  $('teamBlueN').textContent = $('teamRedN').textContent = '…';
+  $('teamBlue').disabled = $('teamRed').disabled = false;
+  $('teamBox').classList.remove('hidden');
+  send({t:'mazeTeams'});
 });
+function teamPicked(team){
+  $('teamBox').classList.add('hidden');
+  if (team !== null) startNet({t:'play', maze:true, team});
+}
+$('teamBlue').addEventListener('click', () => teamPicked(1));
+$('teamRed').addEventListener('click', () => teamPicked(2));
+$('teamAny').addEventListener('click', () => teamPicked(0));
+$('teamCancel').addEventListener('click', () => teamPicked(null));
+$('teamBox').addEventListener('click', e => { if (e.target === $('teamBox')) teamPicked(null); });
 $('plazaBtn').addEventListener('click', () => {
   if (!account) return;
   if (!NET.open) return;

@@ -1689,11 +1689,12 @@ const CRATES = [
   {id:'premium', name:'Premium Crate',   cost:180, color:'#b05cff', odds:{rare:55, epic:33, legendary:11, mythic:1}},
   {id:'legend',  name:'Legendary Crate', cost:450, color:'#ffb42e', odds:{epic:50, legendary:42, mythic:8}},
 ];
-function rollCrate(cr){
-  let x = Math.random() * 100, rar = Object.keys(cr.odds)[0];
+function rollCrate(cr, rnd){
+  rnd = rnd || Math.random;
+  let x = rnd() * 100, rar = Object.keys(cr.odds)[0];
   for (const k in cr.odds) { if (x < cr.odds[k]) { rar = k; break; } x -= cr.odds[k]; }
   const pool = SKINS.filter(s => s.rarity === rar);
-  return pool[Math.floor(Math.random() * pool.length)];
+  return pool[Math.floor(rnd() * pool.length)];
 }
 // ======================================================================
 //  CUSTOM TANKS  (made in Tank Lab; "live" copy is what the game uses)
