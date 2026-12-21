@@ -39,6 +39,7 @@ const MAX_MSG = 4 * 1024 * 1024;   // biggest message accepted (Lab uploads)
 const CORE_SRC = fs.readFileSync(path.join(PUB, 'core.js'), 'utf8');
 // which version of the game this server runs (the website checks it before playing here from another server's page)
 // (line endings ignored: Windows PCs store the same files with CRLF)
+const ASSET_V = crypto.createHash('sha1').update(CORE_SRC).update(fs.readFileSync(path.join(PUB, 'site.js'))).digest('hex').slice(0, 10);   // changes whenever core.js or site.js change
 const BUILD = crypto.createHash('sha1').update(CORE_SRC.replace(/\r\n/g, '\n')).update(fs.readFileSync(path.join(PUB, 'index.html'), 'utf8').replace(/\r\n/g, '\n')).digest('hex').slice(0, 12);
 const makeWorld = () => new Function(CORE_SRC + '\n;return coreApi();')();
 const REF = makeWorld();           // used for data checks (skins, crates, rules)
@@ -516,7 +517,8 @@ function siteRoute(req, res, url){
   if (url === '/' || url === '/index.html' || url === '/play') {
     if (!gameHtml) {
       const raw = fs.readFileSync(path.join(PUB, 'index.html'), 'utf8');
-      gameHtml = raw.replace('<title>Barrel Brawl</title>', () => SITE.gameHead(S)).replace('<canvas id="c"></canvas>', () => SITE.gameNoscript(S) + '\n<canvas id="c"></canvas>');
+      gameHtml = raw.replace('<script src="site.js"></script>', () => '<script src="site.js?v=' + ASSET_V + '"></script>').replace('<script src="core.js"></script>', () => '<script src="core.js?v=' + ASSET_V + '"></script>')   // a new version = a new address, so no browser or Cloudflare can serve an old copy
+        .replace('<title>Barrel Brawl</title>', () => SITE.gameHead(S)).replace('<canvas id="c"></canvas>', () => SITE.gameNoscript(S) + '\n<canvas id="c"></canvas>');
     }
     sendPage(req, res, 200, H, gameHtml); return true;
   }
