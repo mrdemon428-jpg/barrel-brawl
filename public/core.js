@@ -99,7 +99,12 @@ Object.assign(RULES, cleanRules({}));
 // a point every level to 28, then every 3rd level forever (until every stat is maxed)
 // stat points: one every level up to 28, then one every 4 levels, reaching 45 at Lvl 100, and never more than 45
 const MAX_POINTS = 45;
-function pointsAt(l, cap){ const p = Math.min(l, 28) - 1 + Math.max(0, Math.floor((l - 28) / 4)); return Math.max(0, Math.min(p, MAX_POINTS, cap === undefined ? 8 * MAXSTAT : cap)); }
+// bonus points past the normal 45: the 46th at Lvl 110, 47th at 125, 48th at 150
+const BONUS_POINT_LVLS = [110, 125, 150];
+function pointsAt(l, cap){
+  const p = Math.min(Math.min(l, 28) - 1 + Math.max(0, Math.floor((l - 28) / 4)), MAX_POINTS) + BONUS_POINT_LVLS.filter(b => l >= b).length;
+  return Math.max(0, Math.min(p, cap === undefined ? 8 * MAXSTAT : cap));
+}
 // stat caps: 7 for everyone; each stat can be raised further with coins (7>8: 49, 8>9: 99, 9>10: 299, 10>11: 799 ...)
 const STAT_CAP_MAX = 30;
 const STAT_CAP_COST = [49, 99, 299, 799, 1999, 4999, 9999, 24999, 49999, 99999];
