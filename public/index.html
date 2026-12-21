@@ -804,7 +804,7 @@ let autoFire = false, autoSpin = false;
 let deathInfo = null, bestScore = 0;
 let spectate = null, spectateT = 0;
 let playerName = 'You';
-let feed = [], gemFx = [];
+let feed = [], gemFx = [], killTags = [];
 // localMode: Sandbox / Test drive run right here in the browser; otherwise you play on the server
 let localMode = false;
 const cam = { x:CX, y:CY, zoom:1 };
@@ -1306,9 +1306,9 @@ function draw(){
   }
 
   // gem pickups float up from kills
-  gemFx = gemFx.filter(e => gameTime - e.t < 1.8);
+  gemFx = gemFx.filter(e => gameTime - e.t < 0.55);
   for (const e of gemFx) {
-    const k = (gameTime - e.t) / 1.8, y = e.y - 40 - k * 90;
+    const k = (gameTime - e.t) / 0.55, y = e.y - 40 - k * 50;
     g.globalAlpha = Math.min(1, (1 - k) * 2.5);
     const s = 34 * (1 + 0.4 * Math.max(0, 0.2 - k) * 5);
     drawGem(g, e.x - 26, y, s);
@@ -1483,8 +1483,12 @@ function drawMazeFloor(g){
   g.fillStyle = 'rgba(205,207,212,.85)'; g.fillRect(m0, m0, mw, mw);   // the middle zone: no man's land
   g.strokeStyle = 'rgba(120,124,135,.5)'; g.lineWidth = 10; g.strokeRect(m0, m0, mw, mw);
   // team bases
-  g.fillStyle = 'rgba(0,178,225,.25)'; g.fillRect(0, b0, C * 2, bh);
-  g.fillStyle = 'rgba(241,78,84,.25)'; g.fillRect(WORLD - C * 2, b0, C * 2, bh);
+  for (const tm of [1, 2]) {
+    const b = baseRect(tm), x0 = Math.max(0, b.x), x1 = Math.min(WORLD, b.x + b.w);
+    g.fillStyle = tm === 1 ? 'rgba(0,178,225,.3)' : 'rgba(241,78,84,.3)'; g.fillRect(x0, b.y, x1 - x0, b.h);
+    g.strokeStyle = TEAM_COL[tm]; g.lineWidth = 14; g.setLineDash([60, 30]); g.strokeRect(x0, b.y, x1 - x0, b.h); g.setLineDash([]);
+    txt(g, (tm === 1 ? 'BLUE' : 'RED') + ' BASE · SAFE ZONE', (x0 + x1) / 2, b.y + 60, 40, TEAM_COL[tm]);
+  }
 }
 function drawMazeWalls(g, vis){
   g.fillStyle = '#b4b8bf'; g.strokeStyle = '#8b9098'; g.lineWidth = 6;
@@ -1592,6 +1596,28 @@ function drawUpgrades(g){
     hudRects.push({x, y, w:S, h:S, act:() => doUpgrade(u)});
   });
 }
+// bottom middle: what your last kills gave you ("+1,234 EXP · +5 gems"), gone after a few seconds
+function drawKillTags(g, top){
+  const now = performance.now() / 1000;
+  killTags = killTags.filter(k => now - k.t < 2.6);
+  let y = top;
+  for (let i = killTags.length - 1; i >= 0; i--) {
+    const k = killTags[i], age = now - k.t, a = Math.min(1, (2.6 - age) / 0.4), pop = 1 + Math.max(0, 0.12 - age) * 2.5;
+    const xpT = '+' + Math.floor(k.xp).toLocaleString() + ' EXP', gemT = k.gems ? '+' + k.gems : '', who = (k.boss ? '👑 ' : '💀 ') + k.name;
+    g.font = `bold 16px ${FONT}`;
+    const w1 = g.measureText(who).width, w2 = g.measureText(xpT).width, w3 = gemT ? g.measureText(gemT).width + 30 : 0, w = (w1 + w2 + w3 + 54) * pop, h = 30 * pop;
+    g.globalAlpha = a;
+    rrect(g, W / 2 - w / 2, y - h, w, h, h / 2); g.fillStyle = 'rgba(30,34,40,.82)'; g.fill();
+    g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 2; g.stroke();
+    let x = W / 2 - w / 2 + 16 * pop;
+    const cy = y - h / 2;
+    txt(g, who, x, cy, 16 * pop, '#ffffff', 'left'); x += (w1 + 14) * pop;
+    txt(g, xpT, x, cy, 16 * pop, '#f2d75e', 'left'); x += (w2 + 14) * pop;
+    if (gemT) { drawGem(g, x + 9 * pop, cy, 20 * pop); txt(g, gemT, x + 22 * pop, cy, 16 * pop, '#5fe3ff', 'left'); }
+    g.globalAlpha = 1;
+    y -= h + 6;
+  }
+}
 function drawBars(g){
   const bw = Math.min(440, W * 0.46), bx = W / 2 - bw / 2, by = H - 64;
   txt(g, player.name, W / 2, by - 24, 32, '#ffffff');
@@ -1604,6 +1630,7 @@ function drawBars(g){
   rrect(g, bx, by + 24, bw, 24, 12); g.fillStyle = '#4a4e55'; g.fill();
   rrect(g, bx + 2, by + 26, Math.max(20, (bw - 4) * clamp(prog, 0, 1)), 20, 10); g.fillStyle = '#f2d75e'; g.fill();
   txt(g, `Lvl ${L} ${CLASSES[player.cls].name}`, W / 2, by + 36.5, 15, '#fff');
+  drawKillTags(g, by - 84);
 }
 
 // stat points and tank upgrades: online they go to the server (it owns your tank)
@@ -2005,6 +2032,7 @@ function onNet(m){
     case 's': onSnap(m); break;
     case 'feed': addFeed(m.m, m.c); break;
     case 'gem': gemFx.push({x:m.x, y:m.y, n:m.n, t:gameTime}); SFX.gem(); break;
+    case 'killTag': killTags.push({name:m.name, xp:m.xp || 0, gems:m.gems || 0, boss:m.boss, t:performance.now() / 1000}); if (killTags.length > 3) killTags.shift(); break;
     case 'questDone': SFX.quest(); onGift({note:'🏆 Quest complete: ' + m.name, text:m.reward || 'Well done!'}); break;
     case 'dead': if (playing && !localMode) showNetDeath(m.info); break;
     case 'left':
@@ -4734,13 +4762,14 @@ const SFX = {
   },
   pop(){ if (this.ok('pop', 0.05)) tone({f:620 + Math.random() * 80, f2:980, dur:0.08, type:'triangle', vol:0.13, slide:0.05}); },
   hit(){ if (this.ok('hit', 0.12)) { tone({f:150, f2:60, dur:0.14, type:'square', vol:0.12, lp:900}); noise({dur:0.08, f:700, vol:0.12}); } },
-  kill(){
-    if (!this.ok('kill', 0.1)) return;
-    noise({dur:0.35, f:1800, f2:120, vol:0.3});
-    tone({f:110, f2:45, dur:0.35, type:'sine', vol:0.35});
+  kill(){   // crisp: a sharp snap, then two bright pings
+    if (!this.ok('kill', 0.08)) return;
     const t = AU.ctx.currentTime;
-    tone({f:660, dur:0.12, type:'square', vol:0.08, lp:3000, at:t + 0.05});
-    tone({f:990, dur:0.18, type:'square', vol:0.08, lp:3000, at:t + 0.13});
+    noise({dur:0.035, f:5200, ft:'highpass', q:0.9, vol:0.32, atk:0.001});
+    tone({f:180, f2:70, dur:0.09, type:'sine', vol:0.3});
+    tone({f:1760, dur:0.07, type:'sine', vol:0.17, at:t + 0.02});
+    tone({f:2637, dur:0.16, type:'sine', vol:0.15, at:t + 0.07});
+    tone({f:5274, dur:0.05, type:'sine', vol:0.04, at:t + 0.07});
   },
   boom(){ if (this.ok('boom', 0.2)) { noise({dur:0.9, f:1200, f2:60, vol:0.4}); tone({f:90, f2:30, dur:0.8, type:'sine', vol:0.45}); } },
   level(){

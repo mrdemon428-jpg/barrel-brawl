@@ -350,6 +350,24 @@ function buildMaze(seed){
   return {seed, walls, open, grid, flow:new Map()};
 }
 function setMaze(seed){ MAZE = seed ? buildMaze(seed) : null; }
+// team bases are safe zones: the other team's tanks can't get in, and their bullets stop at the edge
+function baseRect(team){
+  const C = MAZE_CELL, y = MZ_BASE0 * C, h = (MZ_BASE1 - MZ_BASE0 + 1) * C, w = C * 2 - MAZE_WALL / 2;
+  return team === 1 ? {x:-200, y, w:w + 200, h} : {x:WORLD - w, y, w:w + 200, h};
+}
+// which base (1 or 2) a circle touches, 0 if none
+function baseAt(x, y, r){
+  if (!MAZE) return 0;
+  for (const tm of [1, 2]) { const b = baseRect(tm), cx = clamp(x, b.x, b.x + b.w), cy = clamp(y, b.y, b.y + b.h); if ((x - cx) ** 2 + (y - cy) ** 2 < r * r) return tm; }
+  return 0;
+}
+// keep a tank (or mine) out of the enemy base
+function basePush(e, bounce){
+  if (!MAZE) return false;
+  let hit = false;
+  for (const tm of [1, 2]) if (e.mteam !== tm) { if (rectPush(e, baseRect(tm), bounce)) hit = true; }
+  return hit;
+}
 function setMazeHumans(b, r){ mazeHumans = {1:b | 0, 2:r | 0}; }
 const mzCell = v => clamp(Math.floor(v / MAZE_CELL), 0, MAZE_N - 1);
 // walls near a circle at (x, y) with radius r
@@ -368,10 +386,15 @@ function inWall(x, y, r){
 // push a circle out of the walls (and stop it moving into them). Returns true if it touched one.
 function wallPush(e, bounce){
   let hit = false;
-  for (let pass = 0; pass < 2; pass++) wallsNear(e.x, e.y, e.r, w => {
+  for (let pass = 0; pass < 2; pass++) wallsNear(e.x, e.y, e.r, w => { if (rectPush(e, w, bounce)) hit = true; });
+  return hit;
+}
+function rectPush(e, w, bounce){
+  let hit = false;
+  {
     const cx = clamp(e.x, w.x, w.x + w.w), cy = clamp(e.y, w.y, w.y + w.h);
     let dx = e.x - cx, dy = e.y - cy, d2 = dx * dx + dy * dy;
-    if (d2 >= e.r * e.r) return;
+    if (d2 >= e.r * e.r) return false;
     hit = true;
     let d = Math.sqrt(d2), nx, ny;
     if (d < 0.01) {   // centre inside the wall: leave by the nearest side
@@ -382,7 +405,7 @@ function wallPush(e, bounce){
     const push = e.r - d; e.x += nx * push; e.y += ny * push;
     const vn = e.vx * nx + e.vy * ny;
     if (vn < 0) { const k = bounce ? 2 : 1; e.vx -= vn * nx * k; e.vy -= vn * ny * k; }
-  });
+  }
   return hit;
 }
 // can you see (and shoot) from one point to another without a wall in the way?
@@ -431,11 +454,15 @@ function mazeSpot(side, r){
     if (side === 'base1' || side === 'base2') { x = rnd(C * 0.35, C * 1.65); y = rnd(C * (MZ_BASE0 + 0.3), C * (MZ_BASE1 + 0.7)); if (side === 'base2') x = WORLD - x; }
     else if (side === 'mid') { x = rnd(C * MZ_MID0, C * (MZ_MID1 + 1)); y = rnd(C * MZ_MID0, C * (MZ_MID1 + 1)); }
     else { x = rnd(150, WORLD / 2 - 150); y = rnd(150, WORLD - 150); if (side === 2) x = WORLD - x; else if (!side && Math.random() < 0.5) x = WORLD - x; }
-    if (!inWall(x, y, (r || 30) + 20)) return {x, y};
+    if (!inWall(x, y, (r || 30) + 20) && (String(side).startsWith('base') || !baseAt(x, y, (r || 30) + 40))) return {x, y};
   }
   return {x:CX, y:CY};
 }
 const sameTeam = (a, b) => !!(a.mteam && a.mteam === b.mteam);
+// a shot that has flown into a base it doesn't belong to
+const enemyBase = p => { const b = baseAt(p.x, p.y, (p.r || 5) * 0.5); return b !== 0 && b !== p.mteam; };
+// a tank sitting in its own base can't be reached: bots don't bother with it
+const safeInBase = e => MAZE && e.mteam && baseAt(e.x, e.y, 1) === e.mteam;
 const botTarget = () => noBots ? 0 : Math.max(0, BOT_FILL - humanSlots);
 // level you come back at after dying (e.g. 40% kept: Lvl 50 -> Lvl 20)
 const keptLevel = L => Math.max(1, Math.round(L * RULES.keepLevels / 100));
@@ -1009,7 +1036,7 @@ function botDecide(t){
   const prevTarget = ai.target;
   let best = null, bestS = -1e9, danger = null, dangerS = 0, nd = 1e9, gang = 0;
   for (const e of tanks) {
-    if (e === t || !e.alive || (t.boss && e.boss) || sameTeam(t, e)) continue;
+    if (e === t || !e.alive || (t.boss && e.boss) || sameTeam(t, e) || safeInBase(e)) continue;
     const d = Math.hypot(e.x - t.x, e.y - t.y);
     if (d > view) continue;
     const eP = power(e);
@@ -1039,7 +1066,7 @@ function botDecide(t){
     if (canHunt) {
       let prey = null, ps = -1e9;
       for (const e of tanks) {
-        if (e === t || !e.alive || e.shield > 0 || sameTeam(t, e)) continue;
+        if (e === t || !e.alive || e.shield > 0 || sameTeam(t, e) || safeInBase(e)) continue;
         const ratio = myP / power(e);
         if (ratio < 0.8 && e !== prevTarget) continue;
         // don't cross the map to bully fresh spawns (still fights them if they meet)
@@ -1358,7 +1385,7 @@ function moveStep(t, ix, iy, dt){
   if (t.y < lo + t.r) { t.y = lo + t.r; if (t.vy < 0) t.vy = 0; }
   if (t.x > hi - t.r) { t.x = hi - t.r; if (t.vx > 0) t.vx = 0; }
   if (t.y > hi - t.r) { t.y = hi - t.r; if (t.vy > 0) t.vy = 0; }
-  if (MAZE) wallPush(t);
+  if (MAZE) { wallPush(t); basePush(t); }
 }
 function updateTank(t, dt){
   refreshTank(t);
@@ -1406,12 +1433,12 @@ function updateProjs(dt){
     if (p.type === 'bullet') {
       p.x += p.vx * dt; p.y += p.vy * dt;
       p.age += dt;
-      if (p.age >= p.life || (MAZE && inWall(p.x, p.y, p.r * 0.6))) kill(p, null);
+      if (p.age >= p.life || (MAZE && (inWall(p.x, p.y, p.r * 0.6) || enemyBase(p)))) kill(p, null);
     } else {
       p.vx *= p.fric; p.vy *= p.fric;
       p.x = clamp(p.x + p.vx * dt, p.r, WORLD - p.r);
       p.y = clamp(p.y + p.vy * dt, p.r, WORLD - p.r);
-      if (MAZE) wallPush(p, true);
+      if (MAZE) { wallPush(p, true); basePush(p, true); }
       p.age += dt;
       p.rot += dt * (0.4 + Math.hypot(p.vx, p.vy) * 0.01);
       if (p.age >= p.life) kill(p, null);
@@ -1425,7 +1452,7 @@ function updateFlames(dt){
     f.x += f.vx * dt; f.y += f.vy * dt;
     f.age += dt;
     f.r = f.r0 * (1 + 1.7 * f.age / f.maxLife);
-    if (f.age >= f.maxLife || (MAZE && inWall(f.x, f.y, f.r * 0.4))) { f.dead = true; continue; }
+    if (f.age >= f.maxLife || (MAZE && (inWall(f.x, f.y, f.r * 0.4) || enemyBase(f)))) { f.dead = true; continue; }
     const hr = f.r * 0.85;
     gQuery(f.x, f.y, hr, e => {
       if (e.dead || teamOf(e) === teamOf(f)) return;
@@ -1886,7 +1913,7 @@ function coreApi(){
     get gameTime(){ return gameTime; }, get humanSlots(){ return humanSlots; }, set humanSlots(v){ humanSlots = v; }, get noBots(){ return noBots; }, set noBots(v){ noBots = !!v; }, keptLevel,
     update, moveStep, initWorld, resetWorld, newTank, placeTank, setClass, refreshTank, addStat, freePoints, availableUpgrades, canUseClass,
     lvlScore, levelFor, viewRange, applyRules, cleanRules, setCustom, cleanCustom, publicCustom, rollCrate, pointsAt, effLvl,
-    BOSSES, makeBoss, makeHunter, sourceName, compileFood, capCost, capOf, maxZoomOut, STAT_CAP_MAX, ZOOM_IN_MAX, setPlaza, get plaza(){ return PLAZA; }, botQueueLen:() => botQueue.length, PLAZA_HALF, CX, CY, setMaze, setMazeHumans, get maze(){ return MAZE; }, MAZE_TEAM, TEAM_COL, TEAM_NAME, looksSniper, inWall,
+    BOSSES, makeBoss, makeHunter, sourceName, compileFood, capCost, capOf, maxZoomOut, STAT_CAP_MAX, ZOOM_IN_MAX, setPlaza, get plaza(){ return PLAZA; }, botQueueLen:() => botQueue.length, PLAZA_HALF, CX, CY, setMaze, setMazeHumans, get maze(){ return MAZE; }, baseAt, baseRect, MAZE_TEAM, TEAM_COL, TEAM_NAME, looksSniper, inWall,
     skinValue, tankValue, get CUSTOM(){ return CUSTOM; }, hasFlame, energyMax, flameEnergy, PARENT,
   };
 }

@@ -650,6 +650,8 @@ class Room {
     const kc = k && k.client;
     if (kc) {
       if (v.boss) questEvent(kc, 'bosses', 1, k.cls); else questEvent(kc, 'kills', 1, k.cls);
+      const R = this.w.RULES, xp = k.boss ? 0 : v.boss ? Math.floor(v.boss.xp * R.xpMul) : Math.floor((v.score + 20) * R.xpMul);
+      kc.send({t:'killTag', name:v.name, xp, gems:gems > 0 ? gems : 0, boss:!!v.boss});
       kc.send({t:'feed', m:`You destroyed ${v.name}!`, c:'#2ea8e6'});
       const a = kc.acct && db.accounts[kc.acct];
       if (a && gems > 0) {
