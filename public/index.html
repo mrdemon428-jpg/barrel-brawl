@@ -788,6 +788,7 @@ const IS_TOUCH = (window.matchMedia && matchMedia('(pointer: coarse)').matches) 
 let UIS = 1;   // HUD scale (smaller on small screens)
 const shadeCache = {};
 function dark(hex){
+  if (typeof hex !== 'string' || hex[0] !== '#') return '#555';   // no colour yet: never crash the drawing
   if (shadeCache[hex]) return shadeCache[hex];
   const n = parseInt(hex.slice(1), 16);
   const f = 0.74;
@@ -2166,7 +2167,7 @@ function applyMe(m){
 function myTankGone(){
   player.alive = false;
   // your bullets die with your tank (the server removes its copies at the same moment)
-  for (const g of NET.ghosts) if (!g.dead) { g.dead = true; pushFx(g, 0.15); }
+  for (const g of NET.ghosts) if (!g.dead) { g.dead = true; if (!g.popped) pushFx(g, 0.15); }
   NET.ghosts = []; NET.twins.clear();
   pushFx(player, 0.35);
   deathInfo = {x:player.x, y:player.y};
@@ -2207,7 +2208,8 @@ function predictFire(firing){
       const lat = n > 1 ? (Rn() * 2 - 1) * b.w * r * 0.3 : 0;
       const lifeK = n > 1 ? 0.85 + Rn() * 0.25 : 1;
       NET.ghosts.push({type:'bullet', ghost:true, x:mx + px * lat, y:my + py * lat, vx:Math.cos(a) * sp, vy:Math.sin(a) * sp, r:br,
-        life:BULLET_LIFE * RULES.bulletRange * b.life * m.life * lifeK, age:0, born:now, twin:0, shot:shotNo, k});
+        life:BULLET_LIFE * RULES.bulletRange * b.life * m.life * lifeK, age:0, born:now, twin:0, shot:shotNo, k, color:myColor(),
+        hp:6 * b.pen * m.pen * (1 + ((CLASSES[p.cls] || {}).spdPierce || 0) * (m.bspd - 1)), dmg:3.5 * b.dmg * m.dmg * RULES.dmgMul, hits:null, popped:0});
     }
   });
   if (NET.ghosts.length > 300) NET.ghosts.splice(0, NET.ghosts.length - 300);
@@ -2304,9 +2306,21 @@ function netBuild(dt){
     const n = MAZE ? Math.max(1, Math.ceil(Math.hypot(g.vx, g.vy) * dt / 30)) : 1, x0 = g.x, y0 = g.y;
     for (let i = 1; i <= n && !g.dead; i++) {
       g.x = x0 + g.vx * dt * i / n; g.y = y0 + g.vy * dt * i / n;
-      if (MAZE && (inWall(g.x, g.y, (g.r || 6) * 0.6) || bulletBlocked(g.x, g.y, g.r || 6))) { pushFx(g, 0.15); g.dead = true; }
+      if (MAZE && (inWall(g.x, g.y, (g.r || 6) * 0.6) || bulletBlocked(g.x, g.y, g.r || 6))) { if (!g.popped) pushFx(g, 0.15); g.dead = true; }
     }
     if (!g.twin) g.age += dt;
+    if (g.dead || g.popped || !(g.hp > 0)) continue;
+    for (const sh of S) {
+      const d = SHAPE[sh.kind], rr = g.r + sh.r;
+      if (!d || Math.abs(sh.x - g.x) > rr || Math.abs(sh.y - g.y) > rr || (sh.x - g.x) ** 2 + (sh.y - g.y) ** 2 > rr * rr) continue;
+      if (!g.hits) g.hits = new Set();
+      if (g.hits.has(sh.uid)) continue;
+      g.hits.add(sh.uid);
+      // both hit each other every tick until one breaks: does the food break first?
+      const ticks = Math.ceil(Math.max(0.01, d.hp * (sh.hpFrac ?? 1)) / Math.max(0.01, g.dmg));
+      g.hp -= d.contact * ticks;
+      if (g.hp <= 0) { g.popped = nowS; pushFx(g, 0.15); break; }
+    }
   }
   for (const c of s1.P) {
     const uid = c[0], b = s0.mP.get(uid), mine = c[1] === 1;
@@ -2330,7 +2344,7 @@ function netBuild(dt){
         if (MAZE) for (let i = 1; i <= n; i++) { const f = i / n; if (inWall(e.x + vx * lead * f, e.y + vy * lead * f, e.r * 0.6) || bulletBlocked(e.x + vx * lead * f, e.y + vy * lead * f, e.r)) { k = (i - 1) / n; e.blocked = true; break; } }
         e.x += vx * lead * k; e.y += vy * lead * k;
       }
-      if (e.blocked) { const g0 = NET.twins.get(uid); if (g0 && !g0.dead) { g0.dead = true; pushFx(g0, 0.15); } NET.twins.delete(uid); continue; }
+      if (e.blocked) { const g0 = NET.twins.get(uid); if (g0 && !g0.dead) { g0.dead = true; if (!g0.popped) pushFx(g0, 0.15); } NET.twins.delete(uid); continue; }
       let g = NET.twins.get(uid);
       if (!g && fresh) {
         // pair with exactly this shot (and pellet) - the server tells us the shot number
@@ -2350,7 +2364,10 @@ function netBuild(dt){
         // flying a different way (or far apart): it was the wrong guess - show the server's bullet instead of bending this one
         const turn = (vx || vy) ? Math.abs(Math.atan2(g.vx * vy - g.vy * vx, g.vx * vx + g.vy * vy)) : 0;
         if (gap > 220 || turn > 0.12) { g.dead = true; NET.twins.delete(uid); P.push(e); continue; }
-        if (gap > 70) { const k = 1 - Math.exp(-dt * 10); g.x += (e.x - g.x) * k; g.y += (e.y - g.y) * k; }   // same direction, just a bit off: slide over, never turn
+        // the server spot jitters a little every update (network timing): average it, then glide over the steady part
+        g.ox = g.ox === undefined ? e.x - g.x : g.ox * 0.85 + (e.x - g.x) * 0.15;
+        g.oy = g.oy === undefined ? e.y - g.y : g.oy * 0.85 + (e.y - g.y) * 0.15;
+        if (Math.hypot(g.ox, g.oy) > 40) { const k = 1 - Math.exp(-dt * 3), mx2 = g.ox * k, my2 = g.oy * k; g.x += mx2; g.y += my2; g.ox -= mx2; g.oy -= my2; }
         g.r = e.r; g.life = e.life; g.age = 0; g.seen = true;
         continue;   // drawn as the ghost below
       }
@@ -2358,9 +2375,17 @@ function netBuild(dt){
     P.push(e);
   }
   // drop ghosts whose server copy has gone (it hit something) or that never got one
-  for (const [uid, g] of NET.twins) if (!seen.has(uid) || g.dead) { if (!g.dead) { g.dead = true; pushFx(g, 0.15); } NET.twins.delete(uid); }
+  for (const [uid, g] of NET.twins) if (!seen.has(uid) || g.dead) { if (!g.dead) { g.dead = true; if (!g.popped) pushFx(g, 0.15); } NET.twins.delete(uid); }
   NET.ghosts = NET.ghosts.filter(g => !g.dead && (g.twin ? true : g.age < g.life && nowS - g.born < wait));
-  for (const g of NET.ghosts) { g.color = myColor(); P.push(g); }
+  for (const g of NET.ghosts) {
+    if (g.popped) { if (g.twin && nowS - g.popped > wait + 0.25) g.popped = 0; else continue; }   // guessed wrong (it pierced): bring it back
+    g.color = myColor();
+    // your tank is drawn eased out of server corrections; a bullet you just fired eases with it so it leaves the barrel
+    // cleanly instead of jumping sideways against the screen
+    const w = Math.max(0, 1 - (nowS - g.born) / 0.35);
+    if (w > 0 && (NET.errX || NET.errY)) P.push(Object.assign(Object.create(g), {x:g.x + NET.errX * w, y:g.y + NET.errY * w}));
+    else P.push(g);
+  }
   const F = [];
   for (const c of s1.F) {
     const uid = c[0], b = s0.mF.get(uid);

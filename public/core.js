@@ -379,6 +379,7 @@ function wallsNear(x, y, r, fn){
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) for (const k of MAZE.grid[j * MAZE_N + i]) if (!seen.has(k)) { seen.add(k); fn(MAZE.walls[k]); }
 }
 function inWall(x, y, r){
+  if (x < 0 || y < 0 || x > WORLD || y > WORLD) return true;   // past the map edge counts as wall (shots stop there)
   let hit = false;
   wallsNear(x, y, r, w => { if (!hit) { const cx = clamp(x, w.x, w.x + w.w), cy = clamp(y, w.y, w.y + w.h); if ((x - cx) ** 2 + (y - cy) ** 2 < r * r) hit = true; } });
   return hit;
