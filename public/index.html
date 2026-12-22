@@ -906,7 +906,7 @@ function drawTankShape(g, x, y, r, ang, cn, color, kick, lw, flash, alpha, hi, s
   g.beginPath(); g.arc(0, 0, r, 0, TAU);
   if (skin && skin.paint) {
     g.fillStyle = skin.base; g.fill();
-    g.save(); g.clip(); skin.paint(g, r, performance.now() / 1000); g.restore();
+    g.save(); g.clip(); if (skin.upright) g.rotate(-ang);   /* pictures stay the right way up */ skin.paint(g, r, performance.now() / 1000); g.restore();
     g.beginPath(); g.arc(0, 0, r, 0, TAU);
     g.lineWidth = lw; g.strokeStyle = skin.outline || dark(skin.base); g.stroke();
   } else {
@@ -1074,6 +1074,21 @@ const SK = {
     g.fillStyle = 'rgba(255,255,255,.35)';
     for (let k = 0; k < 6; k++) { g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, r, k * TAU / 6 + t, k * TAU / 6 + t + 0.35); g.closePath(); g.fill(); }
     fillCircle(g, 0, 0, r * 0.28, 'rgba(255,255,255,.9)');
+  },
+  // a simple reindeer face: antlers, ears, head, eyes and a red nose
+  reindeer:(g, r) => {
+    g.lineCap = g.lineJoin = 'round'; g.translate(0, r * 0.08); g.scale(1.2, 1.2);
+    for (const s of [-1, 1]) {
+      g.strokeStyle = '#ffe2b0'; g.lineWidth = r * 0.11;
+      g.beginPath(); g.moveTo(s * r * 0.2, -r * 0.28); g.quadraticCurveTo(s * r * 0.28, -r * 0.6, s * r * 0.5, -r * 0.76);
+      g.moveTo(s * r * 0.29, -r * 0.55); g.lineTo(s * r * 0.17, -r * 0.8);
+      g.moveTo(s * r * 0.36, -r * 0.64); g.lineTo(s * r * 0.64, -r * 0.52); g.stroke();
+      g.fillStyle = '#7a4a26'; g.beginPath(); g.ellipse(s * r * 0.5, -r * 0.16, r * 0.2, r * 0.1, -s * 0.35, 0, TAU); g.fill();
+    }
+    g.fillStyle = '#9c6236'; g.beginPath(); g.ellipse(0, r * 0.08, r * 0.38, r * 0.48, 0, 0, TAU); g.fill();
+    g.fillStyle = '#d9ab7c'; g.beginPath(); g.ellipse(0, r * 0.36, r * 0.31, r * 0.26, 0, 0, TAU); g.fill();
+    for (const s of [-1, 1]) { fillCircle(g, s * r * 0.16, -r * 0.06, r * 0.085, '#20160f'); fillCircle(g, s * r * 0.16 + r * 0.025, -r * 0.09, r * 0.03, '#fff'); }
+    fillCircle(g, 0, r * 0.27, r * 0.14, '#ff2b2b'); fillCircle(g, -r * 0.045, r * 0.225, r * 0.04, 'rgba(255,255,255,.8)');
   },
 };
 // give each skin from core.js its painter
@@ -2765,7 +2780,7 @@ function renderSkins(){
       a.skin === s.id ? el('span', {class:'eq'}, 'EQUIPPED') : null,
       cv2, el('div', {class:'sn'}, owned ? s.name : '???'), el('div', {class:'sr'}, R.name));
     card.addEventListener('click', () => {
-      if (!owned) { shopMsg(`Locked. ${R.name.toLowerCase()} skins come from crates.`); return; }
+      if (!owned) { shopMsg(s.rarity === 'special' ? 'Locked. Special skins are not in crates: get them from gifts, quests or trades.' : `Locked. ${R.name.toLowerCase()} skins come from crates.`); return; }
       equipSkin(s.id); shopMsg(`Equipped ${s.name}!`);
     });
     grid.append(card);
@@ -3547,7 +3562,7 @@ $('tsTabDrops').addEventListener('click', () => { tsTab = 'drops'; renderTankSho
 // ======================================================================
 const invEl = $('invPanel');
 let invTab = 'all';
-const RAR_ORDER = {common:0, rare:1, epic:2, legendary:3, mythic:4};
+const RAR_ORDER = {common:0, rare:1, epic:2, legendary:3, mythic:4, special:5};
 function inventoryItems(){
   const a = ACCT || {skins:[], tanks:[]}, out = [];
   for (const id of a.skins || []) { const s = SKIN_BY_ID[id]; if (s) out.push({kind:'skin', id, n:1, name:s.name, rar:s.rarity, value:id === 'sky' ? 0 : rapOf('s', id), trade:id !== 'sky', skin:s, eq:a.skin === id}); }

@@ -1659,6 +1659,7 @@ const RARITY = {
   epic:     {name:'EPIC',      color:'#b05cff', refund:40,  rank:2},
   legendary:{name:'LEGENDARY', color:'#ffb42e', refund:100, rank:3},
   mythic:   {name:'MYTHIC',    color:'#ff4f7a', refund:250, rank:4},
+  special:  {name:'SPECIAL',   color:'#3ddc6f', refund:250, rank:5},   // never in crates: admin gifts, quests and trades only
 };
 const SKINS = [
   {id:'sky',       name:'Sky',           rarity:'common',    base:'#2ea8e6'},
@@ -1681,10 +1682,11 @@ const SKINS = [
   {id:'neon',      name:'Neon',          rarity:'legendary', base:'#22e0ff', art:['neon'], outline:'#22e0ff'},
   {id:'void',      name:'Void',          rarity:'mythic',    base:'#9b4dff', art:['void'], outline:'#6a1fd6'},
   {id:'prism',     name:'Prism',         rarity:'mythic',    base:'#ff4fd8', art:['prism'], outline:'#4a4e55'},
+  {id:'reindeer',  name:'Reindeer',      rarity:'special',   base:'#d8432f', art:['reindeer'], outline:'#7d1d12', upright:true},
 ];
 const SKIN_BY_ID = {};
 // what things are worth (Inventory): skins by rarity (World Rules), tanks = their Lab value or shop price
-const RARITY_RULE = {common:'vCommon', rare:'vRare', epic:'vEpic', legendary:'vLegendary', mythic:'vMythic'};
+const RARITY_RULE = {common:'vCommon', rare:'vRare', epic:'vEpic', legendary:'vLegendary', mythic:'vMythic', special:'vMythic'};
 const skinValue = id => { const s = SKIN_BY_ID[id]; return !s || id === 'sky' ? 0 : RULES[RARITY_RULE[s.rarity]] || 0; };
 // tank value: the Lab value if set, else the shop price, else worked out from how rare its drop is (1% drop = 5,000 gems)
 const tankValue = k => { const c = CLASSES[k]; if (!c) return 0; if (c.value) return c.value; if (c.shop) return c.shop.price; if (c.drop) return Math.min(1e6, Math.round(5000 / c.drop.chance / 5) * 5); return c.locked ? 0 : 100 + (c.tier || 1) * 10; };
