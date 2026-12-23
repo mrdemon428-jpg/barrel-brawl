@@ -814,7 +814,7 @@ let autoFire = false, autoSpin = false;
 let deathInfo = null, bestScore = 0;
 let spectate = null, spectateT = 0;
 let playerName = 'You';
-let feed = [], gemFx = [], killTags = [];
+let feed = [], killTags = [];
 // localMode: Sandbox / Test drive run right here in the browser; otherwise you play on the server
 let localMode = false;
 const cam = { x:CX, y:CY, zoom:1 };
@@ -1330,15 +1330,6 @@ function draw(){
     if (t !== player) txt(g, 'Lvl ' + t.level + ' ' + CLASSES[t.cls].name, t.x, t.y - t.r - 8, 12, '#ffffff');
   }
 
-  // gem pickups float up from kills
-  gemFx = gemFx.filter(e => gameTime - e.t < 0.55);
-  for (const e of gemFx) {
-    const k = (gameTime - e.t) / 0.55, y = e.y - 40 - k * 50;
-    g.globalAlpha = Math.min(1, (1 - k) * 2.5);
-    const s = 34 * (1 + 0.4 * Math.max(0, 0.2 - k) * 5);
-    drawGem(g, e.x - 26, y, s);
-    txt(g, '+' + e.n, e.x + 4, y, 30, '#5fe3ff', 'left');
-  }
   g.globalAlpha = 1;
 
   g.setTransform(DPR * UIS, 0, 0, DPR * UIS, 0, 0);
@@ -1946,7 +1937,7 @@ $('devBtn').addEventListener('click', () => openLab());
 // ======================================================================
 // how far in the past others are drawn: sized automatically from how unevenly updates arrive on YOUR connection
 const INTERP_MIN = 0.06, INTERP_MAX = 0.25;
-const NET = {ws:null, open:false, actId:0, acts:[], tries:0, offset:null, snaps:[], board:[], boardObj:new Map(), ents:new Map(),
+const NET = {ws:null, open:false, v2:false, outQ:[], outFire:0, snapN:0, ackAt:0, food:new Map(), actId:0, acts:[], tries:0, offset:null, snaps:[], board:[], boardObj:new Map(), ents:new Map(),
   myUid:0, joined:false, seq:0, pending:[], acc:0, errX:0, errY:0, camX:CX, camY:CY, ghosts:[], ping:0, rtt:0, delay:0.1, delayTarget:0.1, lates:[], stats:{frames:0, late:0, frozen:0}, sentAt:new Map(), twins:new Map(), shotSeen:new Map(), pairStats:{n:0, sum:0, max:0}};
 function netStatus(text, ok){ const b = $('netBar'); b.textContent = text; b.classList.toggle('hidden', !text); b.classList.toggle('ok', !!ok); }
 // ONE WEBSITE FOR EVERY SERVER: the page always stays on the same link; picking a server in SERVERS only changes
@@ -2004,9 +1995,15 @@ function connect(){
     setTimeout(connect, Math.min(6000, 600 * NET.tries));
   };
 }
-function send(m){ if (NET.open && NET.ws && NET.ws.readyState === 1) NET.ws.send(JSON.stringify(m)); }
+function rawSend(m){ if (NET.open && NET.ws && NET.ws.readyState === 1) NET.ws.send(JSON.stringify(m)); }
+function send(m){ flushMoves(); rawSend(m); }   // waiting moves go first, so everything stays in order
+// your moves go out two at a time (half the messages), with a receipt for the newest update you got
+function flushMoves(ack){
+  if (!NET.outQ.length && !ack) return;
+  rawSend(['i', NET.snapN, ...NET.outQ]); NET.outQ.length = 0; NET.ackAt = performance.now();
+}
 function onDisconnect(){
-  NET.snaps = []; NET.offset = null; NET.ents.clear();
+  NET.snaps = []; NET.offset = null; NET.ents.clear(); NET.v2 = false; NET.outQ.length = 0; NET.snapN = 0; NET.food.clear();
   if (playing && !localMode) { endNetGame(); if (account) showMenu(); addFeed('Disconnected from the server', '#ff8f8f'); }
   if (opening && opening.waiting) { opening = null; $('opener').classList.add('hidden'); shopMsg('Connection lost. No gems were spent.'); }
   if (!menuEl.classList.contains('hidden')) showMenu();
@@ -2014,6 +2011,8 @@ function onDisconnect(){
 function onNet(m){
   switch (m.t) {
     case 'hello':
+      NET.v2 = m.net === 2;
+      if (NET.v2) rawSend({t:'net', v:2, z:/permessage-deflate/.test((NET.ws && NET.ws.extensions) || '')});
       if (m.srv && !GAME) NET.srvId = m.srv;
       if (GAME && m.build) PAGE_BUILD.then(b => {
         if (!b || b === m.build) return;
@@ -2035,7 +2034,8 @@ function onNet(m){
       }
       break;
     case 'acct':
-      ACCT = m.a; gemBalance = ACCT.gems;
+      if (!m.a && !ACCT) break;
+      ACCT = m.a || Object.assign({}, ACCT, m.d); gemBalance = ACCT.gems;
       renderTankShop(); renderTrade(); renderInventory(); renderCaps(); renderPlazaPop(); renderQuests();
       if (player) player.caps = ACCT.statCaps;
       if (!menuEl.classList.contains('hidden')) showMenu();
@@ -2066,7 +2066,6 @@ function onNet(m){
       break;
     case 's': onSnap(m); break;
     case 'feed': addFeed(m.m, m.c); break;
-    case 'gem': gemFx.push({x:m.x, y:m.y, n:m.n, t:gameTime}); SFX.gem(); break;
     case 'killTag': killTags.push({name:m.name, xp:m.xp || 0, gems:m.gems || 0, boss:m.boss, t:performance.now() / 1000}); if (killTags.length > 3) killTags.shift(); break;
     case 'questDone': SFX.quest(); onGift({note:'🏆 Quest complete: ' + m.name, text:m.reward || 'Well done!'}); break;
     case 'dead': if (playing && !localMode) showNetDeath(m.info); break;
@@ -2128,6 +2127,13 @@ function tankLook(o, skinId){
   if (sk && sk.paint) { o.color = sk.base; o.skin = sk; } else { o.color = COL.enemy; o.skin = null; }
 }
 function onSnap(m){
+  if (m.i) {
+    NET.snapN = m.i;
+    if (performance.now() - NET.ackAt > 80) flushMoves(true);
+    // food: only what changed is sent
+    if (m.S) { NET.food.clear(); for (const r of m.S) NET.food.set(r[0], r); }
+    else { for (const k of m.Sx || []) NET.food.delete(k); for (const r of m.Sd || []) NET.food.set(r[0], r); m.S = [...NET.food.values()]; }
+  }
   if (localMode) return;
   const nowS = performance.now() / 1000, off = m.st - nowS;
   if (NET.offset === null || off > NET.offset || Math.abs(off - NET.offset) > 1) NET.offset = off;
@@ -2148,7 +2154,7 @@ function onSnap(m){
   snaps.push(m); if (snaps.length > 30) snaps.shift();
   // scoreboard + minimap: every tank in the arena
   const keep = new Set();
-  NET.board = m.L.map(a => {
+  if (m.L) NET.board = m.L.map(a => {
     let o = NET.boardObj.get(a[0]);
     if (!o) NET.boardObj.set(a[0], o = {uid:a[0], type:'tank'});
     keep.add(a[0]);
@@ -2159,7 +2165,7 @@ function onSnap(m){
     if (o.boss) { o.color = a[10] || '#9b4dff'; o.skin = null; }
     return o;
   });
-  for (const k of NET.boardObj.keys()) if (!keep.has(k)) NET.boardObj.delete(k);
+  if (m.L) for (const k of NET.boardObj.keys()) if (!keep.has(k)) NET.boardObj.delete(k);
   if (m.me) applyMe(m);
   else if (player && player.alive && NET.joined) myTankGone();
 }
@@ -2260,7 +2266,7 @@ function predictFire(firing){
 }
 // one step of your own controls: move right away and tell the server
 function netInputStep(dt){
-  if (!player || !player.alive || !NET.joined || localMode) { NET.acc = 0; return; }
+  if (!player || !player.alive || !NET.joined || localMode) { NET.acc = 0; NET.outQ.length = 0; return; }
   NET.acc += dt;
   let n = 0;
   while (NET.acc >= STEP && n < 8) {
@@ -2276,7 +2282,9 @@ function netInputStep(dt){
     NET.sentAt.set(NET.seq, performance.now());
     if (NET.sentAt.size > 400) NET.sentAt.delete(NET.sentAt.keys().next().value);
     if (NET.pending.length > 240) NET.pending.shift();
-    send([NET.seq, ix, iy, Math.round(player.angle * 1000) / 1000, fire ? 1 : 0]);
+    const mv = [NET.seq, ix, iy, Math.round(player.angle * 1000) / 1000, fire ? 1 : 0];
+    if (NET.v2) { NET.outQ.push(mv); if (NET.outQ.length >= 2 || mv[4] !== NET.outFire) flushMoves(); NET.outFire = mv[4]; }   // starting to shoot goes out at once
+    else rawSend(mv);
   }
   if (n >= 8) NET.acc = 0;
 }
@@ -2330,7 +2338,9 @@ function netBuild(dt){
     const uid = c[0], b = s0.mS.get(uid) || c, d = SHAPE[c[1]];
     if (!d) continue;
     const e = get(uid, () => ({type:'shape', uid, kind:c[1], R:d.R, r:d.R * d.cr, flash:0, hpFrac:1, maxHp:1, born:-99}));
-    e.x = L(b[2], c[2]); e.y = L(b[3], c[3]); e.rot = LA(b[4], c[4]);
+    const fx1 = L(b[2], c[2]), fy1 = L(b[3], c[3]), fr1 = LA(b[4], c[4]);
+    if (e.x === undefined || Math.abs(fx1 - e.x) + Math.abs(fy1 - e.y) > 60) { e.x = fx1; e.y = fy1; e.rot = fr1; }
+    else { const k = 1 - Math.exp(-dt * 10); e.x += (fx1 - e.x) * k; e.y += (fy1 - e.y) * k; e.rot += wrapA(fr1 - e.rot) * k; }
     const hp = c[5] / 1000;
     if (hp < e.hpFrac - 0.001) e.flash = 1;
     e.hpFrac = hp; e.hp = hp;
@@ -2456,7 +2466,7 @@ function netBuild(dt){
   tanks = T; shapes = S; projs = P; flames = F;
   NET.camX = L(s0.cx, s1.cx); NET.camY = L(s0.cy, s1.cy);
   for (const f of fx) f.t += dt;
-  fx = fx.filter(f => f.t < f.dur);
+  fx = fx.filter(f => f.t < f.dur); if (fx.length > 80) fx.splice(0, fx.length - 80);
 }
 
 // ======================================================================

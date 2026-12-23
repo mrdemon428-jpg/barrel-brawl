@@ -14,6 +14,7 @@
 //                    optional free Upstash Redis database for saving (use this on hosts whose files get wiped)
 // ======================================================================
 const http = require('http');
+const zlib = require('zlib');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -449,8 +450,10 @@ const fails = {};   // name -> {n, until}
 // ======================================================================
 //  WEBSOCKET (RFC 6455, text frames only)
 // ======================================================================
+const Z_TAIL = Buffer.from([0, 0, 0xff, 0xff]);
 class Sock {
-  constructor(socket){
+  constructor(socket, deflate){
+    this.deflate = !!deflate; this.zOut = false; this.fragZ = false;
     this.s = socket; this.buf = Buffer.alloc(0); this.frags = []; this.open = true; this.last = now();
     this.onmessage = null; this.onclose = null;
     socket.setNoDelay(true);
@@ -478,9 +481,18 @@ class Sock {
       if (op === 9) { this._frame(10, data); continue; }
       if (op === 10) continue;
       if (op === 1 || op === 0) {
+        if (op === 1) this.fragZ = !!(b[0] & 0x40);
+        if (this.fragZ && !this.deflate) return this.close(1002);
         this.frags.push(data);
         if (this.frags.reduce((n, f) => n + f.length, 0) > MAX_MSG) return this.close(1009);
-        if (fin) { const msg = Buffer.concat(this.frags).toString('utf8'); this.frags = []; if (this.onmessage) this.onmessage(msg); }
+        if (fin) {
+          let all = Buffer.concat(this.frags); this.frags = [];
+          if (this.fragZ) {
+            try { all = zlib.inflateRawSync(Buffer.concat([all, Z_TAIL]), {finishFlush:zlib.constants.Z_SYNC_FLUSH, maxOutputLength:MAX_MSG}); }
+            catch (e) { return this.close(1007); }
+          }
+          const msg = all.toString('utf8'); if (this.onmessage) this.onmessage(msg);
+        }
       } else if (op === 2) { if (fin) this.frags = []; }
     }
   }
@@ -490,7 +502,12 @@ class Sock {
     const head = n < 126 ? Buffer.from([0x80 | op, n]) : n < 65536 ? Buffer.from([0x80 | op, 126, n >> 8, n & 255]) : (() => { const h = Buffer.alloc(10); h[0] = 0x80 | op; h[1] = 127; h.writeUInt32BE(0, 2); h.writeUInt32BE(n, 6); return h; })();
     try { this.s.write(Buffer.concat([head, data])); } catch (e) { this._closed(); }
   }
-  send(str){ this._frame(1, Buffer.from(str, 'utf8')); }
+  send(str){
+    const b = Buffer.from(str, 'utf8');
+    if (!this.zOut || b.length < 200) return this._frame(1, b);
+    const z = zlib.deflateRawSync(b, {level:3, finishFlush:zlib.constants.Z_SYNC_FLUSH});
+    this._frame(0x41, z.subarray(0, z.length - 4));
+  }
   get busy(){ return this.s.writableLength > 1.5 * 1024 * 1024; }   // slow connection: skip snapshots instead of piling up
   ping(){ this._frame(9, Buffer.alloc(0)); }
   close(code){ if (!this.open) return; this._frame(8, Buffer.from([code >> 8, code & 255])); this.s.end(); this._closed(); }
@@ -508,8 +525,18 @@ function siteBase(req){
   const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https' || /onrender\.com$|trycloudflare\.com$/.test(host) ? 'https' : 'http';
   return proto + '://' + host;
 }
+const packed = new Map();   // content -> {tag, gz}: the last few pages / scripts, ready to send
 function sendPage(req, res, code, type, body, cache){
-  res.writeHead(code, {'Content-Type':type, 'Cache-Control':cache || 'no-cache', 'X-Content-Type-Options':'nosniff'});
+  const key = typeof body === 'string' ? body : crypto.createHash('sha1').update(body).digest('hex');
+  let p = packed.get(key);
+  if (!p) {
+    p = {tag:'W/"' + crypto.createHash('sha1').update(body).digest('hex').slice(0, 20) + '"', gz:/text|json|javascript|xml|svg/.test(type) && body.length > 1000 ? zlib.gzipSync(body, {level:9}) : null};
+    packed.set(key, p); if (packed.size > 40) packed.delete(packed.keys().next().value);
+  }
+  const h = {'Content-Type':type, 'Cache-Control':cache || 'no-cache', 'X-Content-Type-Options':'nosniff', 'ETag':p.tag, 'Vary':'Accept-Encoding'};
+  if (code === 200 && String(req.headers['if-none-match'] || '').includes(p.tag.slice(2))) { res.writeHead(304, h); res.end(); return; }
+  if (p.gz && /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) { h['Content-Encoding'] = 'gzip'; body = p.gz; }
+  res.writeHead(code, h);
   res.end(req.method === 'HEAD' ? undefined : body);
 }
 function siteRoute(req, res, url){
@@ -555,16 +582,16 @@ const server = http.createServer((req, res) => {
   if (!file.startsWith(PUB + path.sep)) { res.writeHead(403); res.end(); return; }
   fs.readFile(file, (err, data) => {
     if (err) { notFound(req, res); return; }
-    res.writeHead(200, {'Content-Type':TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control':'no-cache', 'X-Content-Type-Options':'nosniff'});
-    res.end(req.method === 'HEAD' ? undefined : data);
+    sendPage(req, res, 200, TYPES[path.extname(file)] || 'application/octet-stream', data, (req.url || '').endsWith('?v=' + ASSET_V) ? 'public, max-age=31536000, immutable' : 'no-cache');
   });
 });
 server.on('upgrade', (req, socket) => {
   const key = req.headers['sec-websocket-key'];
   if (!key || String(req.headers.upgrade).toLowerCase() !== 'websocket') { socket.destroy(); return; }
+  const ext = String(req.headers['sec-websocket-extensions'] || ''), deflate = /permessage-deflate/.test(ext) && !/server_max_window_bits=/.test(ext);
   const accept = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
-  socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + accept + '\r\n\r\n');
-  onConnect(new Sock(socket));
+  socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + accept + '\r\n' + (deflate ? 'Sec-WebSocket-Extensions: permessage-deflate; server_no_context_takeover; client_no_context_takeover\r\n' : '') + '\r\n');
+  onConnect(new Sock(socket, deflate));
 });
 
 // ======================================================================
@@ -601,7 +628,7 @@ class Room {
     const c = k && k.client, a = c && c.acct && db.accounts[c.acct];
     if (!a) return;
     if (e && e.type === 'shape') questEvent(c, 'shapes', 1, k.cls);
-    if (gems > 0) { a.gems += gems; markAcct(c.acct); c.send({t:'gem', n:gems, x:Math.round(e ? e.x : k.x), y:Math.round(e ? e.y : k.y)}); c.sendAcct(); }
+    if (gems > 0) { a.gems += gems; markAcct(c.acct); c.questDirty = true; }
     const C = this.w.CLASSES, got = [], won = [];
     const lab = this.w.CUSTOM[src], roll = !!(lab && lab.live && lab.live.roll);   // Lab toggle: rolling animation
     let items = [];
@@ -644,7 +671,7 @@ class Room {
     for (const c of clients) {
       if (c.room !== this || !c.tank || !c.tank.alive) continue;
       const q = c.inputQ;
-      if (q.length > 40) { for (const x of q.splice(0, q.length - 12)) if (x.act) { x.act(); c.actId = x.id; } }   // hopelessly behind (connection froze): skip ahead (upgrades still happen)
+      trimInputs(c);   // hopelessly behind (connection froze): skip ahead (upgrades still happen)
       // how many of this player's inputs to play this tick: normally 1, 2 to catch up after a burst, 0 if none arrived yet
       let n = 0; for (const x of q) if (!x.act) n++;
       c.tank.inputSteps = n > 3 ? 2 : n ? 1 : 0;
@@ -660,9 +687,7 @@ class Room {
       const a = kc.acct && db.accounts[kc.acct];
       if (a && gems > 0) {
         a.gems += gems; markAcct(kc.acct, true);
-        kc.send({t:'gem', n:gems, x:Math.round(v.x), y:Math.round(v.y)});
-        kc.send({t:'feed', m:`+${gems} gems (${v.boss ? 'boss' : 'Lvl ' + v.level} kill)`, c:'#5fe3ff'});
-        kc.sendAcct();
+        kc.questDirty = true;   // the kill tag already shows the gems
       }
     }
     if (v.client) {
@@ -702,10 +727,11 @@ class Room {
     // scoreboard + minimap: every tank in this arena
     const board = tanks.filter(t => t.alive).map(t => [t.uid, t.name, t.level, Math.floor(t.score), t.cls, t.skinId || '', t.isBot ? 1 : 0, Math.round(t.x), Math.round(t.y), t.boss ? 1 : 0, t.boss ? t.color : '',
       this.plaza && t.client ? invValue(t.client.acct) : 0, t.mteam || 0]);   // the Plaza scoreboard ranks inventory value
+    const boardKey = this.id + ':' + board.map(b => b[0]).join();
     let leader = null;
     for (const t of tanks) if (t.alive && !t.boss && (!leader || t.level > leader.level || (t.level === leader.level && t.score > leader.score))) leader = t;
     for (const c of clients) {
-      if (c.room !== this || c.local || c.sock.busy) continue;
+      if (c.room !== this || c.local || c.sock.busy || backedUp(c)) continue;
       const me = c.tank && c.tank.alive ? c.tank : null;
       let cx, cy, fov;
       if (me) { cx = me.x; cy = me.y; fov = (w.CLASSES[me.cls].fov || 1) * Math.max(REF.ZOOM_IN_MAX, Math.min(w.maxZoomOut(me.cls), c.viewZ || 1)); }   // scroll zoom
@@ -744,6 +770,24 @@ class Room {
       if (me) msg.me = {u:me.uid, sc:Math.floor(me.score), st:me.stats, sp:me.spent, cls:me.cls, k:me.kills, cb:Math.max(0, Math.round((me.combatUntil - w.gameTime) * 10) / 10),
         x:Math.round(me.x * 10) / 10, y:Math.round(me.y * 10) / 10, vx:Math.round(me.vx * 10) / 10, vy:Math.round(me.vy * 10) / 10, ack:c.ack, born:Math.round(me.born * 10) / 10, sh:me.shots || 0, ai:c.actId || 0};
       if (me && me.eMax !== undefined) { msg.me.en = Math.round(me.energy * 10) / 10; msg.me.em = me.eMax; }   // flame energy
+      if (c.v2) {
+        if (c.boardKey === boardKey && ++c.boardN < 10) delete msg.L; else { c.boardKey = boardKey; c.boardN = 0; }
+        if (!c.seenS || c.seenRoom !== this) { c.seenRoom = this; c.seenS = new Map(S.map(r => [r[0], r])); }   // first one here: all of it
+        else {
+          const was = c.seenS, now2 = new Map(), ch = [], gone = [];
+          for (const r of S) {
+            const p = was.get(r[0]);
+            if (p && p[5] === r[5] && p[6] === r[6] && Math.abs(p[2] - r[2]) + Math.abs(p[3] - r[3]) < 3 && Math.abs(p[4] - r[4]) < 0.05) now2.set(r[0], p);
+            else { now2.set(r[0], r); ch.push(r); }
+          }
+          for (const k of was.keys()) if (!now2.has(k)) gone.push(k);
+          c.seenS = now2; delete msg.S;
+          if (ch.length) msg.Sd = ch;
+          if (gone.length) msg.Sx = gone;
+        }
+        msg.i = ++c.snapN; c.lastSnap = performance.now(); c.flight.push([msg.i, c.lastSnap]);
+        if (c.flight.length > 200) c.flight.shift();
+      }
       c.send(msg);
     }
   }
@@ -797,6 +841,23 @@ function nextIn(c){
   const q = c.inputQ;
   while (q.length && q[0].act) { const a = q.shift(); a.act(); c.actId = a.id; }
   return q.shift();
+}
+function trimInputs(c){
+  const q = c.inputQ;
+  if (q.length > 40) for (const x of q.splice(0, q.length - 12)) if (x.act) { x.act(); c.actId = x.id; }
+}
+// Anti pile-up. Every update has a number and the player's screen reports the newest one it got. If the connection
+// freezes, stop sending: otherwise seconds of old updates queue up and ping snowballs into the thousands.
+function gotSnap(c, n){
+  const f = c.flight; let t0 = 0;
+  while (f.length && f[0][0] <= n) t0 = f.shift()[1];
+  if (t0) { const r = performance.now() - t0; c.snapRtt = c.snapRtt ? c.snapRtt + (Math.min(r, 1500) - c.snapRtt) * 0.1 : r; }
+}
+function backedUp(c){
+  if (!c.v2 || !c.flight.length) return false;
+  const t = performance.now(), limit = Math.max(300, Math.min(1000, (c.snapRtt || 250) * 2 + 100));
+  if (t - c.flight[0][1] < limit) return false;
+  return t - c.lastSnap < 2000;   // one probe every 2 seconds, in case the receipt itself got lost
 }
 function queueAct(c, id, fn){
   id = Math.max(0, Math.floor(+id || 0));
@@ -916,17 +977,24 @@ function applyRulesAll(data){
 
 function onConnect(sock){
   const c = {sock, acct:null, admin:false, room:rooms[0], tank:null, inGame:false, inputQ:[], ack:0, spec:null, specT:0,
-    deathPos:null, deathScore:0, msgN:0, msgT:now(), authFails:0, local:false};
+    deathPos:null, deathScore:0, v2:false, flight:[], snapN:0, snapRtt:0, lastSnap:0, seenS:null, seenRoom:null, boardKey:'', boardN:0, msgN:0, msgT:now(), authFails:0, local:false};
   c.send = m => { if (sock.open) sock.send(JSON.stringify(m)); };
-  c.sendAcct = () => { const a = c.acct && db.accounts[c.acct]; if (a) c.send({t:'acct', a:publicAcct(a)}); };
+  c.sendAcct = () => {
+    const a = c.acct && db.accounts[c.acct]; if (!a) return;
+    const full = publicAcct(a), was = c.acctWas && c.acctWas.key === c.acct ? c.acctWas.v : null, v = {}, d = {};
+    let n = 0;
+    for (const k in full) { v[k] = JSON.stringify(full[k]); if (!was || was[k] !== v[k]) { d[k] = full[k]; n++; } }
+    c.acctWas = {key:c.acct, v};
+    if (!c.v2 || !was) c.send({t:'acct', a:full}); else if (n) c.send({t:'acct', d});
+  };
   clients.add(c);
-  c.send({t:'hello', rules:db.rules, custom:REF.publicCustom(db.custom), build:BUILD, srv:SERVER.id});
+  c.send({t:'hello', rules:db.rules, custom:REF.publicCustom(db.custom), build:BUILD, srv:SERVER.id, net:2});
   sock.onclose = () => { leaveGame(c, 'disconnect'); if (c.trade) endTrade(c.trade, 'The other player left, so the trade was cancelled.'); clients.delete(c); };
   sock.onmessage = raw => {
     // flood protection
     const t = now();
     if (t - c.msgT > 1000) { c.msgT = t; c.msgN = 0; }
-    if (++c.msgN > 400) { sock.close(1008); return; }
+    if (++c.msgN > 1200) { sock.close(1008); return; }
     let m; try { m = JSON.parse(raw); } catch (e) { return; }
     try { handle(c, m); } catch (e) { console.error('message error:', e); }
   };
@@ -1268,6 +1336,13 @@ const PARENT_NAME = k => { for (const p in REF.CLASSES) if ((REF.CLASSES[p].upg 
 function handle(c, m){
   // movement / aim input: [seq, x, y, angle, fire]
   if (Array.isArray(m)) {
+    if (m[0] === 'i') {
+      gotSnap(c, +m[1] || 0);
+      if (!c.tank) return;
+      for (let i = 2; i < m.length && i < 12; i++) { const x = m[i]; if (Array.isArray(x)) c.inputQ.push([num(x[0], 0, 1e12), num(x[1], -1, 1), num(x[2], -1, 1), num(x[3], -100, 100), x[4] ? 1 : 0]); }
+      trimInputs(c);
+      return;
+    }
     if (!c.tank || c.inputQ.length > 30) return;
     c.inputQ.push([num(m[0], 0, 1e12), num(m[1], -1, 1), num(m[2], -1, 1), num(m[3], -100, 100), m[4] ? 1 : 0]);
     return;
@@ -1275,6 +1350,9 @@ function handle(c, m){
   if (!m || typeof m.t !== 'string') return;
   const a = c.acct ? db.accounts[c.acct] : null;
   switch (m.t) {
+    case 'net':   // this page understands the small updates; z = its browser has compression switched on
+      c.v2 = m.v === 2; c.sock.zOut = c.sock.deflate && !!m.z; c.seenS = null;
+      return;
     case 'signup': case 'login': case 'resume':
       handleAuth(c, m);
       return;
