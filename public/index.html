@@ -2338,6 +2338,9 @@ function netInputStep(dt){
 }
 // build what to draw this frame from the two server updates around "now - NET.delay"
 function netBuild(dt){
+  // the page keeps its own clock for fading things out. Every arena has a different clock (a new maze starts at 0), so following
+  // the server one froze pop-ups and beam blasts on screen after moving to a newer arena
+  gameTime += dt;
   const snaps = NET.snaps;
   if (!snaps.length || NET.offset === null) { tanks = player && player.alive ? [player] : []; return; }
   // grow the delay quickly when updates come late, shrink it slowly when the connection is calm
@@ -2355,7 +2358,6 @@ function netBuild(dt){
     for (let i = snaps.length - 2; i >= 0; i--) if (snaps[i].st <= rt) { s0 = snaps[i]; s1 = snaps[i + 1]; break; }
     a = s1 === s0 ? 1 : clamp((rt - s0.st) / (s1.st - s0.st), 0, 1);
   }
-  gameTime = Math.max(gameTime, rt);
   const L = (p, q) => p + (q - p) * a, LA = (p, q) => p + wrapA(q - p) * a;
   const ents = NET.ents, seen = new Set(), newSnap = NET.lastS1 !== s1;
   NET.lastS1 = s1;
