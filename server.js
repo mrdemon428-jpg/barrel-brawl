@@ -111,6 +111,18 @@ async function kvRetry(cmd){
   }
 }
 let sharedVer = 0;
+// new tanks that arrive with an update go into the Lab once (delete one there and it stays deleted)
+async function addNewTanks(){
+  const id = 'c_raygun1', key = P + 'seed:' + id;
+  try {
+    if (useKv ? await kv(['GET', key]) : (db.seeds || {})[id]) return;
+    if (!db.custom[id]) db.custom[id] = REF.raygunEntry();
+    db.custom = REF.cleanCustom(db.custom, true); REF.setCustom(db.custom, false);
+    if (useKv) { await kv(['MSET', P + 'custom', JSON.stringify(db.custom), key, '1']); sharedVer = +(await kv(['INCR', P + 'ver'])) || sharedVer; }
+    else { db.seeds = Object.assign({}, db.seeds, {[id]:1}); saveFile(); }
+    console.log('Added the Raygun to the Tank Lab (private)');
+  } catch (e) { console.error('Could not add the new tank (trying again next start):', e.message); }
+}
 async function loadDb(){
   checkKvSettings();
   if (!useKv) {
@@ -749,10 +761,11 @@ class Room {
       const inV = (x, y, pad) => x > cx - hx - pad && x < cx + hx + pad && y > cy - hy - pad && y < cy + hy + pad;
       const T = [], S = [], P = [], F = [];
       for (const t of tanks) {
-        if (!t.alive || !inV(t.x, t.y, t.r * 4)) continue;
+        if (!t.alive || !inV(t.x, t.y, t.r * 4 + (t.beams ? Math.max(...t.beams.map(b => b[1])) : 0))) continue;   // a beam can reach into view from outside it
         let kick = 0; for (let i = 0; i < t.kick.length && i < 30; i++) if (t.kick[i] > 0.8) kick |= 1 << i;
         const flags = (t.shield > 0 ? 1 : 0) | (t.afterburn && w.gameTime <= t.afterburn.until ? 2 : 0);
         T.push([t.uid, Math.round(t.x), Math.round(t.y), Math.round(t.angle * 1000) / 1000, Math.round(t.r * 10) / 10, Math.round(t.hp / t.maxHp * 1000), t.cls, flags, kick]);
+        if (t.beams && t !== me) T[T.length - 1].push(t.beams.map(b => [b[0], Math.round(b[1]), Math.round(b[2] * 10) / 10, b[3]]));
       }
       for (const s of w.shapes) {
         if (!inV(s.x, s.y, s.R)) continue;
@@ -1794,6 +1807,7 @@ if (process.env.STOP_FILE) setInterval(() => { if (fs.existsSync(process.env.STO
 // start: load the save data first, then open the arena and the website
 (async () => {
   await loadDb();
+  await addNewTanks();
   await prepareAccounts();
   await loadGifts().catch(e => console.error('Could not load gifts:', e.message));
   rooms.push(new Room());

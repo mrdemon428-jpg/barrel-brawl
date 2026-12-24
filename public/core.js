@@ -122,6 +122,7 @@ const maxZoomOut = cls => 2.5 + Math.max(0, ((CLASSES[cls] && CLASSES[cls].fov) 
 const G = o => Object.assign({kind:'gun',a:0,y:0,len:1.9,w:0.84,delay:0,dmg:1,pen:1,spd:1,size:1,spread:0.035,life:1,count:1,recoil:1,spdVar:0,knock:1,anim:1}, o);
 const F = o => Object.assign({kind:'flame',a:0,y:0,len:1.65,w:0.55,w2:0.95,delay:0,dmg:1,size:1,life:1,spread:0.2,spd:1,recoil:0,anim:0}, o);
 const M = o => Object.assign({kind:'mine',a:0,y:0,len:1.5,w:0.8,delay:0,dmg:2.4,pen:2.6,spd:1,size:1,life:22,recoil:0.4,fric:0.95,anim:1}, o);
+const BM = o => Object.assign({kind:'beam',a:0,y:0,len:2.1,w:0.9,delay:0,dmg:1,pen:1,spd:1,size:1,recoil:0,anim:0,color:'#5cff7a'}, o);
 const ring = (n, fn) => Array.from({length:n}, (_, k) => fn(k, k * TAU / n));
 const BUCK = {spread:0.11,dmg:0.5,pen:0.65,size:0.55,spd:1.35,spdVar:0.12,life:1.15};
 const SHOT = {spread:0.4,dmg:0.85,pen:0.9,size:0.72,spd:1.1,spdVar:0.22,life:0.6};
@@ -640,23 +641,70 @@ const ownerOf = s => !s ? null : s.type === 'tank' ? s : (s.owner || null);
 // ======================================================================
 //  SHOOTING
 // ======================================================================
+// seconds between shots of one barrel (flames puff at their own pace, a laser beam hurts 10 times a second)
+function barrelGap(c, b, R, m){ return (b.kind === 'flame' ? c.flameRate : b.kind === 'beam' ? BEAM_TICK * (m ? m.reload : 1) : R) / (b.rate || 1); }
 function tankShoot(t, dt){
   const c = CLASSES[t.cls], m = getMods(t);
   const noFuel = !flameEnergy(t, dt);   // flame barrels can't fire: no Cylinders, or out of energy
   const R = (c.reload || 0.6) * m.reload;
   const firing = t.firing;
   if (firing && !t.wasFiring) {
-    c.barrels.forEach((b, i) => { const rr = (b.kind === 'flame' ? c.flameRate : R) / (b.rate || 1); t.bt[i] = Math.max(t.bt[i], b.delay * rr); });
+    c.barrels.forEach((b, i) => { const rr = barrelGap(c, b, R, m); t.bt[i] = Math.max(t.bt[i], b.delay * rr); });
   }
   t.wasFiring = firing;
+  t.beams = null;
   for (let i = 0; i < c.barrels.length; i++) {
     const b = c.barrels[i];
     if (b.fire === 0) continue;   // decoration-only barrel
-    const rr = (b.kind === 'flame' ? c.flameRate : R) / (b.rate || 1);   // each barrel can fire faster / slower
+    const rr = barrelGap(c, b, R, m);   // each barrel can fire faster / slower
     t.bt[i] -= dt;
+    if (firing && b.kind === 'beam') (t.beams || (t.beams = [])).push(beamRow(t, b, i, m));
     if (firing && !(noFuel && b.kind === 'flame')) {
       if (t.bt[i] <= 0) { fireBarrel(t, b, i, m); t.bt[i] += rr; if (t.bt[i] < 0) t.bt[i] = 0; }
     } else if (t.bt[i] < 0) t.bt[i] = 0;
+  }
+}
+// ---- LASER BEAM
+// A beam barrel shoots a straight line that hits instantly, for as long as you hold fire. It stops at walls, and at
+// the last thing it is allowed to go through. Damage, Fire Rate (hurts faster), Range (longer beam) and
+// Bullet Penetration (goes through more things) all work on it.
+const BEAM_TICK = 0.1, BEAM_DMG = 3, BEAM_RANGE = 650;
+const beamPierce = (b, m) => Math.max(1, Math.floor(b.pen * m.pen + 1e-6));
+// the beam right now: {len (from the muzzle), half (half its thickness), hits (nearest first), stopped}
+function castBeam(t, b, m){
+  const [mx, my, ang] = shotOrigin(t, b), ca = Math.cos(ang), sa = Math.sin(ang);
+  const half = Math.max(1.5, t.r * b.w * 0.16 * b.size);
+  // it starts inside the barrel, so nothing can hide by touching you
+  const back = b.sa ? 0 : Math.max(0, b.len + (b.sx || 0)) * t.r;
+  let end = BEAM_RANGE * b.spd * m.life, stopped = false;
+  if (MAZE) for (let d = -back; d < end; d += 8) {
+    const x = mx + ca * d, y = my + sa * d;
+    if (inWall(x, y, Math.min(half, 6)) || enemyBase({x, y, r:half, mteam:t.mteam})) { end = d; stopped = true; break; }
+  }
+  const mine = teamOf(t), found = [];
+  for (const list of [tanks, shapes, projs]) for (const e of list) {
+    if (e === t || e.dead || e.alive === false || e.type === 'bullet') continue;
+    const dx = e.x - mx, dy = e.y - my, along = dx * ca + dy * sa, rr = e.r + half;
+    if (along + rr < -back || along - rr > end) continue;
+    const off = dx * sa - dy * ca;
+    if (Math.abs(off) >= rr || teamOf(e) === mine) continue;
+    const h = Math.sqrt(rr * rr - off * off);
+    if (along + h < -back || along - h > end) continue;
+    found.push([along - h, e]);
+  }
+  found.sort((p, q) => p[0] - q[0]);
+  const max = beamPierce(b, m);
+  if (found.length >= max) { found.length = max; end = Math.min(end, found[max - 1][0] + 4); stopped = true; }
+  return {len:Math.max(0, end), half, hits:found.map(f => f[1]), stopped};
+}
+// what gets drawn (and sent to players): [barrel number, length, half thickness, 1 = it hit something]
+function beamRow(t, b, i, m){ const ray = castBeam(t, b, m); return [i, ray.len, ray.half, ray.stopped ? 1 : 0]; }
+let beamShots = [];   // damage due this tick; done after everything has moved
+function updateBeams(){
+  const list = beamShots; beamShots = [];
+  for (const s of list) {
+    if (!s.owner.alive) continue;
+    for (const e of castBeam(s.owner, s.b, s.m).hits) hurt(e, s.dmg, s);
   }
 }
 // ---- FLAME ENERGY
@@ -718,6 +766,11 @@ function fireBarrel(t, b, i, m){
   const px = -sa, py = ca, r = t.r;
   if (b.anim) t.kick[i] = 1;
   if (t.shield > 0) t.shield = 0;
+  if (b.kind === 'beam') {
+    beamShots.push({type:'beam', owner:t, b, m, dmg:BEAM_DMG * b.dmg * m.dmg * RULES.dmgMul});
+    if (b.recoil) { t.vx -= rca * b.recoil * 6; t.vy -= rsa * b.recoil * 6; }
+    return;
+  }
   if (b.kind === 'flame') {
     const a = ang + (Math.random() * 2 - 1) * b.spread;
     const sp = 600 * b.spd * rnd(0.85, 1.15);
@@ -927,6 +980,7 @@ function prof(cn){
   if (main.kind === 'flame') { spd = 600 * main.spd; range = spd * 0.42 * main.life * 0.8; }
   else if (main.kind === 'mine') { spd = 520 * main.spd; range = spd / (60 * (1 - main.fric)); }
   else { spd = BULLET_SPD * RULES.bulletSpd * main.spd; range = spd * BULLET_LIFE * RULES.bulletRange * main.life; }
+  if (main.kind === 'beam') return PROF[cn] = {kind:'gun', main:Object.assign({spread:0}, main), spd:1e5, range:BEAM_RANGE * main.spd * 0.75, omni};
   return PROF[cn] = {kind:main.kind, main, spd, range, omni};
 }
 function power(t){ return (10 + t.level) * (0.4 + 0.6 * t.hp / t.maxHp) * (1 + t.spent * 0.012); }
@@ -1401,6 +1455,7 @@ function updateTank(t, dt){
   // own screen can predict it perfectly: a late input means a short wait, a burst means catching up.
   // Bots and offline play: once per tick.
   const steps = t.nextInput ? t.inputSteps || 0 : 1;
+  t.still = steps ? 0 : (t.still || 0) + 1; if (t.still > 12) t.beams = null;   // connection froze: don't leave a beam hanging
   for (let i = 0; i < steps; i++) {
     if (t.nextInput) t.nextInput();
     moveStep(t, t.input.x, t.input.y, dt);
@@ -1595,6 +1650,7 @@ function update(dt){
     }
   }
   updateFlames(dt);
+  updateBeams();
   // afterburn damage, 4 ticks per second
   for (const list of [tanks, shapes]) for (const e of list) {
     const ab = e.afterburn;
@@ -1758,12 +1814,21 @@ function defBarrel(kind){
   const b = {kind, fire:true, a:0, y:0, x:0, len:1.9, w:0.84, w2:0, delay:0, dmg:1, pen:1, spd:1, size:1, life:1, mlife:22, spread:2,
     count:1, spdVar:0, recoil:1, knock:1, fric:0.95, push:1, splitN:0, splitDmg:0.5, anim:true, sa:0, sy:0, sx:0, rate:1};
   if (kind === 'flame') Object.assign(b, {len:1.65, w:0.55, w2:0.95, spread:11.5, recoil:0, anim:false});
+  if (kind === 'beam') Object.assign(b, {len:2.1, w:0.9, recoil:0, anim:false, color:'#5cff7a'});
   if (kind === 'mine') Object.assign(b, {len:1.5, w:0.8, dmg:2.4, pen:2.6, recoil:0.4});
   return b;
 }
 function blankDef(){
   return {name:'New Tank', parent:'default', tier:15, reload:0.6, flameRate:0.045, cylEnergy:100, energyUse:1, energyRegen:60, energyDelay:1, maxMines:12, fov:1, spd:1, size:1, hpMul:1, bodyMul:1,
     statMul:Object.assign({}, NO_STATMUL), barrels:[defBarrel('gun')], acc:[]};
+}
+// the Raygun: put in the Lab once, as a private tank only the admin can use (then it is edited there like any other)
+function raygunEntry(){
+  const def = Object.assign(blankDef(), {name:'Raygun', parent:'*', parents:[], tier:15,
+    barrels:[Object.assign(defBarrel('beam'), {len:2.45, w:0.95})],
+    acc:[Object.assign(defAcc('fin'), {a:180, dist:0.9, size:1.05, color:'#e8455d'}), Object.assign(defAcc('fin'), {a:128, dist:0.9, size:0.85, color:'#e8455d'}),
+      Object.assign(defAcc('fin'), {a:-128, dist:0.9, size:0.85, color:'#e8455d'}), Object.assign(defAcc('ring'), {dist:0, size:1, layer:'top', color:'#5cff7a'})]});
+  return {def, live:JSON.parse(JSON.stringify(def)), vis:'private', allow:[], author:'Ur_Fries', updated:Date.now()};
 }
 const r1 = v => Math.round(v * 1000) / 1000;
 // turn a game tank back into editable Lab data (asCopy: add " Copy" to the name)
@@ -1775,8 +1840,9 @@ function classToRaw(key, src, asCopy = true){
     acc:(c.acc || []).map(a => ({type:a.type, a:r1(a.a * 180 / Math.PI), dist:a.dist, size:a.size, layer:a.layer, color:a.color, count:a.count, spin:r1(a.spin * 180 / Math.PI)})),
     barrels:c.barrels.map(b => Object.assign(defBarrel(b.kind), {
       fire:b.fire !== 0, a:r1(wrapA(b.a) * 180 / Math.PI), y:r1(b.y), x:r1(b.x || 0), len:r1(b.len), w:r1(b.w), w2:r1(b.w2 || 0), delay:r1(b.delay), dmg:r1(b.dmg), pen:r1(b.pen || 1),
-      spd:r1(b.spd), size:r1(b.size), life:b.kind === 'mine' ? 1 : r1(b.life), mlife:b.kind === 'mine' ? b.life : 22,
-      spread:r1(b.spread * 180 / Math.PI), count:b.count || 1, spdVar:r1(b.spdVar || 0), recoil:r1(b.recoil !== undefined ? b.recoil : 1),
+      spd:r1(b.spd), size:r1(b.size), life:b.kind === 'mine' || b.kind === 'beam' ? 1 : r1(b.life), mlife:b.kind === 'mine' ? b.life : 22,
+      ...(b.kind === 'beam' ? {color:b.color} : {}),
+      spread:r1((b.spread || 0) * 180 / Math.PI), count:b.count || 1, spdVar:r1(b.spdVar || 0), recoil:r1(b.recoil !== undefined ? b.recoil : 1),
       knock:r1(b.knock || 1), fric:b.fric || 0.95, push:r1(b.push ?? 1), splitN:b.split ? b.split.n : 0, splitDmg:b.split ? b.split.dmg : 0.5, anim:!!b.anim,
       sa:r1((b.sa || 0) * 180 / Math.PI), sy:r1(b.sy || 0), sx:r1(b.sx || 0), rate:r1(b.rate || 1)}))};
 }
@@ -1787,7 +1853,7 @@ function compileDef(d){
     const common = {a:n(b.a, -360, 360, 0) * Math.PI / 180, y:n(b.y, -2, 2, 0), len:n(b.len, 0.5, 4, 1.9), w:n(b.w, 0.15, 2.5, 0.84),
       delay:n(b.delay, 0, 1, 0), dmg:n(b.dmg, 0.05, 20, 1), spd:n(b.spd, 0.1, 4, 1), size:n(b.size, 0.2, 4, 1)};
     // recoil switch: off = no kick-back animation and no push
-    const recoilOn = b.anim === undefined ? b.kind !== 'flame' : !!b.anim;
+    const recoilOn = b.anim === undefined ? b.kind !== 'flame' && b.kind !== 'beam' : !!b.anim;
     common.anim = recoilOn ? 1 : 0;
     common.x = n(b.x, 0, 4, 0);
     const so = n(b.sa, -180, 180, 0), sy = n(b.sy, -4, 4, 0), sx = n(b.sx, -4, 4, 0);
@@ -1797,6 +1863,7 @@ function compileDef(d){
     const rate = n(b.rate, 0.1, 10, 1);
     if (rate !== 1) common.rate = rate;
     common.fire = b.fire === false || b.fire === 0 ? 0 : 1;
+    if (b.kind === 'beam') return BM(Object.assign(common, {pen:n(b.pen, 0.1, 30, 1), recoil:recoilOn ? n(b.recoil, 0, 15, 0) : 0, color:/^#[0-9a-f]{6}$/i.test(b.color) ? b.color : '#5cff7a'}));
     if (b.kind === 'flame') return F(Object.assign(common, {w2:n(b.w2, 0.2, 3, 0.95), life:n(b.life, 0.2, 4, 1), spread:n(b.spread, 0, 90, 11.5) * Math.PI / 180, recoil:recoilOn ? n(b.recoil, 0, 15, 0) : 0}));
     if (b.kind === 'mine') return M(Object.assign(common, {pen:n(b.pen, 0.1, 30, 2.6), life:n(b.mlife, 2, 60, 22), recoil:recoilOn ? n(b.recoil, 0, 15, 0.4) : 0, fric:n(b.fric, 0.85, 0.99, 0.95), push:n(b.push, 0, 20, 1)}));
     const g = G(Object.assign(common, {pen:n(b.pen, 0.1, 30, 1), life:n(b.life, 0.1, 5, 1), spread:n(b.spread, 0, 90, 2) * Math.PI / 180,
@@ -1923,7 +1990,7 @@ function coreApi(){
     update, moveStep, initWorld, resetWorld, newTank, placeTank, setClass, refreshTank, addStat, freePoints, availableUpgrades, canUseClass,
     lvlScore, levelFor, viewRange, applyRules, cleanRules, setCustom, cleanCustom, publicCustom, rollCrate, pointsAt, effLvl,
     BOSSES, makeBoss, makeHunter, sourceName, compileFood, capCost, capOf, maxZoomOut, STAT_CAP_MAX, ZOOM_IN_MAX, setPlaza, get plaza(){ return PLAZA; }, botQueueLen:() => botQueue.length, PLAZA_HALF, CX, CY, setMaze, setMazeHumans, get maze(){ return MAZE; }, baseAt, baseRect, MAZE_TEAM, TEAM_COL, TEAM_NAME, looksSniper, inWall,
-    skinValue, tankValue, get CUSTOM(){ return CUSTOM; }, hasFlame, energyMax, flameEnergy, PARENT,
+    skinValue, tankValue, get CUSTOM(){ return CUSTOM; }, hasFlame, energyMax, flameEnergy, PARENT, raygunEntry, castBeam,
   };
 }
 
