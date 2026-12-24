@@ -15,6 +15,7 @@
 // ======================================================================
 const http = require('http');
 const zlib = require('zlib');
+const {execFile} = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -1494,6 +1495,12 @@ function handle(c, m){
       for (const o of clients) o.send({t:'site', data:db.site});
       console.log('Website content updated');
       return;
+    case 'updates':
+      if (!c.admin) return;
+      sendUpdates(c); return;
+    case 'publish':
+      if (!c.admin) return;
+      publishUpdate(c, String(m.next || '')); return;
     case 'backup':
       if (!c.admin) return;
       return c.send({t:'backup', data:{game:'barrel-brawl', v:3, saved:new Date().toISOString(), custom:db.custom, rules:db.rules, site:db.site}});
@@ -1723,6 +1730,47 @@ function finishQuest(c, a, q){
 
 // shutting down (Render does this when the free server goes to sleep): save first
 let stopping = false;
+// ---- game updates waiting to be published (Tank Developer -> Website -> Game updates)
+// New versions are saved on the "next" branch, which no server uses. Publishing moves "main" (what every server runs)
+// up to it, then restarts this server into the new version. Only the home server can do it: it runs from a git folder.
+const canPublish = () => !!process.env.STOP_FILE && fs.existsSync(path.join(__dirname, '.git'));
+const git = (...args) => new Promise((ok, no) => execFile('git', args, {cwd:__dirname, timeout:30000, windowsHide:true, env:Object.assign({}, process.env, {GIT_TERMINAL_PROMPT:'0', GCM_INTERACTIVE:'never'})},
+  (e, out, err) => e ? no(new Error(String(err || e.message).trim().split('\n')[0].slice(0, 200))) : ok(String(out).trim())));
+let publishing = false;
+async function waitingUpdates(){
+  await git('fetch', '--quiet', '--prune', 'origin');
+  const next = await git('rev-parse', '--verify', '--quiet', 'refs/remotes/origin/next').catch(() => '');
+  if (!next) return {next:'', list:[]};
+  const log = await git('log', '--no-merges', '-n', '50', '--format=%ct%x1f%s', 'refs/remotes/origin/main..' + next);
+  const ahead = await git('merge-base', '--is-ancestor', 'refs/remotes/origin/main', next).then(() => true, () => false);
+  if (log && !ahead) throw new Error('The waiting update is out of step with the live game. Ask Claude to fix it.');
+  return {next, list:log ? log.split('\n').map(l => { const [t, m] = l.split('\x1f'); return {t:+t * 1000, m}; }) : []};
+}
+async function sendUpdates(c, extra){
+  if (!canPublish()) return c.send({t:'updates', can:false});
+  try { c.send(Object.assign({t:'updates', can:true, publishing}, await waitingUpdates(), extra)); }
+  catch (e) { c.send({t:'updates', can:true, publishing, next:'', list:[], err:'Could not check for updates: ' + e.message}); }
+}
+async function publishUpdate(c, want){
+  if (!canPublish() || publishing) return sendUpdates(c);
+  publishing = true;
+  try {
+    const u = await waitingUpdates();
+    if (!u.list.length) throw new Error('There is nothing to publish.');
+    if (u.next !== want) { publishing = false; return sendUpdates(c, {err:'A newer update just came in. Check the list again, then publish.'}); }
+    await git('push', '--quiet', 'origin', u.next + ':refs/heads/main');   // never forced: it can only move forward
+    console.log('Published by the admin:', u.next.slice(0, 7), u.list.map(x => x.m).join(' | '));
+    warnRestart();
+    c.send({t:'updates', can:true, publishing:true, next:u.next, list:[], done:true});
+    setTimeout(shutdown, 60000);   // the start script then starts the new version
+  } catch (e) { publishing = false; c.send({t:'updates', can:true, publishing:false, next:'', list:[], err:'Could not publish: ' + e.message}); }
+}
+function warnRestart(){
+  for (const c of clients) {
+    c.send({t:'feed', m:'⚠ Game update! The server restarts in 60 seconds · your level is saved, just rejoin', c:'#ffd166'});
+    if (c.tank && c.tank.alive && c.acct) saveRun(c, true);
+  }
+}
 async function shutdown(){
   if (stopping) return; stopping = true;
   for (const c of clients) if (c.tank && c.tank.alive && c.acct) saveRun(c, true);   // a restart is never your fault: everyone keeps their full level
@@ -1739,10 +1787,7 @@ process.on('SIGTERM', shutdown);
 if (process.env.WARN_FILE) setInterval(() => {
   if (!fs.existsSync(process.env.WARN_FILE)) return;
   try { fs.unlinkSync(process.env.WARN_FILE); } catch (e) {}
-  for (const c of clients) {
-    c.send({t:'feed', m:'⚠ Game update! The server restarts in 60 seconds · your level is saved, just rejoin', c:'#ffd166'});
-    if (c.tank && c.tank.alive && c.acct) saveRun(c, true);
-  }
+  if (!publishing) warnRestart();
 }, 1000);
 if (process.env.STOP_FILE) setInterval(() => { if (fs.existsSync(process.env.STOP_FILE)) { try { fs.unlinkSync(process.env.STOP_FILE); } catch (e) {} shutdown(); } }, 1000);
 
