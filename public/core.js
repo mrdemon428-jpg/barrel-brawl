@@ -122,7 +122,7 @@ const maxZoomOut = cls => 2.5 + Math.max(0, ((CLASSES[cls] && CLASSES[cls].fov) 
 const G = o => Object.assign({kind:'gun',a:0,y:0,len:1.9,w:0.84,delay:0,dmg:1,pen:1,spd:1,size:1,spread:0.035,life:1,count:1,recoil:1,spdVar:0,knock:1,anim:1}, o);
 const F = o => Object.assign({kind:'flame',a:0,y:0,len:1.65,w:0.55,w2:0.95,delay:0,dmg:1,size:1,life:1,spread:0.2,spd:1,recoil:0,anim:0}, o);
 const M = o => Object.assign({kind:'mine',a:0,y:0,len:1.5,w:0.8,delay:0,dmg:2.4,pen:2.6,spd:1,size:1,life:22,recoil:0.4,fric:0.95,anim:1}, o);
-const BM = o => Object.assign({kind:'beam',a:0,y:0,len:2.1,w:0.9,delay:0,dmg:1,pen:1,spd:1,size:1,recoil:0,anim:0,color:'#5cff7a'}, o);
+const BM = o => Object.assign({kind:'beam',a:0,y:0,len:2.1,w:0.9,delay:0,dmg:1,spd:1,size:1,charge:1,recoil:0,anim:0,color:'#5cff7a'}, o);
 const ring = (n, fn) => Array.from({length:n}, (_, k) => fn(k, k * TAU / n));
 const BUCK = {spread:0.11,dmg:0.5,pen:0.65,size:0.55,spd:1.35,spdVar:0.12,life:1.15};
 const SHOT = {spread:0.4,dmg:0.85,pen:0.9,size:0.72,spd:1.1,spdVar:0.22,life:0.6};
@@ -641,39 +641,39 @@ const ownerOf = s => !s ? null : s.type === 'tank' ? s : (s.owner || null);
 // ======================================================================
 //  SHOOTING
 // ======================================================================
-// seconds between shots of one barrel (flames puff at their own pace, a laser beam hurts 10 times a second)
-function barrelGap(c, b, R, m){ return (b.kind === 'flame' ? c.flameRate : b.kind === 'beam' ? BEAM_TICK * (m ? m.reload : 1) : R) / (b.rate || 1); }
+// seconds between shots of one barrel (flames puff at their own pace, a laser beam has to charge up first)
+function barrelGap(c, b, R, m){ return b.kind === 'beam' ? b.charge * (m ? m.reload : 1) : (b.kind === 'flame' ? c.flameRate : R) / (b.rate || 1); }
+// how long a barrel waits when you start holding fire: a beam needs its whole charge every time
+const firstWait = (b, rr) => b.kind === 'beam' ? rr : b.delay * rr;
 function tankShoot(t, dt){
   const c = CLASSES[t.cls], m = getMods(t);
   const noFuel = !flameEnergy(t, dt);   // flame barrels can't fire: no Cylinders, or out of energy
   const R = (c.reload || 0.6) * m.reload;
   const firing = t.firing;
   if (firing && !t.wasFiring) {
-    c.barrels.forEach((b, i) => { const rr = barrelGap(c, b, R, m); t.bt[i] = Math.max(t.bt[i], b.delay * rr); });
+    c.barrels.forEach((b, i) => { const rr = barrelGap(c, b, R, m); t.bt[i] = Math.max(t.bt[i], firstWait(b, rr)); });
   }
   t.wasFiring = firing;
-  t.beams = null;
   for (let i = 0; i < c.barrels.length; i++) {
     const b = c.barrels[i];
     if (b.fire === 0) continue;   // decoration-only barrel
     const rr = barrelGap(c, b, R, m);   // each barrel can fire faster / slower
     t.bt[i] -= dt;
-    if (firing && b.kind === 'beam') (t.beams || (t.beams = [])).push(beamRow(t, b, i, m));
     if (firing && !(noFuel && b.kind === 'flame')) {
       if (t.bt[i] <= 0) { fireBarrel(t, b, i, m); t.bt[i] += rr; if (t.bt[i] < 0) t.bt[i] = 0; }
     } else if (t.bt[i] < 0) t.bt[i] = 0;
   }
+  t.beams = beamRows(t, m);
 }
 // ---- LASER BEAM
-// A beam barrel shoots a straight line that hits instantly, for as long as you hold fire. It stops at walls, and at
-// the last thing it is allowed to go through. Damage, Fire Rate (hurts faster), Range (longer beam) and
-// Bullet Penetration (goes through more things) all work on it.
-const BEAM_TICK = 0.1, BEAM_DMG = 3, BEAM_RANGE = 650;
-const beamPierce = (b, m) => Math.max(1, Math.floor(b.pen * m.pen + 1e-6));
-// the beam right now: {len (from the muzzle), half (half its thickness), hits (nearest first), stopped}
+// Hold fire and a beam barrel charges up, then lets go one instant blast that hits everything in its line, however
+// many. Only maze walls and the enemy base stop it. Let go early and the charge is lost. Damage, Fire Rate (charges
+// faster) and Range (longer beam) points work on it.
+const BEAM_DMG = 40, BEAM_RANGE = 1000, BEAM_FADE = 0.4;
+// one blast: {len (from the muzzle), half (half its thickness), hits, stopped (by a wall)}
 function castBeam(t, b, m){
   const [mx, my, ang] = shotOrigin(t, b), ca = Math.cos(ang), sa = Math.sin(ang);
-  const half = Math.max(1.5, t.r * b.w * 0.16 * b.size);
+  const half = Math.max(1.5, t.r * b.w * 0.24 * b.size);
   // it starts inside the barrel, so nothing can hide by touching you
   const back = b.sa ? 0 : Math.max(0, b.len + (b.sx || 0)) * t.r;
   let end = BEAM_RANGE * b.spd * m.life, stopped = false;
@@ -690,22 +690,28 @@ function castBeam(t, b, m){
     if (Math.abs(off) >= rr || teamOf(e) === mine) continue;
     const h = Math.sqrt(rr * rr - off * off);
     if (along + h < -back || along - h > end) continue;
-    found.push([along - h, e]);
+    found.push(e);
   }
-  found.sort((p, q) => p[0] - q[0]);
-  const max = beamPierce(b, m);
-  if (found.length >= max) { found.length = max; end = Math.min(end, found[max - 1][0] + 4); stopped = true; }
-  return {len:Math.max(0, end), half, hits:found.map(f => f[1]), stopped};
+  return {x:mx, y:my, a:ang, len:Math.max(0, end), half, hits:found, stopped};
 }
-// what gets drawn (and sent to players): [barrel number, length, half thickness, 1 = it hit something]
-function beamRow(t, b, i, m){ const ray = castBeam(t, b, m); return [i, ray.len, ray.half, ray.stopped ? 1 : 0]; }
+// fires one barrel's blast; the flash stays where it was shot while it fades
+function beamBlast(t, b, i, m){ const ray = castBeam(t, b, m); (t.blast || (t.blast = {}))[i] = Object.assign(ray, {at:gameTime}); return ray; }
+// what gets drawn (and sent to players): [barrel, 0, half, 0, -charge] while charging up,
+// or [barrel, length, half, 1 = hit a wall, fade 1 > 0, x, y, angle] for a blast
+function beamRows(t, m){
+  const c = CLASSES[t.cls]; let out = null;
+  for (let i = 0; i < c.barrels.length; i++) {
+    const b = c.barrels[i]; if (b.kind !== 'beam' || b.fire === 0) continue;
+    const s = t.blast && t.blast[i], k = s ? 1 - (gameTime - s.at) / BEAM_FADE : 0;
+    if (s && k > 0 && k <= 1) (out || (out = [])).push([i, s.len, s.half, s.stopped ? 1 : 0, k, s.x, s.y, s.a]);
+    if (t.wasFiring) (out || (out = [])).push([i, 0, Math.max(1.5, t.r * b.w * 0.24 * b.size), 0, -clamp(1 - t.bt[i] / barrelGap(c, b, 1, m), 0.001, 1)]);
+  }
+  return out;
+}
 let beamShots = [];   // damage due this tick; done after everything has moved
 function updateBeams(){
   const list = beamShots; beamShots = [];
-  for (const s of list) {
-    if (!s.owner.alive) continue;
-    for (const e of castBeam(s.owner, s.b, s.m).hits) hurt(e, s.dmg, s);
-  }
+  for (const s of list) if (s.owner.alive) for (const e of s.hits) hurt(e, s.dmg, s);
 }
 // ---- FLAME ENERGY
 // On flame tanks the yellow stat (Bullet Penetration) is called Cylinders. Each Cylinder holds some energy
@@ -767,8 +773,8 @@ function fireBarrel(t, b, i, m){
   if (b.anim) t.kick[i] = 1;
   if (t.shield > 0) t.shield = 0;
   if (b.kind === 'beam') {
-    beamShots.push({type:'beam', owner:t, b, m, dmg:BEAM_DMG * b.dmg * m.dmg * RULES.dmgMul});
-    if (b.recoil) { t.vx -= rca * b.recoil * 6; t.vy -= rsa * b.recoil * 6; }
+    beamShots.push({type:'beam', owner:t, hits:beamBlast(t, b, i, m).hits, dmg:BEAM_DMG * b.dmg * m.dmg * RULES.dmgMul});
+    t.vx -= rca * b.recoil * 40; t.vy -= rsa * b.recoil * 40;
     return;
   }
   if (b.kind === 'flame') {
@@ -1814,7 +1820,7 @@ function defBarrel(kind){
   const b = {kind, fire:true, a:0, y:0, x:0, len:1.9, w:0.84, w2:0, delay:0, dmg:1, pen:1, spd:1, size:1, life:1, mlife:22, spread:2,
     count:1, spdVar:0, recoil:1, knock:1, fric:0.95, push:1, splitN:0, splitDmg:0.5, anim:true, sa:0, sy:0, sx:0, rate:1};
   if (kind === 'flame') Object.assign(b, {len:1.65, w:0.55, w2:0.95, spread:11.5, recoil:0, anim:false});
-  if (kind === 'beam') Object.assign(b, {len:2.1, w:0.9, recoil:0, anim:false, color:'#5cff7a'});
+  if (kind === 'beam') Object.assign(b, {len:2.1, w:0.9, recoil:2, anim:true, charge:1, color:'#5cff7a'});
   if (kind === 'mine') Object.assign(b, {len:1.5, w:0.8, dmg:2.4, pen:2.6, recoil:0.4});
   return b;
 }
@@ -1841,7 +1847,7 @@ function classToRaw(key, src, asCopy = true){
     barrels:c.barrels.map(b => Object.assign(defBarrel(b.kind), {
       fire:b.fire !== 0, a:r1(wrapA(b.a) * 180 / Math.PI), y:r1(b.y), x:r1(b.x || 0), len:r1(b.len), w:r1(b.w), w2:r1(b.w2 || 0), delay:r1(b.delay), dmg:r1(b.dmg), pen:r1(b.pen || 1),
       spd:r1(b.spd), size:r1(b.size), life:b.kind === 'mine' || b.kind === 'beam' ? 1 : r1(b.life), mlife:b.kind === 'mine' ? b.life : 22,
-      ...(b.kind === 'beam' ? {color:b.color} : {}),
+      ...(b.kind === 'beam' ? {color:b.color, charge:b.charge} : {}),
       spread:r1((b.spread || 0) * 180 / Math.PI), count:b.count || 1, spdVar:r1(b.spdVar || 0), recoil:r1(b.recoil !== undefined ? b.recoil : 1),
       knock:r1(b.knock || 1), fric:b.fric || 0.95, push:r1(b.push ?? 1), splitN:b.split ? b.split.n : 0, splitDmg:b.split ? b.split.dmg : 0.5, anim:!!b.anim,
       sa:r1((b.sa || 0) * 180 / Math.PI), sy:r1(b.sy || 0), sx:r1(b.sx || 0), rate:r1(b.rate || 1)}))};
@@ -1863,7 +1869,7 @@ function compileDef(d){
     const rate = n(b.rate, 0.1, 10, 1);
     if (rate !== 1) common.rate = rate;
     common.fire = b.fire === false || b.fire === 0 ? 0 : 1;
-    if (b.kind === 'beam') return BM(Object.assign(common, {pen:n(b.pen, 0.1, 30, 1), recoil:recoilOn ? n(b.recoil, 0, 15, 0) : 0, color:/^#[0-9a-f]{6}$/i.test(b.color) ? b.color : '#5cff7a'}));
+    if (b.kind === 'beam') return BM(Object.assign(common, {charge:n(b.charge, 0.1, 10, 1), recoil:recoilOn ? n(b.recoil, 0, 15, 0) : 0, color:/^#[0-9a-f]{6}$/i.test(b.color) ? b.color : '#5cff7a'}));
     if (b.kind === 'flame') return F(Object.assign(common, {w2:n(b.w2, 0.2, 3, 0.95), life:n(b.life, 0.2, 4, 1), spread:n(b.spread, 0, 90, 11.5) * Math.PI / 180, recoil:recoilOn ? n(b.recoil, 0, 15, 0) : 0}));
     if (b.kind === 'mine') return M(Object.assign(common, {pen:n(b.pen, 0.1, 30, 2.6), life:n(b.mlife, 2, 60, 22), recoil:recoilOn ? n(b.recoil, 0, 15, 0.4) : 0, fric:n(b.fric, 0.85, 0.99, 0.95), push:n(b.push, 0, 20, 1)}));
     const g = G(Object.assign(common, {pen:n(b.pen, 0.1, 30, 1), life:n(b.life, 0.1, 5, 1), spread:n(b.spread, 0, 90, 2) * Math.PI / 180,

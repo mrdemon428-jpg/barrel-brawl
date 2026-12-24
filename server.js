@@ -765,7 +765,7 @@ class Room {
         let kick = 0; for (let i = 0; i < t.kick.length && i < 30; i++) if (t.kick[i] > 0.8) kick |= 1 << i;
         const flags = (t.shield > 0 ? 1 : 0) | (t.afterburn && w.gameTime <= t.afterburn.until ? 2 : 0);
         T.push([t.uid, Math.round(t.x), Math.round(t.y), Math.round(t.angle * 1000) / 1000, Math.round(t.r * 10) / 10, Math.round(t.hp / t.maxHp * 1000), t.cls, flags, kick]);
-        if (t.beams && t !== me) T[T.length - 1].push(t.beams.map(b => [b[0], Math.round(b[1]), Math.round(b[2] * 10) / 10, b[3]]));
+        if (t.beams && t !== me) T[T.length - 1].push(t.beams.map(b => b.length > 5 ? [b[0], Math.round(b[1]), Math.round(b[2] * 10) / 10, b[3], Math.round(b[4] * 100) / 100, Math.round(b[5]), Math.round(b[6]), Math.round(b[7] * 1000) / 1000] : [b[0], 0, Math.round(b[2] * 10) / 10, 0, Math.round(b[4] * 100) / 100]));
       }
       for (const s of w.shapes) {
         if (!inV(s.x, s.y, s.R)) continue;

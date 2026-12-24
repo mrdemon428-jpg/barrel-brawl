@@ -906,27 +906,32 @@ function drawBarrel(g, b, r, L, hi){
     if (b.count > 1) { g.beginPath(); g.rect(L - w * 0.35, y - w * 0.6, w * 0.35, w * 1.2); g.fill(); g.stroke(); }
   }
 }
-// laser beams of one tank: soft glow, colour, white-hot middle, plus a flash at both ends
-function drawBeams(g, t, dt0){
+const hasBeam = k => !!CLASSES[k] && CLASSES[k].barrels.some(b => b.kind === 'beam' && b.fire !== 0);
+// laser of one tank: a ball of light that grows while it charges, then a blast that fades away
+function drawBeams(g, t){
   const c = CLASSES[t.cls]; if (!t.beams || !c) return;
   const now = performance.now() / 1000;
+  const dot = (px, py, r, col, al) => { g.globalAlpha = al; g.fillStyle = col; g.beginPath(); g.arc(px, py, r, 0, TAU); g.fill(); };
   g.save(); g.lineCap = 'round';
-  for (const [i, len, half, hit] of t.beams) {
+  for (const [i, len, half, hit, k, bx, by, ba] of t.beams) {
     const b = c.barrels[i]; if (!b || b.kind !== 'beam') continue;
-    const [x, y, a] = shotOrigin(t, b), ex = x + Math.cos(a) * len, ey = y + Math.sin(a) * len, w = half * (1 + 0.12 * Math.sin(now * 55 + i));
-    const line = (lw, col, al) => { g.globalAlpha = al; g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); g.moveTo(x, y); g.lineTo(ex, ey); g.stroke(); };
-    line(w * 5, b.color, 0.2); line(w * 3.2, b.color, 0.3); line(w * 2, b.color, 1); line(w * 0.95, '#ffffff', 0.95);
-    const dot = (px, py, r, col, al) => { g.globalAlpha = al; g.fillStyle = col; g.beginPath(); g.arc(px, py, r, 0, TAU); g.fill(); };
-    dot(x, y, w * 2.2, b.color, 0.55); dot(x, y, w * 1.2, '#ffffff', 0.95);
-    if (!hit) continue;
-    dot(ex, ey, w * 3.4, b.color, 0.35); dot(ex, ey, w * 1.6, '#ffffff', 0.95);
-    g.globalAlpha = 0.9; g.strokeStyle = b.color; g.lineWidth = Math.max(1.5, w * 0.55);   // sparks
-    g.beginPath();
-    for (let k = 0; k < 6; k++) {
-      const ph = (now * 5 + k * 0.37) % 1, sa = a + Math.PI + (k - 2.5) * 0.5 + Math.sin(k * 7 + Math.floor(now * 5 + k * 0.37) * 3) * 0.3, d0 = w * (2 + ph * 7);
-      g.moveTo(ex + Math.cos(sa) * d0, ey + Math.sin(sa) * d0); g.lineTo(ex + Math.cos(sa) * (d0 + w * 2.4 * (1 - ph)), ey + Math.sin(sa) * (d0 + w * 2.4 * (1 - ph)));
+    if (k < 0) {   // charging
+      const q = -k, [x, y] = shotOrigin(t, b), r = half * (0.5 + 1.9 * q) * (1 + 0.1 * q * Math.sin(now * 60));
+      dot(x, y, r * 1.9, b.color, 0.25 + 0.2 * q); dot(x, y, r, b.color, 0.9); dot(x, y, r * 0.6, '#ffffff', 0.95);
+      g.globalAlpha = 0.3 + 0.6 * q; g.strokeStyle = b.color; g.lineWidth = Math.max(1.5, half * 0.3); g.beginPath();   // sparks pulled in
+      for (let j = 0; j < 7; j++) {
+        const ph = 1 - (now * 2.2 + j * 0.37) % 1, a = j * TAU / 7 + Math.floor(now * 2.2 + j * 0.37) * 1.7, d = half * (2 + ph * 6);
+        g.moveTo(x + Math.cos(a) * d, y + Math.sin(a) * d); g.lineTo(x + Math.cos(a) * (d + half * 1.4 * ph), y + Math.sin(a) * (d + half * 1.4 * ph));
+      }
+      g.stroke();
+      if (t === player) SFX.charge(q);
+      continue;
     }
-    g.stroke();
+    const ex = bx + Math.cos(ba) * len, ey = by + Math.sin(ba) * len, w = half * (0.25 + 0.95 * k), al = Math.min(1, k * 1.5);   // starts fat, thins out
+    const line = (lw, col, o) => { g.globalAlpha = o * al; g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); g.moveTo(bx, by); g.lineTo(ex, ey); g.stroke(); };
+    line(w * 5.5, b.color, 0.2); line(w * 3.4, b.color, 0.35); line(w * 2, b.color, 1); line(w * 1.1, '#ffffff', 1);
+    dot(bx, by, w * 2.6, b.color, 0.55 * al); dot(bx, by, w * 1.5, '#ffffff', al);
+    if (hit) { dot(ex, ey, w * 3.4, b.color, 0.4 * al); dot(ex, ey, w * 1.6, '#ffffff', al); }
   }
   g.restore();
 }
@@ -2270,7 +2275,7 @@ function predictFire(firing){
   if (!c) return [0, 0, 0];
   const m = getMods(p), R = (c.reload || 0.6) * m.reload;
   if (!p.bt || p.bt.length !== c.barrels.length) p.bt = c.barrels.map(() => 0);
-  if (firing && !p.wasFiring) c.barrels.forEach((b, i) => { const rr = barrelGap(c, b, R, m); p.bt[i] = Math.max(p.bt[i], b.delay * rr); });
+  if (firing && !p.wasFiring) c.barrels.forEach((b, i) => { const rr = barrelGap(c, b, R, m); p.bt[i] = Math.max(p.bt[i], firstWait(b, rr)); });
   p.wasFiring = firing;
   let rvx = 0, rvy = 0, shots = 0;
   const now = performance.now() / 1000;
@@ -2284,7 +2289,7 @@ function predictFire(firing){
     if (!(b.kind === 'flame' && hasFlame(c) && !(p.energy > 0))) SFX.shoot(b.kind, b.w);
     if (b.anim) p.kick[i] = 1;
     const bang = p.angle + b.a, rca = Math.cos(bang), rsa = Math.sin(bang);
-    if (b.kind === 'beam') { rvx -= rca * b.recoil * 6; rvy -= rsa * b.recoil * 6; return; }
+    if (b.kind === 'beam') { beamBlast(p, b, i, m); rvx -= rca * b.recoil * 40; rvy -= rsa * b.recoil * 40; return; }
     if (b.kind === 'flame') { if (b.recoil && !(hasFlame(c) && !(p.energy > 0))) { rvx -= rca * b.recoil * 6; rvy -= rsa * b.recoil * 6; } return; }
     rvx -= rca * b.recoil * 40; rvy -= rsa * b.recoil * 40;
     if (b.kind !== 'gun') return;
@@ -2371,7 +2376,7 @@ function netBuild(dt){
     e.afterburn = c[7] & 2 ? {until:gameTime + 0.25} : null;
     if (newSnap) { const kb = c[8] || 0; for (let i = 0; i < 30; i++) if ((kb >> i & 1) && !(e.kickBits >> i & 1)) e.kick[i] = 1; e.kickBits = kb; }
     e.beams = c[9] || null;
-    if (newSnap && e.beams) SFX.far(e.x, e.y, 'beam');
+    if (newSnap && e.beams && e.beams.some(b => b[4] > 0.85)) SFX.far(e.x, e.y, 'beam');
     const bo = NET.boardObj.get(uid);
     if (bo) { e.mteam = bo.team || 0; e.name = bo.name; e.level = bo.level; e.score = bo.score; e.color = bo.color; e.skin = bo.skin; e.isBot = bo.isBot; e.boss = bo.boss; }
     else { e.name = e.name || ''; e.level = e.level || 1; e.color = e.color || COL.enemy; }
@@ -2510,8 +2515,7 @@ function netBuild(dt){
   }
   tanks = T; shapes = S; projs = P; flames = F;
   if (player && player.alive) {
-    const pc = CLASSES[player.cls], pm = player.wasFiring && pc && pc.barrels.some(b => b.kind === 'beam' && b.fire !== 0) ? getMods(player) : null;
-    player.beams = pm ? pc.barrels.map((b, i) => b.kind === 'beam' && b.fire !== 0 ? beamRow(player, b, i, pm) : null).filter(Boolean) : null;
+    player.beams = hasBeam(player.cls) ? beamRows(player, getMods(player)) : null;
   }
   NET.camX = L(s0.cx, s1.cx); NET.camY = L(s0.cy, s1.cy);
   for (const f of fx) f.t += dt;
@@ -3006,8 +3010,7 @@ const BARREL_FIELDS = [
   BF('dmg', 'Damage modifier ×', 0.05, 20, 0.05, 'gfmb'),
   BF('pen', 'Bullet penetration modifier ×', 0.1, 30, 0.1, 'g'),
   BF('pen', 'Mine toughness ×', 0.1, 30, 0.1, 'm'),
-  BF('rate', 'Beam damage speed × (1 = hurts 10 times a second)', 0.1, 10, 0.05, 'b'),
-  BF('pen', 'Beam goes through this many things (1 = stops at the first · Bullet Penetration points add more)', 1, 30, 1, 'b'),
+  BF('charge', 'Charge-up time (seconds · Fire Rate points make it shorter)', 0.1, 10, 0.05, 'b'),
   BF('spd', 'Beam length ×', 0.1, 4, 0.05, 'b'),
   BF('size', 'Beam thickness ×', 0.2, 4, 0.05, 'b'),
   {key:'color', label:'Beam colour', type:'color', kinds:'b'},
@@ -3450,19 +3453,19 @@ function renderInfo(){
   const box = $('prevInfo'); box.textContent = '';
   const c = CLASSES.__preview;
   if (!c) return;
-  let dps = 0, ppsec = 0, range = 0, flameDps = 0, mineDmg = 0, beamDps = 0;
+  let dps = 0, ppsec = 0, range = 0, flameDps = 0, mineDmg = 0, beamDps = 0, beamT = 0;
   for (const b of c.barrels) {
     if (b.fire === 0) continue;
     if (b.kind === 'gun') { const n = b.count || 1, rt = b.rate || 1; dps += 3.5 * b.dmg * n / c.reload * rt; ppsec += n / c.reload * rt; range = Math.max(range, BULLET_SPD * b.spd * BULLET_LIFE * b.life); }
     else if (b.kind === 'flame') { flameDps += 38 * b.dmg; range = Math.max(range, 600 * b.spd * 0.42 * b.life * 0.85); }
-    else if (b.kind === 'beam') { beamDps += BEAM_DMG * b.dmg / BEAM_TICK * (b.rate || 1); range = Math.max(range, BEAM_RANGE * b.spd); }
+    else if (b.kind === 'beam') { beamDps = Math.max(beamDps, BEAM_DMG * b.dmg); beamT = b.charge; range = Math.max(range, BEAM_RANGE * b.spd); }
     else { mineDmg = Math.max(mineDmg, 3.5 * b.dmg); ppsec += 1 / c.reload; }
   }
   const cell = (k, v) => el('div', null, el('span', null, k), v);
   if (dps) box.append(cell('BULLET DPS (no upgrades)', dps.toFixed(1)));
   if (flameDps) box.append(cell('FLAME DPS (per target)', flameDps.toFixed(1)));
   if (flameDps) box.append(cell('AFTERBURN', (flameDps / 38 * 1.8).toFixed(1) + ' dps for 1s+'));
-  if (beamDps) box.append(cell('BEAM DPS (per target, no upgrades)', beamDps.toFixed(1)));
+  if (beamDps) box.append(cell('BEAM DAMAGE (to everything it hits)', beamDps.toFixed(1) + ' every ' + beamT + 's'));
   if (mineDmg) box.append(cell('MINE HIT DAMAGE', mineDmg.toFixed(1) + ' / tick'));
   box.append(cell('PROJECTILES / SEC', ppsec.toFixed(1)));
   if (range) box.append(cell('RANGE', Math.round(range) + ' px'));
@@ -4762,7 +4765,8 @@ function drawPreview(now){
     if (prev.bt[i] > 0) return;
     prev.bt[i] += rr; if (prev.bt[i] < 0) prev.bt[i] = 0;
     if (b.anim) prev.kick[i] = 1;
-    if (b.kind === 'beam' || prev.parts.length > 700) return;   // beams are drawn below
+    if (b.kind === 'beam') { (prev.blast || (prev.blast = {}))[i] = performance.now() / 1000; return; }   // drawn below
+    if (prev.parts.length > 700) return;
     const a0 = ang + b.a, ca = Math.cos(a0), sa = Math.sin(a0);
     const bx = (b.x || 0) * r;
     const mx = cx + Math.cos(ang) * bx + ca * b.len * r - sa * b.y * r, my = cy + Math.sin(ang) * bx + sa * b.len * r + ca * b.y * r;
@@ -4800,7 +4804,16 @@ function drawPreview(now){
   for (const p of prev.parts) if (p.kind === 'bullet') drawBullet(g, p, 1);
   for (let i = 0; i < prev.kick.length; i++) prev.kick[i] = Math.max(0, (prev.kick[i] || 0) - dt * 7);
   drawTankShape(g, cx, cy, r, ang, '__preview', COL.player, prev.kick, Math.max(2, r * 0.12), 0, undefined, labBarrel);
-  if (prev.fire) drawBeams(g, {x:cx, y:cy, r, angle:ang, cls:'__preview', beams:c.barrels.map((b, i) => b.kind === 'beam' && b.fire !== 0 ? [i, BEAM_RANGE * b.spd * k, Math.max(1, r * b.w * 0.16 * b.size), 0] : null).filter(Boolean)});
+  if (prev.fire && c.barrels.some(b => b.kind === 'beam')) {
+    const T = {x:cx, y:cy, r, angle:ang, cls:'__preview', beams:[]};
+    c.barrels.forEach((b, i) => {
+      if (b.kind !== 'beam' || b.fire === 0) return;
+      const half = Math.max(1, r * b.w * 0.24 * b.size), f = 1 - (performance.now() / 1000 - ((prev.blast || {})[i] || -9)) / BEAM_FADE, [x, y, a] = shotOrigin(T, b);
+      if (f > 0) T.beams.push([i, BEAM_RANGE * b.spd * k, half, 0, f, x, y, a]);
+      T.beams.push([i, 0, half, 0, -clamp(1 - prev.bt[i] / b.charge, 0.001, 1)]);
+    });
+    drawBeams(g, T);
+  }
   for (let pass = 0; pass < 3; pass++) for (const f of prev.parts) {
     if (f.kind !== 'flame') continue;
     const q = f.age / f.maxLife;
@@ -4957,13 +4970,14 @@ const SFX = {
   shoot(kind, w, vol){
     vol = vol ?? 1;
     if (kind === 'flame') { if (this.ok('flame', 0.07)) noise({dur:0.12, f:1400, f2:500, ft:'bandpass', q:0.8, vol:0.12 * vol}); return; }
-    if (kind === 'beam') { if (this.ok('beam', 0.08)) { tone({f:1250 + Math.random() * 60, f2:940, dur:0.11, type:'sawtooth', vol:0.05 * vol, lp:2600}); tone({f:310, f2:290, dur:0.11, type:'sine', vol:0.1 * vol}); } return; }
+    if (kind === 'beam') { if (this.ok('beam', 0.05)) { tone({f:2100, f2:160, dur:0.34, type:'sawtooth', vol:0.16 * vol, lp:4200}); tone({f:150, f2:45, dur:0.3, type:'sine', vol:0.4 * vol}); noise({dur:0.12, f:5200, f2:900, vol:0.16 * vol}); } return; }
     if (kind === 'mine') { if (this.ok('mine', 0.08)) { tone({f:170, f2:70, dur:0.16, type:'sine', vol:0.35 * vol}); noise({dur:0.05, f:900, vol:0.08 * vol}); } return; }
     if (!this.ok('gun', 0.035)) return;
     const big = clamp((w || 0.84) / 0.84, 0.5, 2.5), f = 330 / Math.sqrt(big) * (0.94 + Math.random() * 0.12);
     tone({f:f * 1.6, f2:f * 0.55, dur:0.09 * Math.sqrt(big), type:'triangle', vol:0.22 * vol});
     noise({dur:0.045 + 0.02 * big, f:2600 / big, f2:600, vol:0.1 * vol});
   },
+  charge(q){ if (this.ok('charge', 0.07)) tone({f:260 + 900 * q * q, f2:300 + 960 * q * q, dur:0.08, type:'triangle', vol:0.03 + 0.06 * q}); },   // rising hum while a laser charges
   far(x, y, kind){   // someone else shooting near you: quieter the further away it is
     if (!player) return;
     const d = Math.hypot(x - player.x, y - player.y);
