@@ -2394,7 +2394,7 @@ function showMenu(){
   $('playBtn').textContent = run ? 'CONTINUE' : 'PLAY';
   updateTradeNote(); updateInvNote();
   $('menuCoins').textContent = coins() === null ? '—' : coins().toLocaleString();
-  $('capsNote').textContent = coins() === null ? 'Push stats past 7 with coins (visit the Plaza for 500 free coins)' : 'Push stats past 7 with coins';
+  $('capsNote').textContent = coins() === null ? `Push stats past 7 with coins (visit the Plaza for ${RULES.startCoins} free coins)` : 'Push stats past 7 with coins';
   menuEl.classList.remove('hidden');
 }
 $('tabLogin').addEventListener('click', () => setAuthMode('login'));
@@ -5033,7 +5033,7 @@ function renderCaps(){
   const c = coins();
   $('capsCoins').textContent = c === null ? '—' : c.toLocaleString();
   const B = $('capsList'); B.textContent = '';
-  if (c === null) B.append(el('div', {class:'srv here'}, '🏪 Visit the Trading Plaza once to get your first 500 coins. Then come back here to raise your stat caps.'));
+  if (c === null) B.append(el('div', {class:'srv here'}, `🏪 Visit the Trading Plaza once to get your first ${RULES.startCoins} coins. Then come back here to raise your stat caps.`));
   const caps = (ACCT && ACCT.statCaps) || {};
   for (const st of STATS) {
     const cur = Math.max(MAXSTAT, caps[st.key] || MAXSTAT), max = cur >= STAT_CAP_MAX, cost = max ? 0 : capCost(cur);

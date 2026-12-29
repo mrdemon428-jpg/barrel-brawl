@@ -64,10 +64,11 @@ const RULE_DEFS = [
   {key:'bossGap',     label:'Seconds between boss spawns',    min:30,   max:1800, step:10, def:240},
   {sec:'TRADING PLAZA BOTS'},
   {key:'plazaBots',   label:'Trader bots in the Plaza at the same time (they come and go all the time)', min:0, max:26, step:1, def:14},
-  {key:'botCoins',    label:'How rich the trader bots are (1 = normal, 500 to 9,000 coins each)', min:0.1, max:50, step:0.1, def:1},
+  {key:'botCoins',    label:'How rich the trader bots are (1 = normal, 500 to 14,000 coins each)', min:0.1, max:50, step:0.1, def:1},
   {sec:'BASE PRICES (coins) · where every price starts, sales move it from there · each skin gets its own price between "from" and "to" · tanks: Tanks tab'},
   ...[['Common', 1, 3], ['Rare', 8, 14], ['Epic', 17, 22], ['Legendary', 44, 65], ['Mythic', 82, 97], ['Special', 0, 0]].flatMap(([n, lo, hi]) => [
     {key:'p' + n + 'Lo', label:n + ' skins: from' + (lo ? '' : ' (0 = no price yet)'), min:0, max:100000, step:1, def:lo}, {key:'p' + n + 'Hi', label:n + ' skins: to', min:0, max:100000, step:1, def:hi}]),
+  {key:'startCoins', label:'Coins a new player gets on the first visit to the Trading Plaza', min:0, max:100000, step:10, def:50},
   {key:'gemValue',   label:'What 1 gem is worth in coins to the trader bots', min:0.01, max:10, step:0.01, def:0.15},
   // stat scaling: what ONE upgrade point in each stat gives (bots use the same numbers)
   {sec:'STAT SCALING (what 1 upgrade point gives)'},

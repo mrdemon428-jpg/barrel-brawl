@@ -441,7 +441,7 @@ function fixAccount(a){
   a.best = +a.best || 0; a.games = +a.games || 0; a.kills = +a.kills || 0;
   if (a.run && !(+a.run.score >= 0)) a.run = null;
   // tanks you own (bought in the Tank Shop, dropped by a boss / food, or traded to you)
-  // coins (Trading Plaza money; you get 500 the first time you go in) and stat caps bought with coins
+  // coins (Trading Plaza money; you get some the first time you go in) and stat caps bought with coins
   if (a.coins !== undefined && a.coins !== null) a.coins = Math.max(0, Math.floor(+a.coins || 0));
   const caps = {};
   for (const st of REF.STATS) { const v = Math.floor(+(a.statCaps && a.statCaps[st.key]) || 0); if (v > REF.MAXSTAT) caps[st.key] = Math.min(REF.STAT_CAP_MAX, v); }
@@ -1166,8 +1166,8 @@ function doTrade(tr){
   endTrade(tr, 'Trade complete! The items are in your account now.', true);
   if (bot) bot.dealDone(acct, offer.b, offer.a);
 }
-// (an account that never visited the Plaza still gets its 500 starter coins)
-function addCoins(a, n){ a.coins = (a.coins === undefined || a.coins === null ? 500 : a.coins) + n; }
+// (an account that never visited the Plaza still gets its starter coins)
+function addCoins(a, n){ a.coins = (a.coins === undefined || a.coins === null ? db.rules.startCoins : a.coins) + n; }
 function startTrade(a, b, bot){
   const tr = {id:++tradeSeq, a, b, bot:bot || null, offer:{a:emptyOffer(), b:emptyOffer()}, lock:{a:false, b:false}, ok:{a:false, b:false}, lockedAt:0};
   trades.set(tr.id, tr); a.trade = b.trade = tr;
@@ -1394,7 +1394,7 @@ function spawnPlaza(c){
   if (c.tank && c.tank.alive) leaveGame(c, 'disconnect');
   const room = c.room = pickPlaza(), w = room.w;
   const first = a.coins === undefined || a.coins === null;
-  if (first) a.coins = 500;
+  if (first) a.coins = db.rules.startCoins;
   const skin = REF.SKIN_BY_ID[a.skin] || REF.SKIN_BY_ID.sky;
   const t = w.newTank(a.name, false, skin.base);
   t.skinId = skin.id; t.acctKey = c.acct; t.client = c; t.owned = a.tanks; t.caps = a.statCaps; t.shield = 0;
@@ -1405,7 +1405,7 @@ function spawnPlaza(c){
   c.tank = t; c.inGame = true; c.inputQ = []; c.deathPos = null; c.local = false;
   markAcct(c.acct, first);
   heartbeatSoon();
-  c.send({t:'joined', uid:t.uid, room:room.id, plaza:true, welcome:first ? 'Welcome to the Trading Plaza! Here are 500 coins to start.' : 'Welcome back to the Trading Plaza!'});
+  c.send({t:'joined', uid:t.uid, room:room.id, plaza:true, welcome:first ? `Welcome to the Trading Plaza! Here are ${db.rules.startCoins} coins to start.` : 'Welcome back to the Trading Plaza!'});
   c.send({t:'rap', data:rapTable()});
   sendListings(room, c); sendBooths(room, c);
   if (room.crew) c.send({t:'traders', list:room.crew.roster()});
@@ -1582,7 +1582,7 @@ function handlePlaza(c, a, m){
 function buyCap(c, a, k){
   const reply = (ok, text) => c.send({t:'buyCap', ok, msg:text});
   if (!REF.STATS.some(st => st.key === k)) return;
-  if (a.coins === undefined || a.coins === null) return reply(false, 'Visit the Trading Plaza once to get your first 500 coins.');
+  if (a.coins === undefined || a.coins === null) return reply(false, `Visit the Trading Plaza once to get your first ${db.rules.startCoins} coins.`);
   const cur = Math.max(REF.MAXSTAT, a.statCaps[k] || REF.MAXSTAT);
   if (cur >= REF.STAT_CAP_MAX) return reply(false, 'That stat is already at the highest cap.');
   const cost = REF.capCost(cur);
@@ -1832,7 +1832,7 @@ function giftText(g){
 // put a gift into an account that is being played on this server
 function applyGift(key, g, note){
   const a = db.accounts[key]; if (!a) return;
-  if (g.coins) a.coins = (a.coins === undefined || a.coins === null ? 500 : a.coins) + g.coins;   // never visited the Plaza: still get the 500 starter coins
+  if (g.coins) a.coins = (a.coins === undefined || a.coins === null ? db.rules.startCoins : a.coins) + g.coins;   // never visited the Plaza: still get the starter coins
   if (g.gems) a.gems += g.gems;
   for (const id of g.skins) if ((REF.canTradeSkin(id) || !a.skins.includes(id)) && a.skins.length < 3000) a.skins.push(id);
   for (const k of g.tanks) if (a.tanks.length < 2000) a.tanks.push(k);
@@ -2006,7 +2006,7 @@ function finishQuest(c, a, q){
   a.qdone[q.key] = now();
   const r = q.reward, got = [];
   if (r.gems) { a.gems += r.gems; got.push(r.gems.toLocaleString() + ' gems'); }
-  if (r.coins) { a.coins = (a.coins === undefined || a.coins === null ? 500 : a.coins) + r.coins; got.push(r.coins.toLocaleString() + ' coins'); }
+  if (r.coins) { a.coins = (a.coins === undefined || a.coins === null ? db.rules.startCoins : a.coins) + r.coins; got.push(r.coins.toLocaleString() + ' coins'); }
   if (r.tank && REF.CLASSES[r.tank]) { a.tanks.push(r.tank); got.push('the ' + REF.CLASSES[r.tank].name + ' tank'); }
   if (r.skin && REF.SKIN_BY_ID[r.skin] && (REF.canTradeSkin(r.skin) || !a.skins.includes(r.skin))) { a.skins.push(r.skin); got.push(REF.SKIN_BY_ID[r.skin].name + ' skin'); }
   markAcct(c.acct, true);
