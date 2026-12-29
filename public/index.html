@@ -126,6 +126,16 @@
   .bossStats{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0 10px}
   .bossStat{display:flex;align-items:center;justify-content:space-between;gap:6px;background:#3a414c;color:#fff;border-left:5px solid var(--sc);border-radius:8px;padding:5px 8px;font-weight:700;font-size:13px}
   .bossStat input{width:64px}
+  /* ---------- Christmas & New Year ---------- */
+  .xLights{display:none}
+  .holiday .xLights{display:flex;justify-content:space-between;border-top:4px solid #24513a;border-radius:50%/0 0 22px 22px;margin:0 6px 12px;height:18px}
+  .xLights i{width:13px;height:18px;margin-top:-3px;border-radius:45% 45% 50% 50%;border:3px solid var(--ol);background:#ff4d4d;box-sizing:border-box;animation:xl 1.6s infinite}
+  .xLights i:nth-child(4n+2){background:#ffd23f;animation-delay:.4s}.xLights i:nth-child(4n+3){background:#3fd07a;animation-delay:.8s}.xLights i:nth-child(4n){background:#4aa8ff;animation-delay:1.2s}
+  @keyframes xl{0%,100%{filter:brightness(1.25)}50%{filter:brightness(.6)}}
+  .nyBox{display:inline-block;margin:-6px auto 14px;padding:7px 18px;border-radius:20px;border:3px solid var(--ol);background:#24405c;color:#ffe08a;font-size:18px;font-weight:900;font-variant-numeric:tabular-nums}
+  .holiday #menu,.holiday #auth{background:rgba(20,42,70,.4)}
+  .holiday #playBtn{background:repeating-linear-gradient(120deg,#e2434b 0 26px,#2fa866 26px 52px)}
+  .holiday #playBtn:hover{filter:brightness(1.1)}
   .mazeBtn{background:linear-gradient(90deg,#00b2e1 0%,#3f8fd8 45%,#d8505a 55%,#f14e54 100%);margin-top:10px}
   .capsBtn{background:linear-gradient(135deg,#ff5a5a,#ff9f43)}
   .coinPill{margin-left:6px;background:#3a3020}
@@ -523,8 +533,10 @@
 <div id="auth" class="overlay">
   <div class="panel">
     <div id="authSiteTop"></div>
+    <div class="xLights"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <h1>BARREL BRAWL</h1>
     <div class="sub">ARENA TANK BATTLER</div>
+    <div class="nyBox hidden"></div>
     <div class="tabs"><button id="tabLogin" class="tab on" type="button">LOG IN</button><button id="tabSignup" class="tab" type="button">CREATE ACCOUNT</button></div>
     <input id="authUser" type="text" maxlength="17" placeholder="Username" autocomplete="off" spellcheck="false">
     <input id="authPass" type="password" maxlength="32" placeholder="Passcode" autocomplete="off">
@@ -539,8 +551,10 @@
 <div id="menu" class="overlay hidden">
   <div class="panel">
     <div id="menuSiteTop"></div>
+    <div class="xLights"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <h1>BARREL BRAWL</h1>
     <div class="sub">ARENA TANK BATTLER</div>
+    <div class="nyBox hidden"></div>
     <div class="menuCard">
       <canvas id="menuSkinCv" width="92" height="92"></canvas>
       <div class="menuInfo">
@@ -830,7 +844,7 @@ function addFeed(msg, col){ feed.push({msg, col, t:gameTime}); if (feed.length >
 // ======================================================================
 //  RENDERING
 // ======================================================================
-const SET_DEFAULTS = {master:80, sfx:80, music:45, mute:false, quality:'high', effects:true, fps:0, showFps:false};
+const SET_DEFAULTS = {master:80, sfx:80, music:45, mute:false, quality:'high', effects:true, snow:true, fps:0, showFps:false};
 const SET = Object.assign({}, SET_DEFAULTS, lsGet('bb_settings', {}) || {});
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1;
@@ -1163,6 +1177,12 @@ function drawShape(g, s, scale, alpha){
   if (alpha !== undefined) g.globalAlpha *= alpha;
   const R = s.R * scale;
   if (d.look) { drawFoodLook(g, d, R, s.rot, gameTime, s.flash); g.restore(); return; }
+  if (!d.custom && HOL()) {
+    const c = foodSprite(s.shapeKind || s.kind), h = c.half * R / d.R;
+    g.rotate(s.rot); g.drawImage(c, -h, -h, h * 2, h * 2);
+    if (s.flash > 0) { polyPath(g, d.sides, R, 0); g.fillStyle = `rgba(255,255,255,${s.flash * 0.45})`; g.fill(); }
+    g.restore(); return;
+  }
   const path = () => { if (d.sides >= 3) polyPath(g, d.sides, R, s.rot); else { g.beginPath(); g.arc(0, 0, R, 0, TAU); } };
   path();
   g.fillStyle = d.col; g.fill();
@@ -1287,14 +1307,293 @@ function updateCamera(dt){
   else { cam.x += (tx - cam.x) * Math.min(1, dt * 9); cam.y += (ty - cam.y) * Math.min(1, dt * 9); }
 }
 
+// ======================================================================
+//  CHRISTMAS & NEW YEAR LOOK  (World Rules: "Christmas & New Year maps"). Everything detailed is drawn once into a small
+//  picture and reused, so it costs less than drawing the plain map.
+// ======================================================================
+const HOL = () => !!RULES.holiday;
+const ICE = {bg:'#dbe7f2', grid:'#cad9e8', trail:'rgba(178,199,220,.5)', edge:'rgba(150,176,202,.55)', lake:'#b5dff2', rim:'#f6fbff', shore:'#85bcd8', night:'#24405c'};
+const BULB = ['#ff4d4d', '#ffd23f', '#3fd07a', '#4aa8ff'];
+const SPR = new Map();
+// a cached picture, `half` world units from its middle to its edge
+function sprite(key, half, k, paint){
+  let c = SPR.get(key);
+  if (!c) {
+    c = document.createElement('canvas'); c.width = c.height = Math.ceil(half * 2 * k); c.half = half;
+    const g = c.getContext('2d'); g.setTransform(k, 0, 0, k, c.width / 2, c.height / 2); g.lineJoin = g.lineCap = 'round'; paint(g); SPR.set(key, c);
+  }
+  return c;
+}
+const stamp = (g, c, x, y) => g.drawImage(c, x - c.half, y - c.half, c.half * 2, c.half * 2);
+const dot = (g, x, y, r, col) => { g.beginPath(); g.arc(x, y, r, 0, TAU); g.fillStyle = col; g.fill(); };
+function treeSprite(r, v, on){   // seen from above: layers of branches, snow on the tips, lights that take turns, a gold star
+  return sprite(`tree${r}_${v}_${on}`, r * 1.32, r > 120 ? 1.5 : 2, g => {
+    const n = r > 120 ? 16 : 11, G = ['#1d6b40', '#25804d', '#2f985c', '#3fb06d'];
+    g.beginPath(); g.ellipse(r * 0.08, r * 0.12, r * 1.12, r * 1.1, 0, 0, TAU); g.fillStyle = 'rgba(40,70,100,.22)'; g.fill();
+    [1.12, 0.86, 0.6, 0.35].forEach((f, i) => {
+      const R = r * f, rot = v * 0.7 + i * 0.35;
+      starPath(g, n - i, R, 0.76, rot); g.fillStyle = G[i]; g.fill(); g.lineWidth = Math.max(3, r * 0.045); g.strokeStyle = '#14502f'; g.stroke();
+      if (i % 2 === 0) for (let k = 0; k < n - i; k++) { const a = rot + k * TAU / (n - i); g.beginPath(); g.ellipse(Math.cos(a) * R * 0.91, Math.sin(a) * R * 0.91, R * 0.085, R * 0.055, a, 0, TAU); g.fillStyle = '#f4faff'; g.fill(); }
+      if (i < 3) for (let k = i; k < n - i; k += 2) {
+        const a = rot + (k + 0.5) * TAU / (n - i), x = Math.cos(a) * R * 0.7, y = Math.sin(a) * R * 0.7, lit = ((k - i) / 2 + i) % 2 === on, q = Math.max(3.4, r * 0.052);
+        if (lit) { g.globalAlpha = 0.35; dot(g, x, y, q * 2, BULB[((k - i) / 2 * 3 + i * 2) % 4]); g.globalAlpha = 1; }
+        dot(g, x, y, q, lit ? BULB[((k - i) / 2 * 3 + i * 2) % 4] : dark(BULB[((k - i) / 2 * 3 + i * 2) % 4]));
+      }
+    });
+    starPath(g, 5, r * 0.24, 0.48, -Math.PI / 2); g.fillStyle = '#ffd23f'; g.fill(); g.lineWidth = Math.max(3, r * 0.035); g.strokeStyle = '#b8862a'; g.stroke();
+  });
+}
+function snowmanSprite(r){
+  return sprite('snowman' + r, r * 1.4, 2, g => {
+    g.strokeStyle = '#8fa9c0'; g.lineWidth = 4;
+    g.beginPath(); g.ellipse(4, r * 0.32, r * 0.98, r * 0.86, 0, 0, TAU); g.fillStyle = 'rgba(40,70,100,.2)'; g.fill();
+    g.strokeStyle = '#7a5a3a'; g.lineWidth = 5; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(s * r * 0.7, 0); g.lineTo(s * r * 1.2, -r * 0.35); g.moveTo(s * r, -r * 0.2); g.lineTo(s * r * 1.22, -r * 0.08); g.stroke(); }
+    g.strokeStyle = '#8fa9c0'; g.lineWidth = 4;
+    g.beginPath(); g.arc(0, r * 0.2, r * 0.84, 0, TAU); g.fillStyle = '#f7fbff'; g.fill(); g.stroke();
+    for (const y of [0.32, 0.62]) dot(g, 0, r * y, r * 0.07, '#383c43');
+    g.beginPath(); g.arc(0, -r * 0.42, r * 0.54, 0, TAU); g.fillStyle = '#ffffff'; g.fill(); g.stroke();
+    rrect(g, -r * 0.5, -r * 0.03, r, r * 0.2, r * 0.1); g.fillStyle = '#e2434b'; g.fill(); g.strokeStyle = '#a32c33'; g.lineWidth = 3; g.stroke();
+    rrect(g, r * 0.16, r * 0.08, r * 0.2, r * 0.44, r * 0.06); g.fill(); g.stroke();
+    dot(g, -r * 0.18, -r * 0.5, r * 0.07, '#383c43'); dot(g, r * 0.18, -r * 0.5, r * 0.07, '#383c43');
+    g.beginPath(); g.moveTo(-r * 0.05, -r * 0.42); g.lineTo(r * 0.34, -r * 0.32); g.lineTo(-r * 0.05, -r * 0.26); g.closePath(); g.fillStyle = '#ff8a2a'; g.fill();
+    g.fillStyle = '#383c43'; rrect(g, -r * 0.52, -r * 0.9, r * 1.04, r * 0.14, 4); g.fill(); rrect(g, -r * 0.33, -r * 1.3, r * 0.66, r * 0.46, 5); g.fill();
+    g.fillStyle = '#e2434b'; g.fillRect(-r * 0.33, -r * 0.99, r * 0.66, r * 0.1);
+  });
+}
+const WRAP = [['#e2434b', '#ffe08a'], ['#2f9bd8', '#ffffff'], ['#8e5bd6', '#ffd23f'], ['#2fa866', '#ff6b6b']];
+function paintGift(g, side, box, rib, snow){
+  const h = side / 2, lw = Math.max(3, side * 0.05), b = side * 0.17;
+  rrect(g, -h, -h, side, side, side * 0.09); g.fillStyle = box; g.fill();
+  g.fillStyle = rib; g.fillRect(-b / 2, -h, b, side); g.fillRect(-h, -b / 2, side, b);
+  if (snow) { g.fillStyle = '#f7fbff'; for (const [x, y, w] of [[-h * 0.55, -h * 0.72, 0.34], [h * 0.6, -h * 0.8, 0.24], [h * 0.66, h * 0.62, 0.26]]) { g.beginPath(); g.ellipse(x, y, side * w * 0.5, side * w * 0.3, 0.2, 0, TAU); g.fill(); } }
+  rrect(g, -h, -h, side, side, side * 0.09); g.lineWidth = lw; g.strokeStyle = dark(box); g.stroke();
+  g.lineWidth = lw * 0.8; g.strokeStyle = dark(rib); g.fillStyle = rib;
+  for (const a of [0.6, Math.PI - 0.6, Math.PI + 0.6, -0.6]) { g.save(); g.rotate(a); g.beginPath(); g.ellipse(side * 0.15, 0, side * 0.14, side * 0.075, 0, 0, TAU); g.fill(); g.stroke(); g.restore(); }
+  g.beginPath(); g.arc(0, 0, side * 0.07, 0, TAU); g.fill(); g.stroke();
+}
+const giftSprite = (r, v) => sprite('gift' + r + v, r * 1.35, 2, g => { rrect(g, -r * 0.78, -r * 0.72, r * 1.72, r * 1.74, 10); g.fillStyle = 'rgba(40,70,100,.2)'; g.fill(); g.rotate((v - 1.5) * 0.12); paintGift(g, r * 1.66, WRAP[v][0], WRAP[v][1], true); });
+// food: presents, little trees and ice crystals (same size, health and EXP as always)
+function foodSprite(kind){
+  const d = SHAPE[kind], R = d.R;
+  return sprite('food_' + kind, R * 1.15, kind === 'alpha' ? 1.6 : 2.5, g => {
+    if (kind === 'sq') { g.rotate(Math.PI / 4); paintGift(g, R * 1.4, '#ffd85a', '#e2434b'); return; }
+    const lw = kind === 'alpha' ? 7 : 4;
+    if (kind === 'tri') {
+      polyPath(g, 3, R, 0); g.fillStyle = '#3fae6a'; g.fill(); g.save(); g.clip(); dot(g, R, 0, R * 0.5, '#f7fbff'); g.restore();
+      polyPath(g, 3, R, 0); g.lineWidth = lw; g.strokeStyle = '#256b41'; g.stroke();
+      [[0.18, 0], [-0.12, 0.26], [-0.12, -0.26], [-0.34, 0], [-0.36, 0.52], [-0.36, -0.52]].forEach(([x, y], i) => dot(g, x * R, y * R, R * 0.085, BULB[i % 4]));
+      return;
+    }
+    polyPath(g, 5, R, 0); g.fillStyle = kind === 'alpha' ? '#7a9ff5' : '#8fb4fa'; g.fill();
+    polyPath(g, 5, R * 0.8, 0); g.fillStyle = 'rgba(255,255,255,.28)'; g.fill();
+    g.strokeStyle = '#ffffff'; g.lineWidth = R * 0.06;
+    for (let i = 0; i < 5; i++) { g.save(); g.rotate(i * TAU / 5); g.beginPath(); g.moveTo(0, 0); g.lineTo(R * 0.7, 0); for (const f of [0.34, 0.54]) { g.moveTo(R * f, 0); g.lineTo(R * (f + 0.14), R * 0.14); g.moveTo(R * f, 0); g.lineTo(R * (f + 0.14), -R * 0.14); } g.stroke(); g.restore(); }
+    if (kind === 'alpha') { starPath(g, 5, R * 0.3, 0.48, 0); g.fillStyle = '#ffd23f'; g.fill(); g.lineWidth = 5; g.strokeStyle = '#b8862a'; g.stroke(); }
+    polyPath(g, 5, R, 0); g.lineWidth = lw; g.strokeStyle = '#5b78bf'; g.stroke();
+  });
+}
+// the snow (with its grid) and the candy cane edge are repeating tiles
+const TILE = {};
+function tile(name, size, k, paint){
+  if (TILE[name]) return TILE[name];
+  const c = document.createElement('canvas'); c.width = c.height = Math.round(size * k); const g = c.getContext('2d'); g.scale(k, k); paint(g);
+  const p = ctx.createPattern(c, 'repeat'); p.setTransform(new DOMMatrix().scale(size / c.width)); return TILE[name] = p;
+}
+const snowTile = () => tile('snow', 520, 1.5, g => {
+  const R = mazeRng(7), S = 520; g.fillStyle = ICE.bg; g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 15; i++) {
+    const x = R() * S, y = R() * S, r = 40 + R() * 80, light = i % 3;
+    for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { const q = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r), c = light ? '255,255,255' : '170,195,222'; q.addColorStop(0, `rgba(${c},${light ? 0.5 : 0.3})`); q.addColorStop(1, `rgba(${c},0)`); g.fillStyle = q; g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2); }
+  }
+  g.strokeStyle = ICE.grid; g.lineWidth = 1.6; g.beginPath(); for (let i = 0; i < S; i += 26) { g.moveTo(i + 0.8, 0); g.lineTo(i + 0.8, S); g.moveTo(0, i + 0.8); g.lineTo(S, i + 0.8); } g.stroke();
+  g.fillStyle = '#ffffff'; for (let i = 0; i < 60; i++) { g.beginPath(); g.arc(R() * S, R() * S, 0.8 + R() * 1.4, 0, TAU); g.fill(); }
+});
+const caneTile = () => tile('cane', 80, 2, g => { g.fillStyle = '#fbfdff'; g.fillRect(0, 0, 80, 80); g.fillStyle = '#e2434b'; for (const o of [-80, 0, 80]) { g.beginPath(); g.moveTo(o, 0); g.lineTo(o + 40, 0); g.lineTo(o + 120, 80); g.lineTo(o + 80, 80); g.closePath(); g.fill(); } });
+let LAKE = null;
+function lakePaths(){
+  const R = mazeRng(99), L = [];   // [x, y, how far it reaches, crack?, path]
+  for (let i = 0; i < 16; i++) { let a = R() * TAU, d = 230 + R() * 760, x = CX + Math.cos(a) * d, y = CY + Math.sin(a) * d; const p = new Path2D(), o = [x, y, 300, 1, p]; p.moveTo(x, y); a = R() * TAU; for (let k = 0; k < 5; k++) { a += (R() - 0.5) * 1.3; x += Math.cos(a) * 60; y += Math.sin(a) * 60; p.lineTo(x, y); } L.push(o); }
+  for (let i = 0; i < 9; i++) { const a = R() * TAU, d = 350 + R() * 650, x = CX + Math.cos(a) * d, y = CY + Math.sin(a) * d, r = 60 + R() * 110, s = R() * TAU, p = new Path2D(); p.arc(x, y, r, s, s + 2.2 + R() * 2.5); L.push([x, y, r, 0, p]); }
+  return LAKE = L;
+}
+function drawLake(g, v){
+  // nearest and furthest visible points from the middle: skip whatever is off screen
+  const far = Math.hypot(Math.max(CX - v.x0, v.x1 - CX), Math.max(CY - v.y0, v.y1 - CY)), near = Math.hypot(CX - clamp(CX, v.x0, v.x1), CY - clamp(CY, v.y0, v.y1));
+  const disc = (r, col) => { if (near > r) return; g.fillStyle = col; if (far < r) g.fillRect(v.x0, v.y0, v.x1 - v.x0, v.y1 - v.y0); else { g.beginPath(); g.arc(CX, CY, r, 0, TAU); g.fill(); } };
+  disc(NEST_R, ICE.lake); disc(NEST_R * 0.62, 'rgba(255,255,255,.2)');
+  for (const [x, y, r, crack, p] of LAKE || lakePaths()) { if (x + r < v.x0 || x - r > v.x1 || y + r < v.y0 || y - r > v.y1) continue; g.strokeStyle = crack ? 'rgba(255,255,255,.75)' : 'rgba(120,175,205,.45)'; g.lineWidth = crack ? 5 : 3; g.stroke(p); }
+  if (far > NEST_R - 20) { g.beginPath(); g.arc(CX, CY, NEST_R, 0, TAU); g.strokeStyle = ICE.shore; g.lineWidth = 34; g.stroke(); g.strokeStyle = ICE.rim; g.lineWidth = 24; g.stroke(); }
+}
+// everything flat on the ground
+function drawWinterGround(g, v){
+  g.fillStyle = snowTile(); g.fillRect(Math.max(0, v.x0), Math.max(0, v.y0), Math.min(WORLD, v.x1) - Math.max(0, v.x0), Math.min(WORLD, v.y1) - Math.max(0, v.y0));
+  if (PLAZA) return;
+  if (MAZE) drawMazeFloor(g);
+  else {
+    g.fillStyle = ICE.trail; g.strokeStyle = ICE.edge; g.lineWidth = 5; g.setLineDash([46, 30]);
+    const h = PATH_W / 2, a = CX - NEST_R;
+    for (const [x, y, w, k] of [[0, CY - h, a, PATH_W], [WORLD - a, CY - h, a, PATH_W], [CX - h, 0, PATH_W, a], [CX - h, WORLD - a, PATH_W, a]]) {
+      if (x > v.x1 || y > v.y1 || x + w < v.x0 || y + k < v.y0) continue;
+      g.fillRect(x, y, w, k); g.beginPath();
+      if (w > k) { g.moveTo(x, y); g.lineTo(x + w, y); g.moveTo(x, y + k); g.lineTo(x + w, y + k); } else { g.moveTo(x, y); g.lineTo(x, y + k); g.moveTo(x + w, y); g.lineTo(x + w, y + k); }
+      g.stroke();
+    }
+    g.setLineDash([]);
+    for (const x of [GLADE, WORLD - GLADE]) for (const y of [GLADE, WORLD - GLADE]) {
+      if (x + 700 < v.x0 || x - 700 > v.x1 || y + 700 < v.y0 || y - 700 > v.y1) continue;
+      g.beginPath(); g.arc(x, y, GLADE_R, 0, TAU); g.fillStyle = ICE.trail; g.fill(); g.lineWidth = 8; g.strokeStyle = ICE.edge; g.stroke();
+      g.beginPath(); g.arc(x, y, 210, 0, TAU); g.fillStyle = ICE.lake; g.fill(); g.lineWidth = 16; g.strokeStyle = ICE.rim; g.stroke();
+      g.save(); g.translate(x, y); g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 9; g.lineCap = 'round'; g.beginPath();   // a snowflake cut into the ice
+      for (let i = 0; i < 6; i++) { const c = Math.cos(i * TAU / 6), s = Math.sin(i * TAU / 6), P = (p, q) => [c * p - s * q, s * p + c * q]; g.moveTo(0, 0); g.lineTo(...P(150, 0)); for (const f of [70, 112]) { g.moveTo(...P(f, 0)); g.lineTo(...P(f + 28, 28)); g.moveTo(...P(f, 0)); g.lineTo(...P(f + 28, -28)); } }
+      g.stroke(); g.restore();
+    }
+  }
+  if (Math.hypot(CX - clamp(CX, v.x0, v.x1), CY - clamp(CY, v.y0, v.y1)) < NEST_R + 30) drawLake(g, v);
+}
+// candy cane fence with a string of lights, and a snowy forest behind it
+function drawFence(g, v, lo, hi){
+  const T = 36, now = performance.now() / 1000;
+  if (v.x0 > lo && v.y0 > lo && v.x1 < hi && v.y1 < hi) return;
+  const S = 250;
+  for (let j = Math.floor(v.y0 / S); j <= Math.floor(v.y1 / S) + 1; j++) for (let i = Math.floor(v.x0 / S); i <= Math.floor(v.x1 / S) + 1; i++) {
+    const h = Math.imul(i * 73856093 ^ j * 19349663, 2654435761) >>> 0, x = i * S + h % 120, y = j * S + (h >>> 8) % 120, r = [66, 80, 94][(h >>> 16) % 3];
+    if (x > lo - r - 60 && x < hi + r + 60 && y > lo - r - 60 && y < hi + r + 60) continue;
+    stamp(g, treeSprite(r, (h >>> 20) % 3, (Math.floor(now * 1.4) + h % 2) & 1), x, y);
+  }
+  g.fillStyle = caneTile(); const L = hi - lo + T * 2;
+  g.fillRect(lo - T, lo - T, L, T); g.fillRect(lo - T, hi, L, T); g.fillRect(lo - T, lo, T, hi - lo); g.fillRect(hi, lo, T, hi - lo);
+  g.strokeStyle = '#8c2a30'; g.lineWidth = 4; g.strokeRect(lo, lo, hi - lo, hi - lo); g.strokeRect(lo - T, lo - T, L, L);
+  const pts = [[], [], [], []], from = Math.ceil, st = 90;
+  const run = (a0, a1, put) => { for (let k = from(Math.max(lo, a0) / st); k * st <= Math.min(hi, a1); k++) pts[k & 3].push(put(k * st)); };
+  if (v.y0 < lo) run(v.x0, v.x1, a => [a, lo - T / 2]); if (v.y1 > hi) run(v.x0, v.x1, a => [a, hi + T / 2]);
+  if (v.x0 < lo) run(v.y0, v.y1, a => [lo - T / 2, a]); if (v.x1 > hi) run(v.y0, v.y1, a => [hi + T / 2, a]);
+  drawBulbs(g, pts, 11);
+}
+function drawBulbs(g, pts, r){
+  const now = performance.now() / 1000;
+  for (let c = 0; c < 4; c++) {
+    if (!pts[c].length) continue;
+    const glow = sprite('glow' + c + r, r * 2.2, 1.5, q => dot(q, 0, 0, r * 2.1, BULB[c])), bulb = sprite('bulb' + c + r, r + 3, 2, q => { dot(q, 0, 0, r, BULB[c]); q.lineWidth = 3; q.strokeStyle = 'rgba(40,50,64,.75)'; q.stroke(); });
+    g.globalAlpha = 0.15 + 0.15 * Math.sin(now * 3 + c * 1.6); for (const [x, y] of pts[c]) stamp(g, glow, x, y);
+    g.globalAlpha = 1; for (const [x, y] of pts[c]) stamp(g, bulb, x, y);
+  }
+}
+function drawSolids(g, vis){
+  if (!solidsOn()) return;
+  const beat = Math.floor(performance.now() / 700);
+  for (const o of SOLIDS) {
+    if (!vis(o.x, o.y, o.r * 1.4)) continue;
+    stamp(g, o.k === 'snowman' ? snowmanSprite(o.r) : o.k === 'gift' ? giftSprite(o.r, o.v % 4) : treeSprite(o.r, o.v % 3, (beat + o.v) & 1), o.x, o.y);
+  }
+}
+// maze: hedges with snow on top and lights along them
+function drawHedges(g, vis){
+  const L = [], pts = [[], [], [], []];
+  for (const w of MAZE.walls) if (vis(w.x + w.w / 2, w.y + w.h / 2, Math.max(w.w, w.h) / 2 + 10)) L.push(w);
+  g.fillStyle = '#2f8f57'; g.strokeStyle = '#1d6a3d'; g.lineWidth = 6;
+  for (const w of L) { g.fillRect(w.x, w.y, w.w, w.h); g.strokeRect(w.x + 3, w.y + 3, w.w - 6, w.h - 6); }
+  g.fillStyle = '#f4f9ff'; g.beginPath(); for (const w of L) g.rect(w.x + 17, w.y + 17, w.w - 34, w.h - 34); g.fill();
+  for (const w of L) { const flat = w.w > w.h, n = Math.max(1, Math.round((flat ? w.w : w.h) / 125)); for (let i = 0; i < n; i++) { const f = (i + 0.5) / n, x = flat ? w.x + w.w * f : w.x + w.w / 2, y = flat ? w.y + w.h / 2 : w.y + w.h * f; if (vis(x, y, 20)) pts[(i + (w.x + w.y) / 40 | 0) & 3].push([x, y]); } }
+  drawBulbs(g, pts, 9);
+}
+// falling snow over the whole screen (Settings -> Falling snow)
+const FLAKES = Array.from({length:110}, (_, i) => { const R = mazeRng(i * 31 + 5); return [R(), R(), 1.3 + R() * 2.4, 26 + R() * 44, R() * TAU]; });
+function drawSnow(g){
+  if (!SET.snow) return;
+  const c = sprite('flake', 6, 2, q => { q.beginPath(); q.arc(0, 0, 4, 0, TAU); q.fillStyle = 'rgba(255,255,255,.95)'; q.fill(); q.lineWidth = 1; q.strokeStyle = 'rgba(125,155,188,.45)'; q.stroke(); });
+  const t = performance.now() / 1000, n = IS_TOUCH || SET.quality !== 'high' ? 45 : 110, w = W + 40, h = H + 40, m = (a, b) => ((a % b) + b) % b;
+  for (let i = 0; i < n; i++) {
+    const f = FLAKES[i], par = f[2] * 0.3 * cam.zoom, r = f[2] * 1.5, x = m(f[0] * w + Math.sin(t * 0.7 + f[4]) * 22 - cam.x * par, w) - 20, y = m(f[1] * h + t * f[3] - cam.y * par, h) - 20;
+    g.drawImage(c, x - r, y - r, r * 2, r * 2);
+  }
+}
+// one firework: k goes 0 -> 1
+const FW_COL = ['#ff5a5a', '#ffc21f', '#25b868', '#3f9dff', '#b65cff', '#ff6fc0'];
+function drawFirework(g, x, y, R, k, seed, col){
+  const n = 18, e = 1 - Math.pow(1 - k, 3), e0 = 1 - Math.pow(1 - Math.max(0, k - 0.14), 3), fall = k * k * R * 0.22;
+  g.globalAlpha = Math.min(1, 1.8 * (1 - k)); g.lineCap = 'round'; g.lineWidth = Math.max(2, R * 0.032 * (1 - k * 0.6));
+  for (let c = 0; c < 2; c++) {
+    g.strokeStyle = c || !col ? FW_COL[(seed + c * 2) % 6] : col; g.beginPath();
+    for (let i = c; i < n; i += 2) { const a = seed + i * TAU / n, q = R * (c ? 0.72 : 1); g.moveTo(x + Math.cos(a) * q * e0, y + Math.sin(a) * q * e0 + fall); g.lineTo(x + Math.cos(a) * q * e, y + Math.sin(a) * q * e + fall); }
+    g.stroke();
+  }
+  g.lineCap = 'butt'; g.globalAlpha = 1;
+}
+// ---- New Year: a countdown, then fireworks on the ground behind the tanks (so they never hide a bullet)
+const NY = {shows:[], next:0};
+function nyInfo(d){   // left = seconds to go (null when it's too early), party = seconds since midnight (1 to 7 January)
+  d = d || new Date(); const y = d.getFullYear();
+  if (d.getMonth() === 0 && d.getDate() <= 7) return {year:y, party:(d - new Date(y, 0, 1)) / 1000};
+  return {year:y + 1, left:d.getMonth() === 11 ? (new Date(y + 1, 0, 1) - d) / 1000 : null};
+}
+function nyText(){
+  const i = nyInfo(); if (i.party !== undefined) return `🎉 HAPPY NEW YEAR ${i.year}!`;
+  if (i.left === null) return '';
+  const s = Math.ceil(i.left), p = n => String(n).padStart(2, '0');
+  return `🎆 ${i.year} in ${s >= 86400 ? Math.floor(s / 86400) + 'd ' : ''}${p(Math.floor(s / 3600) % 24)}h ${p(Math.floor(s / 60) % 60)}m ${p(s % 60)}s`;
+}
+function drawSkyShow(g){
+  const now = performance.now() / 1000, i = nyInfo(), midnight = i.party < 90, menu = !playing;
+  if ((menu || midnight) && SET.effects && now > NY.next) {
+    NY.next = now + (midnight ? 0.28 : 1.2) * (0.7 + Math.random() * 0.7);
+    NY.shows.push({x:Math.random() * W, y:H * (0.08 + Math.random() * 0.8), R:(90 + Math.random() * 130) * UIS, t:now, s:Math.floor(Math.random() * 60)});
+    if (midnight && playing) SFX.firework();
+  }
+  NY.shows = NY.shows.filter(f => now - f.t < 1.5);
+  for (const f of NY.shows) drawFirework(g, f.x, f.y, f.R, (now - f.t) / 1.5, f.s);
+}
+function drawNewYearHud(g){
+  const i = nyInfo();
+  if (i.party < 90) { const k = 1 + 0.04 * Math.sin(performance.now() / 180); txt(g, 'HAPPY NEW YEAR', W / 2, H * 0.24, 44 * k, '#ffd23f'); txt(g, String(i.year), W / 2, H * 0.24 + 54, 60 * k, '#ffffff'); }
+  else if (i.left <= 10) { const s = Math.ceil(i.left), f = i.left % 1; txt(g, String(s), W / 2, H * 0.27, 90 + 50 * f, '#ffd23f'); }
+  else if (i.left <= 3600) txt(g, nyText(), W / 2, H - 172, 17, '#ffe08a');
+}
+// minimap picture for the winter maps (drawn once per arena)
+let MMAP = {key:''};
+function winterMinimap(S){
+  const key = (MAZE ? MAZE.seed : PLAZA ? 'p' : 'n') + '';
+  if (MMAP.key === key) return MMAP.c;
+  const c = document.createElement('canvas'); c.width = c.height = S * 3; const g = c.getContext('2d'), k = S * 3 / WORLD; g.scale(k, k);
+  g.fillStyle = '#e4edf6'; g.fillRect(0, 0, WORLD, WORLD);
+  if (MAZE) { g.fillStyle = 'rgba(0,178,225,.3)'; g.fillRect(0, 0, CX, WORLD); g.fillStyle = 'rgba(241,78,84,.3)'; g.fillRect(CX, 0, CX, WORLD); }
+  else if (!PLAZA) { g.fillStyle = '#c6d5e4'; g.fillRect(0, CY - 210, WORLD, 420); g.fillRect(CX - 210, 0, 420, WORLD); for (const x of [GLADE, WORLD - GLADE]) for (const y of [GLADE, WORLD - GLADE]) dot(g, x, y, GLADE_R, '#c6d5e4'); }
+  if (!PLAZA) dot(g, CX, CY, NEST_R, '#93cde8');
+  if (MAZE) { g.fillStyle = '#2f8f57'; for (const w of MAZE.walls) g.fillRect(w.x, w.y, Math.max(1 / k, w.w), Math.max(1 / k, w.h)); }
+  else if (!PLAZA) for (const o of SOLIDS) dot(g, o.x, o.y, o.r * 1.25, o.k === 'gift' ? '#e2434b' : o.k === 'snowman' ? '#ffffff' : '#2f985c');
+  MMAP = {key, c}; return c;
+}
+function drawMarketFloor(g, v){
+  const lo = CX - PLAZA_HALF, hi = CX + PLAZA_HALF, sz = hi - lo, T = 200;
+  g.fillStyle = ICE.night; g.fillRect(0, 0, WORLD, lo); g.fillRect(0, hi, WORLD, WORLD - hi); g.fillRect(0, lo, lo, sz); g.fillRect(hi, lo, WORLD - hi, sz);
+  g.fillStyle = '#efe2cb'; g.fillRect(lo + 150, lo + 150, sz - 300, sz - 300);   // a wooden market floor with snow swept to the sides
+  g.fillStyle = 'rgba(190,150,95,.2)'; for (let y = lo + 150, r = 0; y < hi - 150; y += 100, r++) if (r % 2) g.fillRect(lo + 150, y, sz - 300, 100);
+  g.strokeStyle = '#f7fbff'; g.lineWidth = 40; g.lineJoin = 'round'; g.strokeRect(lo + 150, lo + 150, sz - 300, sz - 300); g.lineJoin = 'miter';
+  drawFence(g, v, lo, hi);
+  txt(g, '🎄 WINTER MARKET · TRADING PLAZA 🎁', CX, lo + 74, 54, '#ffffff');
+}
+// menu: lights over the title, the countdown and holiday colours
+function holidayMenu(){
+  const on = HOL(), t = on ? nyText() : ''; document.body.classList.toggle('holiday', on);
+  for (const b of document.querySelectorAll('.nyBox')) { b.textContent = t; b.classList.toggle('hidden', !t); }
+}
+setInterval(holidayMenu, 1000); setTimeout(holidayMenu, 0);
+
 function draw(){
-  const g = ctx;
+  const g = ctx, hol = HOL();
   g.setTransform(DPR, 0, 0, DPR, 0, 0);
-  g.fillStyle = COL.out; g.fillRect(0, 0, W, H);
+  g.fillStyle = hol ? ICE.night : COL.out; g.fillRect(0, 0, W, H);
   const z = cam.zoom;
   const vx0 = cam.x - W / 2 / z, vy0 = cam.y - H / 2 / z, vx1 = cam.x + W / 2 / z, vy1 = cam.y + H / 2 / z;
   const vis = (x, y, pad) => x + pad > vx0 && x - pad < vx1 && y + pad > vy0 && y - pad < vy1;
   g.setTransform(DPR * z, 0, 0, DPR * z, DPR * (W / 2 - cam.x * z), DPR * (H / 2 - cam.y * z));
+  if (hol) {
+    const v = {x0:vx0, y0:vy0, x1:vx1, y1:vy1};
+    drawWinterGround(g, v);
+    if (PLAZA) { drawMarketFloor(g, v); drawListings(g, vis); } else drawFence(g, v, 0, WORLD);
+    if (MAZE) drawHedges(g, vis);
+    if (!PLAZA) { const m = g.getTransform(); g.setTransform(DPR, 0, 0, DPR, 0, 0); drawSkyShow(g); g.setTransform(m); }
+    drawSolids(g, vis);
+  } else {
   g.fillStyle = COL.bg; g.fillRect(0, 0, WORLD, WORLD);
   if (MAZE) drawMazeFloor(g);
   g.fillStyle = COL.nest; g.beginPath(); g.arc(CX, CY, NEST_R, 0, TAU); g.fill();
@@ -1311,6 +1610,7 @@ function draw(){
   g.beginPath(); g.arc(CX, CY, NEST_R, 0, TAU); g.stroke();
   if (PLAZA) { drawPlazaFloor(g); drawListings(g, vis); }
   if (MAZE) drawMazeWalls(g, vis);
+  }
 
   // mines (on the ground)
   for (const p of projs) if (p.type === 'mine' && vis(p.x, p.y, p.r + 4)) drawMine(g, p);
@@ -1361,6 +1661,7 @@ function draw(){
     else if (e.kind === 'shape') drawShape(g, e, sc, al);
     else if (e.kind === 'bullet') drawBullet(g, e, sc, al);
     else if (e.kind === 'mine') drawMine(g, e, al);
+    else if (e.kind === 'fw') drawFirework(g, e.x, e.y, e.r * 4.2, k, e.n % 60, e.color);
     else if (e.kind === 'ring') {
       g.globalAlpha = al; g.strokeStyle = e.color; g.lineWidth = 4;
       g.beginPath(); g.arc(e.x, e.y, e.r * (1 + 2.5 * k), 0, TAU); g.stroke(); g.globalAlpha = 1;
@@ -1378,10 +1679,11 @@ function draw(){
 
   g.globalAlpha = 1;
 
+  if (hol) { g.setTransform(DPR, 0, 0, DPR, 0, 0); drawSnow(g); }
   g.setTransform(DPR * UIS, 0, 0, DPR * UIS, 0, 0);
   const W0 = W, H0 = H;
   W = W / UIS; H = H / UIS;
-  try { drawHUD(g); drawTouchUI(g); } finally { W = W0; H = H0; }
+  try { drawHUD(g); if (hol && playing) drawNewYearHud(g); drawTouchUI(g); } finally { W = W0; H = H0; }
 }
 
 // ======================================================================
@@ -1542,7 +1844,7 @@ function drawMazeFloor(g){
   const C = MAZE_CELL, m0 = MZ_MID0 * C, mw = (MZ_MID1 - MZ_MID0 + 1) * C, b0 = MZ_BASE0 * C, bh = (MZ_BASE1 - MZ_BASE0 + 1) * C;
   g.fillStyle = 'rgba(0,178,225,.13)'; g.fillRect(0, 0, WORLD / 2, WORLD);
   g.fillStyle = 'rgba(241,78,84,.13)'; g.fillRect(WORLD / 2, 0, WORLD / 2, WORLD);
-  g.fillStyle = 'rgba(205,207,212,.85)'; g.fillRect(m0, m0, mw, mw);   // the middle zone: no man's land
+  g.fillStyle = HOL() ? 'rgba(236,244,251,.85)' : 'rgba(205,207,212,.85)'; g.fillRect(m0, m0, mw, mw);   // the middle zone: no man's land
   g.strokeStyle = 'rgba(120,124,135,.5)'; g.lineWidth = 10; g.strokeRect(m0, m0, mw, mw);
   // team bases
   for (const tm of [1, 2]) {
@@ -1564,7 +1866,8 @@ function drawMinimap(g){
   g.fillStyle = 'rgba(205,209,215,.92)'; g.fillRect(x, y, S, S);
   g.strokeStyle = '#7d8189'; g.lineWidth = 4; g.strokeRect(x, y, S, S);
   const k = S / WORLD;
-  if (MAZE) {
+  if (HOL()) g.drawImage(winterMinimap(S), x, y, S, S);
+  else if (MAZE) {
     g.fillStyle = 'rgba(0,178,225,.3)'; g.fillRect(x, y, S / 2, S);
     g.fillStyle = 'rgba(241,78,84,.3)'; g.fillRect(x + S / 2, y, S / 2, S);
     g.fillStyle = '#7d8189'; for (const w of MAZE.walls) g.fillRect(x + w.x * k, y + w.y * k, Math.max(1, w.w * k), Math.max(1, w.h * k));
@@ -2405,13 +2708,15 @@ function netBuild(dt){
   // your bullets were fired one full round trip (input up + server queue + update down) before the server copy you're
   // looking at, which is itself drawn NET.delay in the past; push it forward by both to line up with your screen
   const rtt = NET.rtt || (NET.ping || 150) / 1000, lead = NET.delay + rtt;
+  const drag = bulletDrag(dt), solid = MAZE || solidsOn(), stops = (x, y, r) => MAZE ? inWall(x, y, r * 0.6) || bulletBlocked(x, y, r) : inSolid(x, y, r * 0.6);
   const nowS = performance.now() / 1000, wait = NET.delay + rtt + 0.35;
   for (const g of NET.ghosts) {
     // check the whole path this frame (a slow frame could jump a fast bullet right over a thin wall)
-    const n = MAZE ? Math.max(1, Math.ceil(Math.hypot(g.vx, g.vy) * dt / 30)) : 1, x0 = g.x, y0 = g.y;
+    g.vx *= drag; g.vy *= drag;
+    const n = solid ? Math.max(1, Math.ceil(Math.hypot(g.vx, g.vy) * dt / 30)) : 1, x0 = g.x, y0 = g.y;
     for (let i = 1; i <= n && !g.dead; i++) {
       g.x = x0 + g.vx * dt * i / n; g.y = y0 + g.vy * dt * i / n;
-      if (MAZE && (inWall(g.x, g.y, (g.r || 6) * 0.6) || bulletBlocked(g.x, g.y, g.r || 6))) { if (!g.popped) pushFx(g, 0.15); g.dead = true; }
+      if (solid && stops(g.x, g.y, g.r || 6)) { if (!g.popped) pushFx(g, 0.15); g.dead = true; }
     }
     if (!g.twin) g.age += dt;
     if (g.dead || g.popped || !(g.hp > 0)) continue;
@@ -2444,9 +2749,9 @@ function netBuild(dt){
       if (b && s1 !== s0) {
         const dts = s1.st - s0.st; vx = (c[2] - b[2]) / dts; vy = (c[3] - b[3]) / dts;
         // push it forward to "now", but stop at a wall: it will be gone on the server by then
-        const n = MAZE ? Math.max(1, Math.ceil(Math.hypot(vx, vy) * lead / 40)) : 1;
+        const n = solid ? Math.max(1, Math.ceil(Math.hypot(vx, vy) * lead / 40)) : 1;
         let k = 1;
-        if (MAZE) for (let i = 1; i <= n; i++) { const f = i / n; if (inWall(e.x + vx * lead * f, e.y + vy * lead * f, e.r * 0.6) || bulletBlocked(e.x + vx * lead * f, e.y + vy * lead * f, e.r)) { k = (i - 1) / n; e.blocked = true; break; } }
+        if (solid) for (let i = 1; i <= n; i++) { const f = i / n; if (stops(e.x + vx * lead * f, e.y + vy * lead * f, e.r)) { k = (i - 1) / n; e.blocked = true; break; } }
         e.x += vx * lead * k; e.y += vy * lead * k;
       }
       if (e.blocked) { const g0 = NET.twins.get(uid); if (g0 && !g0.dead) { g0.dead = true; if (!g0.popped) pushFx(g0, 0.15); } NET.twins.delete(uid); continue; }
@@ -4789,6 +5094,7 @@ function drawPreview(now){
   });
   for (const p of prev.parts) {
     p.age += dt;
+    if (p.kind === 'bullet') { const f = bulletDrag(dt); p.vx *= f; p.vy *= f; }
     if (p.kind === 'mine') { const f = Math.pow(p.fric, dt * 60); p.vx *= f; p.vy *= f; p.rot += dt; }
     if (p.kind === 'flame') { p.vx *= Math.pow(0.985, dt * 60); p.vy *= Math.pow(0.985, dt * 60); p.r = p.r0 * (1 + 1.7 * p.age / p.maxLife); }
     p.x += p.vx * dt; p.y += p.vy * dt;
@@ -4891,6 +5197,8 @@ function frame(now){
   try {
     if (!labEl.classList.contains('hidden')) { if (labTab !== 'rules' && labTab !== 'site') drawPreview(now); }
     else if (shopEl.classList.contains('hidden')) draw();
+  } catch (e) {
+    if (!frame.err) { frame.err = true; console.error('drawing problem', e); }   // one bad picture must never freeze the whole game
   } finally {
     if (savedAng !== null && player) player.angle = savedAng;
     if (savedX !== null && player) { player.x = savedX; player.y = savedY; }
@@ -4998,6 +5306,7 @@ const SFX = {
     tone({f:5274, dur:0.05, type:'sine', vol:0.04, at:t + 0.07});
   },
   boom(){ if (this.ok('boom', 0.2)) { noise({dur:0.9, f:1200, f2:60, vol:0.4}); tone({f:90, f2:30, dur:0.8, type:'sine', vol:0.45}); } },
+  firework(){ if (this.ok('fw', 0.2)) { tone({f:500, f2:1500, dur:0.22, type:'sine', vol:0.05}); noise({dur:0.5, f:3200, f2:400, vol:0.12, at:AU.ctx.currentTime + 0.2}); } },
   level(){
     if (!this.ok('level', 0.15)) return;
     const t = AU.ctx.currentTime;
@@ -5057,6 +5366,8 @@ const Music = {
     if (i === 0) for (const n of ch) for (const det of [-7, 7]) tone({f:hz(n), dur:spb * 16, type:'sawtooth', vol:0.035, atk:0.5, lp:1100, detune:det, at:t, dest:L.pad});
     // arpeggio: chord notes going up and down, one octave higher
     if (i % 2 === 0) { const seq = [0, 1, 2, 1, 2, 0, 1, 2], n = ch[seq[(i / 2) % 8]] + 12 + (i === 12 && bar === 3 ? 2 : 0); tone({f:hz(n), dur:spb * 1.8, type:'triangle', vol:0.07, lp:2600, at:t, dest:L.arp}); }
+    // sleigh bells for the holidays
+    if (HOL() && i % 2 === 0) { noise({dur:0.07, f:8200, ft:'highpass', vol:i % 4 ? 0.02 : 0.045, at:t, dest:L.arp}); if (i % 4 === 0) tone({f:4186, dur:0.09, type:'sine', vol:0.012, at:t, dest:L.arp}); }
     // bass: the root note
     if ([0, 3, 6, 8, 10, 14].includes(i)) tone({f:hz(ch[0] - 24 + (i === 14 ? 7 : 0)), dur:spb * 1.6, type:'square', vol:0.09, lp:420, at:t, dest:L.bass});
     // drums: kick, snare, hats
@@ -5119,7 +5430,8 @@ function renderSettings(){
     row('Mute everything', check('mute')),
     el('div', {class:'sec'}, '🖥 GRAPHICS'),
     row('Graphics quality', pick('quality', [['high', 'High (sharpest)'], ['medium', 'Medium'], ['low', 'Low (fastest)']]), 'Lower = smoother on slow computers and phones'),
-    row('Effects', check('effects'), 'Explosions and pops when things are destroyed'),
+    row('Effects', check('effects'), 'Explosions, pops and fireworks'),
+    row('Falling snow', check('snow'), 'Snowflakes on the holiday maps'),
     row('FPS limit', pick('fps', [[0, 'Unlimited (match your screen)'], [144, '144 FPS'], [120, '120 FPS'], [60, '60 FPS'], [30, '30 FPS']]), 'Frames per second the game draws'),
     row('Show FPS', check('showFps'), 'Shown above the minimap'));
 }

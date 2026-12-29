@@ -51,12 +51,14 @@ const RULE_DEFS = [
   {key:'keepLevels',  label:'Levels kept when you die (%)',   min:0,    max:100, step:5,    def:40},
   {key:'bulletSpd',   label:'Bullet speed multiplier',        min:0.5,  max:2.5, step:0.05, def:1},
   {key:'bulletRange', label:'Bullet range multiplier',        min:0.5,  max:3,   step:0.05, def:1},
+  {key:'bulletSlow',  label:'Bullets slow down as they fly (% of speed lost each second)', min:0, max:60, step:1, def:4},
   {key:'dmgMul',      label:'Weapon damage multiplier',       min:0.25, max:3,   step:0.05, def:1},
   {key:'regenMul',    label:'Health regen multiplier',        min:0,    max:4,   step:0.1,  def:1},
   {key:'moveMul',     label:'Tank movement speed',            min:0.5,  max:2,   step:0.05, def:1},
   {key:'shapeMul',    label:'Shape amount',                   min:0.25, max:2,   step:0.05, def:1},
   {key:'gemMul',      label:'Gems per kill multiplier',       min:0,    max:5,   step:0.25, def:1},
   {key:'alpha',       label:'Alpha Pentagon spawns',          type:'bool', def:true},
+  {key:'holiday',     label:'Christmas & New Year maps (snow, trees, presents, lights) · off = the normal maps', type:'bool', def:true},
   {sec:'BOSSES (made in the Bosses tab)'},
   {key:'maxBosses',   label:'Max bosses alive at once (each arena)', min:0, max:5, step:1, def:1},
   {key:'bossGap',     label:'Seconds between boss spawns',    min:30,   max:1800, step:10, def:240},
@@ -498,6 +500,87 @@ function initWorld(){
 }
 const mazeBotTarget = tm => Math.max(0, MAZE_TEAM - (mazeHumans[tm] || 0));
 // ======================================================================
+//  WINTER MAP (World Rules: "Christmas & New Year maps"): Christmas trees, snowmen and giant presents in the normal arena.
+//  They are solid: tanks go around them and shots stop at them. Always in the same places, on the server and in the page.
+// ======================================================================
+const SOLIDS = [], SOLID_CELL = 400, SOLID_N = Math.ceil(WORLD / SOLID_CELL);
+const SOLID_GRID = Array.from({length:SOLID_N * SOLID_N}, () => []);
+const PATH_W = 420, GLADE = 3000, GLADE_R = 560;   // snow paths from the lake to each side; a round clearing in each quarter
+(() => {
+  const R = mazeRng(20261225), q = [GLADE, WORLD - GLADE];
+  const add = (k, x, y, r) => SOLIDS.push({k, x:Math.round(x), y:Math.round(y), r, v:Math.floor(R() * 1000)});
+  add('big', CX, CY, 170);                                   // the giant tree in the middle of the frozen lake
+  for (let d = NEST_R + 380; d < CX - 350; d += 620) for (const side of [-1, 1]) {   // trees along the four paths
+    const o = side * (PATH_W / 2 + 130), r = [66, 80][Math.floor(R() * 2)];
+    add('tree', CX + d, CY + o, r); add('tree', CX - d, CY + o, r); add('tree', CX + o, CY + d, r); add('tree', CX + o, CY - d, r);
+  }
+  for (const gx of q) for (const gy of q) for (let i = 0; i < 8; i++) {   // snowmen and presents around each clearing
+    const a = (i + 0.5) * TAU / 8; add(i % 2 ? 'gift' : 'snowman', gx + Math.cos(a) * (GLADE_R + 70), gy + Math.sin(a) * (GLADE_R + 70), i % 2 ? 58 : 54);
+  }
+  for (let n = 0, tries = 0; n < 46 && tries < 4000; tries++) {   // loose pines everywhere else
+    const x = 450 + R() * (WORLD - 900), y = 450 + R() * (WORLD - 900), r = [66, 80, 94][Math.floor(R() * 3)];
+    if (Math.hypot(x - CX, y - CY) < NEST_R + 260 || Math.abs(x - CX) < PATH_W || Math.abs(y - CY) < PATH_W) continue;
+    if (q.some(gx => q.some(gy => Math.hypot(x - gx, y - gy) < GLADE_R + 330)) || SOLIDS.some(o => Math.hypot(o.x - x, o.y - y) < o.r + r + 260)) continue;
+    add('tree', x, y, r); n++;
+  }
+  SOLIDS.forEach((o, k) => {
+    for (let j = Math.floor((o.y - o.r) / SOLID_CELL); j <= Math.floor((o.y + o.r) / SOLID_CELL); j++)
+      for (let i = Math.floor((o.x - o.r) / SOLID_CELL); i <= Math.floor((o.x + o.r) / SOLID_CELL); i++) SOLID_GRID[j * SOLID_N + i].push(o);
+  });
+})();
+const solidsOn = () => RULES.holiday && !MAZE && !PLAZA;
+const soCell = v => clamp(Math.floor(v / SOLID_CELL), 0, SOLID_N - 1);
+// solid things near a circle (one may come up twice if it sits across two squares: harmless)
+function solidsNear(x, y, r, fn){
+  const i1 = soCell(x + r), j1 = soCell(y + r);
+  for (let j = soCell(y - r); j <= j1; j++) for (let i = soCell(x - r); i <= i1; i++) { const L = SOLID_GRID[j * SOLID_N + i]; for (let k = 0; k < L.length; k++) fn(L[k]); }
+}
+function inSolid(x, y, r){
+  if (!solidsOn()) return false;
+  let hit = false;
+  solidsNear(x, y, r, o => { if ((o.x - x) ** 2 + (o.y - y) ** 2 < (o.r + r) ** 2) hit = true; });
+  return hit;
+}
+// push a circle out (tanks slide around, food and mines bounce off)
+function solidPush(e, bounce){
+  if (!solidsOn()) return false;
+  let hit = false;
+  solidsNear(e.x, e.y, e.r, o => {
+    let dx = e.x - o.x, dy = e.y - o.y; const rr = e.r + o.r, d2 = dx * dx + dy * dy;
+    if (d2 >= rr * rr) return;
+    let d = Math.sqrt(d2); if (d < 0.01) { dx = 1; dy = 0; d = 1; }
+    const nx = dx / d, ny = dy / d; hit = true;
+    e.x = o.x + nx * rr; e.y = o.y + ny * rr;
+    const vn = e.vx * nx + e.vy * ny;
+    if (vn < 0) { const k = bounce ? 2 : 1; e.vx -= vn * nx * k; e.vy -= vn * ny * k; }
+  });
+  return hit;
+}
+// is something solid between two points?
+function solidBetween(x0, y0, x1, y1){
+  if (!solidsOn()) return false;
+  const dx = x1 - x0, dy = y1 - y0, L2 = dx * dx + dy * dy || 1;
+  for (const o of SOLIDS) {
+    const f = clamp(((o.x - x0) * dx + (o.y - y0) * dy) / L2, 0, 1), px = x0 + dx * f - o.x, py = y0 + dy * f - o.y;
+    if (px * px + py * py < o.r * o.r) return true;
+  }
+  return false;
+}
+// bots: walk around whatever solid thing is in the way
+function steerSolids(t, mx, my, side){
+  if (!solidsOn()) return [mx, my];
+  solidsNear(t.x, t.y, t.r + 150, o => {
+    const dx = o.x - t.x, dy = o.y - t.y, d = Math.hypot(dx, dy) || 1, gap = d - o.r - t.r;
+    if (gap > 150) return;
+    const ux = dx / d, uy = dy / d, into = mx * ux + my * uy;
+    if (into <= 0) return;
+    const turn = -mx * uy + my * ux, s = Math.abs(turn) < 0.15 ? side : Math.sign(turn), k = into * (1 - Math.max(0, gap) / 150);
+    mx += -uy * s * k * 1.3 - ux * k; my += ux * s * k * 1.3 - uy * k;
+  });
+  return [mx, my];
+}
+
+// ======================================================================
 //  SPATIAL GRID
 // ======================================================================
 const CELL = 128, GN = Math.ceil(WORLD / CELL) + 3;
@@ -534,7 +617,7 @@ function spawnShape(kind, nest){
   for (let i = 0; i < 14; i++) {
     if (nest) { const a = Math.random() * TAU, rr = Math.sqrt(Math.random()) * (NEST_R - d.R - 20); x = CX + Math.cos(a) * rr; y = CY + Math.sin(a) * rr; }
     else { x = rnd(60, WORLD - 60); y = rnd(60, WORLD - 60); if (Math.hypot(x - CX, y - CY) < NEST_R + 60) continue; }
-    let ok = !(MAZE && inWall(x, y, d.R + 15));
+    let ok = !(MAZE && inWall(x, y, d.R + 15)) && !inSolid(x, y, d.R + 15);
     for (const t of tanks) if ((t.x - x) ** 2 + (t.y - y) ** 2 < 320 * 320) { ok = false; break; }
     if (ok) break;
   }
@@ -559,7 +642,7 @@ function placeTank(t){
   let best = null, bestD = -1;
   for (let i = 0; i < 30; i++) {
     const x = rnd(250, WORLD - 250), y = rnd(250, WORLD - 250);
-    if (Math.hypot(x - CX, y - CY) < NEST_R + 200) continue;
+    if (Math.hypot(x - CX, y - CY) < NEST_R + 200 || inSolid(x, y, t.r + 40)) continue;
     let md = 1e9;
     for (const o of tanks) if (o !== t && o.alive) md = Math.min(md, Math.hypot(o.x - x, o.y - y));
     if (md > bestD) { bestD = md; best = {x, y}; }
@@ -833,6 +916,7 @@ function pushFx(e, dur){
   if (HOOKS.noFx) return;   // the server has nothing to draw
   fx.push({kind:e.type, x:e.x, y:e.y, r:e.r, R:e.R, rot:e.rot || 0, angle:e.angle || 0, cls:e.cls, color:e.color, skin:e.skin,
     shapeKind:e.kind, t:0, dur:dur || 0.25});
+  if (e.type === 'tank' && RULES.holiday) fx.push({kind:'fw', x:e.x, y:e.y, r:e.r, color:e.color, n:e.uid || 0, t:0, dur:0.9});
 }
 function hurt(e, amt, src){
   if (e.dead || amt <= 0 || PLAZA) return;
@@ -1274,8 +1358,10 @@ function botAct(t, dt){
     if (aimX !== null && !losClear(t.x, t.y, aimX, aimY, 6)) { wantFire = false; aimX = null; }
   }
   if (MAZE && aimX !== null && wantFire && !losClear(t.x, t.y, aimX, aimY, 6)) wantFire = false;
+  if (wantFire && aimX !== null && solidBetween(t.x, t.y, aimX, aimY)) wantFire = false;   // don't waste shots on a tree
   const dodgeW = 1.1 * ai.skill;
   mx += ex * dodgeW; my += ey * dodgeW;
+  [mx, my] = steerSolids(t, mx, my, ai.strafe);
   const wm = 240;
   if (t.x < wm) mx += (1 - t.x / wm) * 2.2;
   if (t.x > WORLD - wm) mx -= (1 - (WORLD - t.x) / wm) * 2.2;
@@ -1402,6 +1488,7 @@ function hunterAct(t, dt){
     wantFire = d < range * 1.08 + tgt.r;
   }
   mx += D.dodge.x * 1.2; my += D.dodge.y * 1.2;
+  [mx, my] = steerSolids(t, mx, my, D.strafe);
   const wm = 260;
   if (t.x < wm) mx += (1 - t.x / wm) * 2.4;
   if (t.x > WORLD - wm) mx -= (1 - (WORLD - t.x) / wm) * 2.4;
@@ -1451,7 +1538,7 @@ function moveStep(t, ix, iy, dt){
   if (t.y < lo + t.r) { t.y = lo + t.r; if (t.vy < 0) t.vy = 0; }
   if (t.x > hi - t.r) { t.x = hi - t.r; if (t.vx > 0) t.vx = 0; }
   if (t.y > hi - t.r) { t.y = hi - t.r; if (t.vy > 0) t.vy = 0; }
-  if (MAZE) { wallPush(t); basePush(t); }
+  if (MAZE) { wallPush(t); basePush(t); } else solidPush(t);
 }
 function updateTank(t, dt){
   refreshTank(t);
@@ -1484,7 +1571,7 @@ function updateShapes(dt){
     if (s.y < s.R) { s.y = s.R; s.vy = Math.abs(s.vy); s.drift = -s.drift; }
     if (s.x > WORLD - s.R) { s.x = WORLD - s.R; s.vx = -Math.abs(s.vx); s.drift = Math.PI - s.drift; }
     if (s.y > WORLD - s.R) { s.y = WORLD - s.R; s.vy = -Math.abs(s.vy); s.drift = -s.drift; }
-    if (MAZE && wallPush(s, true)) s.drift = Math.atan2(s.vy, s.vx);
+    if (MAZE ? wallPush(s, true) : solidPush(s, true)) s.drift = Math.atan2(s.vy, s.vx);
     if (s.nest) {
       const dx = s.x - CX, dy = s.y - CY, d = Math.hypot(dx, dy);
       if (d > NEST_R - s.R * 0.5) { s.vx -= dx / d * 2; s.vy -= dy / d * 2; s.drift = Math.atan2(-dy, -dx); }
@@ -1493,19 +1580,23 @@ function updateShapes(dt){
     s.flash = Math.max(0, s.flash - dt * 6);
   }
 }
+// every bullet loses a tiny bit of speed the longer it flies (World Rules: bulletSlow). The page uses this for its own shots too
+const bulletDrag = dt => Math.exp(-RULES.bulletSlow / 100 * dt);
 function updateProjs(dt){
+  const drag = bulletDrag(dt);
   for (let i = 0; i < projs.length; i++) {
     const p = projs[i];
     if (p.dead) continue;
     if (p.type === 'bullet') {
+      p.vx *= drag; p.vy *= drag;
       p.x += p.vx * dt; p.y += p.vy * dt;
       p.age += dt;
-      if (p.age >= p.life || (MAZE && (inWall(p.x, p.y, p.r * 0.6) || enemyBase(p)))) kill(p, null);
+      if (p.age >= p.life || (MAZE ? inWall(p.x, p.y, p.r * 0.6) || enemyBase(p) : inSolid(p.x, p.y, p.r * 0.6))) kill(p, null);
     } else {
       p.vx *= p.fric; p.vy *= p.fric;
       p.x = clamp(p.x + p.vx * dt, p.r, WORLD - p.r);
       p.y = clamp(p.y + p.vy * dt, p.r, WORLD - p.r);
-      if (MAZE) { wallPush(p, true); basePush(p, true); }
+      if (MAZE) { wallPush(p, true); basePush(p, true); } else solidPush(p, true);
       p.age += dt;
       p.rot += dt * (0.4 + Math.hypot(p.vx, p.vy) * 0.01);
       if (p.age >= p.life) kill(p, null);
@@ -1519,7 +1610,7 @@ function updateFlames(dt){
     f.x += f.vx * dt; f.y += f.vy * dt;
     f.age += dt;
     f.r = f.r0 * (1 + 1.7 * f.age / f.maxLife);
-    if (f.age >= f.maxLife || (MAZE && (inWall(f.x, f.y, f.r * 0.4) || enemyBase(f)))) { f.dead = true; continue; }
+    if (f.age >= f.maxLife || (MAZE ? inWall(f.x, f.y, f.r * 0.4) || enemyBase(f) : inSolid(f.x, f.y, f.r * 0.4))) { f.dead = true; continue; }
     const hr = f.r * 0.85;
     gQuery(f.x, f.y, hr, e => {
       if (e.dead || teamOf(e) === teamOf(f)) return;
@@ -1996,7 +2087,7 @@ function coreApi(){
     update, moveStep, initWorld, resetWorld, newTank, placeTank, setClass, refreshTank, addStat, freePoints, availableUpgrades, canUseClass,
     lvlScore, levelFor, viewRange, applyRules, cleanRules, setCustom, cleanCustom, publicCustom, rollCrate, pointsAt, effLvl,
     BOSSES, makeBoss, makeHunter, sourceName, compileFood, capCost, capOf, maxZoomOut, STAT_CAP_MAX, ZOOM_IN_MAX, setPlaza, get plaza(){ return PLAZA; }, botQueueLen:() => botQueue.length, PLAZA_HALF, CX, CY, setMaze, setMazeHumans, get maze(){ return MAZE; }, baseAt, baseRect, MAZE_TEAM, TEAM_COL, TEAM_NAME, looksSniper, inWall,
-    skinValue, tankValue, get CUSTOM(){ return CUSTOM; }, hasFlame, energyMax, flameEnergy, PARENT, raygunEntry, castBeam,
+    skinValue, tankValue, get CUSTOM(){ return CUSTOM; }, hasFlame, energyMax, flameEnergy, PARENT, raygunEntry, castBeam, SOLIDS, inSolid,
   };
 }
 
