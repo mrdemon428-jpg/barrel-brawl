@@ -29,6 +29,15 @@ Then open http://localhost:3000. Other people on the same Wi-Fi can join with
 | `DATA_DIR` | Folder where everything is saved (`db.json`): accounts, gems, skins, saved runs, Lab tanks, World Rules | `./data` |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Optional: also save to a free [Upstash](https://upstash.com) Redis database, for hosts that wipe files on restart | (off) |
 
+## Always-on server (what tankevolution.com should run on)
+
+1. Rent a small Ubuntu 24.04 server in Sydney (1 GB memory is enough to start).
+2. In the Barrel Brawl folder on the PC, double-click `move-to-server.bat` and type the server's IP address.
+   It sets the server up, tests it, and asks before switching. If the website doesn't answer afterwards, it goes back to the PC.
+3. `move-back-to-pc.bat` brings the game back to the PC.
+
+Published updates install themselves within about 2 minutes. On the server: `sudo journalctl -u barrel-brawl -n 50` shows the game's log.
+
 ## Putting it online for free: Render + Upstash
 
 1. **Upstash** (free database for saved data): create a Redis database, open its **REST API** section and copy

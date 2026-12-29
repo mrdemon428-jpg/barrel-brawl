@@ -18,6 +18,8 @@ function Say($text, $color) {
   # also kept in a log file, so you can see later why it restarted
   if ($text) { try { Add-Content -Path (Join-Path $env:TEMP "barrel-brawl-nsw.log") -Value ("{0:yyyy-MM-dd HH:mm:ss}  {1}" -f (Get-Date), $text.Trim()) } catch { } }
 }
+# the game lives on an always-on server now: running it here too would split the players over two games
+if (Test-Path 'moved-to-server.txt') { Say 'The game runs on your always-on server now, so it does not start here. To bring it back: move-back-to-pc.bat' 'Yellow'; exit 77 }
 function Stop-WithMessage($text) { Say $text 'Red'; if (-not $Forever) { Read-Host 'Press Enter to close' }; exit 1 }
 # pick up programs installed since this window opened
 $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')

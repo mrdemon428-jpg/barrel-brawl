@@ -2020,7 +2020,7 @@ function finishQuest(c, a, q){
 let stopping = false;
 // ---- game updates waiting to be published (Tank Developer -> Website -> Game updates)
 // New versions are saved on the "next" branch, which no server uses. Publishing moves "main" (what every server runs)
-// up to it, then restarts this server into the new version. Only the home server can do it: it runs from a git folder.
+// up to it, then restarts this server into the new version. Only the main server can do it (your PC or the always-on server): it runs from a git folder.
 const canPublish = () => !!process.env.STOP_FILE && fs.existsSync(path.join(__dirname, '.git'));
 const git = (...args) => new Promise((ok, no) => execFile('git', args, {cwd:__dirname, timeout:30000, windowsHide:true, env:Object.assign({}, process.env, {GIT_TERMINAL_PROMPT:'0', GCM_INTERACTIVE:'never'})},
   (e, out, err) => e ? no(new Error(String(err || e.message).trim().split('\n')[0].slice(0, 200))) : ok(String(out).trim())));

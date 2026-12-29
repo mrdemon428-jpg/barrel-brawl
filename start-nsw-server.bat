@@ -6,6 +6,7 @@ title Barrel Brawl - NSW server
 cd /d "%~dp0"
 :again
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0start-nsw-server.ps1" -Forever
+if %errorlevel%==77 pause & exit /b
 echo.
 echo  Restarting the NSW server in 10 seconds... (close this window to switch it off)
 timeout /t 10 /nobreak >nul
