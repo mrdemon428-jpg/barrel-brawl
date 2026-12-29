@@ -602,6 +602,7 @@ class Trader {
     w.setPlaza(true); w.placeTank(t); if (w.CLASSES[d.cls]) w.setClass(t, d.cls);
     t.x = R.CX + (t.x > R.CX ? 1 : -1) * (R.PLAZA_HALF - 90); t.y = R.CY + rnd(-0.8, 0.8) * R.PLAZA_HALF;   // walks in from the side
     w.refreshTank(t); t.hp = t.maxHp; w.tanks.push(t); this.stall = this.crew.freeStall();
+    if (this.crew.time < 6) { const p = this.spot(); t.x = p ? p.x : R.CX + rnd(-900, 900); t.y = p ? p.y - 6 : R.CY + rnd(-600, 600); }   // the Plaza just opened: they are already here, not still walking in
     this.crew.rosterDirty = true; this.nextThink = this.crew.time + rnd(0.4, 1.5);
   }
   // pick the most useful thing to do right now
@@ -685,7 +686,7 @@ class Crew {
     const gone = this.saved.at ? Math.max(0, ctx.now() - this.saved.at) / 60000 : 0;
     this.bots = DEFS.map((d, i) => new Trader(this, d, i, (this.saved.bots || {})[d.id]));
     this.goal = this.count(); this.goalAt = 45;
-    this.bots.slice().sort((a, b) => a.idx + Math.random() * 14 - b.idx - Math.random() * 14).slice(0, this.goal).forEach((b, i) => { b.due = true; b.awayUntil = i * 0.35; });
+    this.bots.slice().sort((a, b) => a.idx + Math.random() * 14 - b.idx - Math.random() * 14).slice(0, this.goal).forEach((b, i) => { b.due = true; b.awayUntil = i * 0.05; });
     for (const b of this.bots) this.pay(b, gone);
     this.fit();
   }

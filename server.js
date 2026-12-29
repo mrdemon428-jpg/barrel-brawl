@@ -566,7 +566,7 @@ function siteRoute(req, res, url){
     if (!gameHtml) {
       const raw = fs.readFileSync(path.join(PUB, 'index.html'), 'utf8');
       gameHtml = raw.replace('<script src="site.js"></script>', () => '<script src="site.js?v=' + ASSET_V + '"></script>').replace('<script src="core.js"></script>', () => '<script src="core.js?v=' + ASSET_V + '"></script>')   // a new version = a new address, so no browser or Cloudflare can serve an old copy
-        .replace('<title>Barrel Brawl</title>', () => SITE.gameHead(S)).replace('<canvas id="c"></canvas>', () => SITE.gameNoscript(S) + '\n<canvas id="c"></canvas>');
+        .replace('<title>Barrel Brawl</title>', () => '<meta name="build" content="' + BUILD + '">\n' + SITE.gameHead(S)).replace('<canvas id="c"></canvas>', () => SITE.gameNoscript(S) + '\n<canvas id="c"></canvas>');
     }
     sendPage(req, res, 200, H, gameHtml); return true;
   }
@@ -854,6 +854,8 @@ setInterval(() => {
 // heartbeat: drop dead connections
 setInterval(() => {
   for (const c of clients) { if (now() - c.sock.last > 60000) c.sock.close(1001); else c.sock.ping(); }
+  // a page from before an update that is still open somewhere (newer pages reload by themselves)
+  for (const c of clients) if (c.v2 && c.build !== BUILD && c.tank) c.send({t:'feed', m:'🔄 This is an old version of the game! Refresh the page to fix it', c:'#ffd166'});
 }, 20000);
 
 // ======================================================================
@@ -1625,7 +1627,7 @@ function handle(c, m){
   const a = c.acct ? db.accounts[c.acct] : null;
   switch (m.t) {
     case 'net':   // this page understands the small updates; z = its browser has compression switched on
-      c.v2 = m.v === 2; c.sock.zOut = c.sock.deflate && !!m.z; c.seenS = null;
+      c.build = String(m.b || ''); c.v2 = m.v === 2; c.sock.zOut = c.sock.deflate && !!m.z; c.seenS = null;
       return;
     case 'signup': case 'login': case 'resume':
       handleAuth(c, m);

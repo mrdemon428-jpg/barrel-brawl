@@ -1378,6 +1378,7 @@ function hpBar(g, x, y, w, f){
 
 // scroll to zoom: in down to ZOOM_IN_MAX, out as far as your tank allows (snipers much further)
 let userZoom = 1, zoomShownAt = -99;
+const PLAZA_ZOOM = 1.5;
 cv.addEventListener('wheel', e => {
   e.preventDefault();
   const cls = player && player.alive && CLASSES[player.cls] ? player.cls : 'default';
@@ -1861,7 +1862,7 @@ function drawHUD(g){
       txt(g, msg, W / 2, cy + 13.5, 15, '#fff');
     }
   }
-  if (player && player.alive) { if (PLAZA) drawPlazaHud(g); else { drawStats(g); drawUpgrades(g); drawBars(g); drawSpinBtn(g); drawZoomBtns(g); } }
+  if (player && player.alive) { if (PLAZA) drawPlazaHud(g); else { drawStats(g); drawUpgrades(g); drawBars(g); drawSpinBtn(g); } drawZoomBtns(g); }
   cv.style.cursor = hudHit(mouse.x, mouse.y) ? 'pointer' : 'crosshair';
 }
 const rankSort = (a, b) => b.level - a.level || b.score - a.score;
@@ -1892,7 +1893,7 @@ function drawTankIcon(g, x, y, R, t){
 function drawLeaderboard(g){
   const lw = 250, lx = W - lw - 16, ly = 14, rh = 30, gap = 4;
   txt(g, 'Scoreboard', lx + lw / 2, ly + 14, 24, '#ffffff');
-  const top = boardList().filter(t => t.alive !== false && !t.boss).sort(PLAZA ? (p, q) => (q.value || 0) - (p.value || 0) : rankSort).slice(0, 10);
+  const top = boardList().filter(t => t.alive !== false && !t.boss).sort(PLAZA ? (p, q) => (q.value || 0) - (p.value || 0) : rankSort).slice(0, IS_TOUCH ? clamp(Math.floor((H - 298) / 34), 3, 10) : 10);   // phones: only as many as fit above Auto Rotate
   if (PLAZA) txt(g, 'by inventory value', lx + lw / 2, ly + 34 + top.length * (rh + gap) + 6, 11, '#ffffff');
   const maxL = top.length ? Math.max(1, top[0].level) : 1;
   const MEDAL = ['#ffcf4a', '#d4dae3', '#e09a5a'];
@@ -1932,9 +1933,9 @@ function zoomBy(f){
   zoomShownAt = gameTime;
 }
 function drawZoomBtns(g){
-  if (!IS_TOUCH) return;
-  // a row of two, right above the Auto Rotate button
-  const sz = 54, gap = 12, y = H - 150 - 18 - 48 - 30 - 10 - sz, x0 = W - 18 - sz * 2 - gap;
+  if (!IS_TOUCH && !touch.used) return;
+  // in every game mode: a row of two under AUTO FIRE and MENU, clear of the scoreboard and both thumbs
+  const sz = 54, gap = 10, y = 152, x0 = W - 266 - 16 - sz * 2 - gap;
   const cls = player && CLASSES[player.cls] ? player.cls : 'default';
   const btn = (x, plus, can, f) => {
     const cx = x + sz / 2, cy = y + sz / 2, col = can ? '#fff' : 'rgba(255,255,255,.4)';
@@ -2373,6 +2374,7 @@ function logout(){
 function showMenu(){
   if (!account) { showAuth(); return; }
   authEl.classList.add('hidden'); labEl.classList.add('hidden'); deathEl.classList.add('hidden'); shopEl.classList.add('hidden');
+  freshenPage();
   const a = getAcct() || {};
   $('whoName').textContent = '@' + account.name;
   $('adminBadge').classList.toggle('hidden', !isAdmin());
@@ -2419,7 +2421,14 @@ function netStatus(text, ok){ const b = $('netBar'); b.textContent = text; b.cla
 // update, the page opens that server's own copy instead, so the game and the server always match.)
 let GAME = lsGet('bb_game', ''), GAME_ID = lsGet('bb_game_id', '');
 const gameBase = () => GAME || location.origin;
-const PAGE_BUILD = fetch('/build', {cache:'no-store'}).then(r => r.ok ? r.text() : '').catch(() => '');
+// which version this page is: the server writes it into the page itself (a tablet can keep an old page open for days)
+const PAGE_BUILD = document.querySelector('meta[name="build"]') ? Promise.resolve(document.querySelector('meta[name="build"]').content) : fetch('/build', {cache:'no-store'}).then(r => r.ok ? r.text() : '').catch(() => '');
+// an old page on a newer server shows things in the wrong place: load the new version as soon as nobody is playing or editing
+function freshenPage(){
+  if (!NET.newBuild || playing || !labEl.classList.contains('hidden')) return;
+  try { if (sessionStorage.getItem('bb_fresh') === NET.newBuild) return; sessionStorage.setItem('bb_fresh', NET.newBuild); } catch (e) { return; }   // once per version, never a loop
+  netStatus('New version of the game · updating…'); location.reload();
+}
 function setGame(url, id){
   GAME = url && url.replace(/\/+$/, '') !== location.origin ? url.replace(/\/+$/, '') : ''; GAME_ID = GAME ? (id || '') : '';
   lsSet('bb_game', GAME); lsSet('bb_game_id', GAME_ID);
@@ -2486,7 +2495,8 @@ function onNet(m){
   switch (m.t) {
     case 'hello':
       NET.v2 = m.net === 2;
-      if (NET.v2) rawSend({t:'net', v:2, z:/permessage-deflate/.test((NET.ws && NET.ws.extensions) || '')});
+      if (NET.v2) PAGE_BUILD.then(b => rawSend({t:'net', v:2, b, z:/permessage-deflate/.test((NET.ws && NET.ws.extensions) || '')}));
+      if (!GAME && m.build) PAGE_BUILD.then(b => { NET.newBuild = b && b !== m.build ? m.build : ''; freshenPage(); });
       if (m.srv && !GAME) NET.srvId = m.srv;
       if (GAME && m.build) PAGE_BUILD.then(b => {
         if (!b || b === m.build) return;
@@ -2532,6 +2542,8 @@ function onNet(m){
     case 'joined':
       NET.room = m.room;
       setPlaza(!!m.plaza); NET.plaza = !!m.plaza; NET.listings = []; NET.traders = []; NET.booths = []; NET.says.clear(); PZ.guide = 0; PZ.placing = false; PZ.style = null; NET.market = null; NET.zoomSent = 1;
+      if (m.plaza) { if (!NET.zoomBack) NET.zoomBack = userZoom; userZoom = Math.max(userZoom, PLAZA_ZOOM); }   // start zoomed out in the Plaza, so you see the stalls and who is there
+      else if (NET.zoomBack) { userZoom = NET.zoomBack; NET.zoomBack = 0; }
       setMaze(m.maze || 0); NET.team = m.team || 0;
       if (m.plaza) { autoFire = false; freshMarket(); if (lsGet('bb_plazaHelp', 0) !== 2) setTimeout(() => { if (PLAZA && playing && plazaPop.classList.contains('hidden')) openHelp(); }, 900); }
       if (m.priv) addFeed(`🔒 Private arena (${m.priv}'s) · friends only`, '#d9b8ff');
@@ -3210,6 +3222,7 @@ function startGame(test, fresh, room){
   cv.focus();
 }
 function endNetGame(){
+  if (NET.zoomBack) { userZoom = NET.zoomBack; NET.zoomBack = 0; }
   setPlaza(false); NET.plaza = false; NET.listings = []; NET.traders = []; NET.booths = []; PZ.placing = false; NET.says.clear(); hideBid(); plazaPop.classList.add('hidden');
   playing = false; NET.joined = false; player = null; deathInfo = null; NET.pending = []; NET.ghosts = []; NET.twins.clear();
   deathEl.classList.add('hidden');
@@ -5370,7 +5383,7 @@ function renderMarket(B){
     B.append(sortRow(PZ.sort, [['deal', 'BEST DEALS'], ['up', 'GOING UP'], ['cheap', 'CHEAPEST'], ['rich', 'MOST VALUABLE']], id => { PZ.sort = id; }));
     const nv = x => Math.max(1, rapOf(x.k, x.item)), lk = x => lookOf(x.k + ':' + x.item)[0], by = {deal:(a, b) => a.price / nv(a) - b.price / nv(b), up:(a, b) => lk(b) - lk(a), cheap:(a, b) => a.price - b.price, rich:(a, b) => nv(b) - nv(a)};
     const L = NET.listings.slice().sort(by[PZ.sort] || by.deal);
-    if (!L.length) none('Nothing for sale right now. Press E to sell something!');
+    if (!L.length) none(IS_TOUCH ? 'Nothing for sale right now. Tap SELL to sell something!' : 'Nothing for sale right now. Press E to sell something!');
     for (const x of L) {
       const w = priceWords(x.price, rapOf(x.k, x.item)), n = ownCount(x.k, x.item), mine = account && x.sk === account.key, l = lk(x);
       B.append(el('div', {class:'mkRow', style:'--rc:' + col(x.k, x.item)}, itemPic(x.k, x.item, 46), el('div', {class:'g'}, el('b', null, itemName(x.k, x.item), Math.abs(l) >= 5 ? el('i', {class:l > 0 ? 'up' : 'dn', title:lookOf(x.k + ':' + x.item)[1]}, l > 0 ? ` ▲${l}%` : ` ▼${-l}%`) : null), el('small', null, w[0] + ' · ' + w[1]), el('small', null, (x.bot ? '🤖 ' : '@') + x.seller + (mine ? ' (you)' : n ? ' · you have ' + n : ''))),
