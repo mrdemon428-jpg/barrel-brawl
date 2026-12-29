@@ -1018,14 +1018,23 @@ function knock(t, p){
   const sp = Math.hypot(p.vx, p.vy) || 1, k = p.knock / massOf(t);
   t.vx += p.vx / sp * k; t.vy += p.vy / sp * k;
 }
+// a mine that has landed: nothing pushes it any more, it lies there until its time runs out or it is destroyed
+const landed = e => e.type === 'mine' && e.vx * e.vx + e.vy * e.vy < 900;
 function collide(a, b){
+  if (a.type === 'mine' && b.type === 'mine') return;   // mines never touch each other: they stack on the same spot
+  const still = landed(a) ? a : landed(b) ? b : null;
+  if (!still) return touch2(a, b);
+  const {x, y, vx, vy} = still;
+  touch2(a, b);
+  still.x = x; still.y = y; still.vx = vx; still.vy = vy;
+}
+function touch2(a, b){
   const dx = b.x - a.x, dy = b.y - a.y, rr = a.r + b.r, d2 = dx * dx + dy * dy;
   if (d2 >= rr * rr) return;
   const d = Math.sqrt(d2) || 0.01, nx = dx / d, ny = dy / d, ov = rr - d;
   const A = teamOf(a), B = teamOf(b);
   if (A !== 0 && A === B) {
-    if (a.type === 'mine' && b.type === 'mine') separate(a, b, nx, ny, ov, 1, 1);
-    else if (a.type === 'tank' && b.type === 'tank') separate(a, b, nx, ny, ov, massOf(a), massOf(b));   // teammates bump, no damage
+    if (a.type === 'tank' && b.type === 'tank') separate(a, b, nx, ny, ov, massOf(a), massOf(b));   // teammates bump, no damage
     return;
   }
   if (a.type === 'shape' && b.type === 'shape') { separate(a, b, nx, ny, ov, SHAPE[a.kind].mass, SHAPE[b.kind].mass); return; }
