@@ -65,12 +65,10 @@ const RULE_DEFS = [
   {sec:'TRADING PLAZA BOTS'},
   {key:'plazaBots',   label:'Trader bots in the Plaza at the same time (they come and go all the time)', min:0, max:26, step:1, def:14},
   {key:'botCoins',    label:'How rich the trader bots are (1 = normal, 500 to 9,000 coins each)', min:0.1, max:50, step:0.1, def:1},
-  {sec:'ITEM VALUES (gems · shown in everyone\'s Inventory)'},
-  {key:'vCommon',    label:'Common skin value',    min:0, max:100000, step:5,  def:25},
-  {key:'vRare',      label:'Rare skin value',      min:0, max:100000, step:5,  def:75},
-  {key:'vEpic',      label:'Epic skin value',      min:0, max:100000, step:5,  def:200},
-  {key:'vLegendary', label:'Legendary skin value', min:0, max:100000, step:10, def:500},
-  {key:'vMythic',    label:'Mythic skin value',    min:0, max:100000, step:10, def:1500},
+  {sec:'BASE PRICES (coins) · where every price starts, sales move it from there · each skin gets its own price between "from" and "to" · tanks: Tanks tab'},
+  ...[['Common', 1, 3], ['Rare', 8, 14], ['Epic', 17, 22], ['Legendary', 44, 65], ['Mythic', 82, 97], ['Special', 0, 0]].flatMap(([n, lo, hi]) => [
+    {key:'p' + n + 'Lo', label:n + ' skins: from' + (lo ? '' : ' (0 = no price yet)'), min:0, max:100000, step:1, def:lo}, {key:'p' + n + 'Hi', label:n + ' skins: to', min:0, max:100000, step:1, def:hi}]),
+  {key:'gemValue',   label:'What 1 gem is worth in coins to the trader bots', min:0.01, max:10, step:0.01, def:0.15},
   // stat scaling: what ONE upgrade point in each stat gives (bots use the same numbers)
   {sec:'STAT SCALING (what 1 upgrade point gives)'},
   {key:'sRegen', label:'Health Regen: +% of max health healed per second', min:0, max:3,   step:0.05, def:0.6},
@@ -1884,12 +1882,25 @@ const SKINS = [
   {id:'reindeer',  name:'Reindeer',      rarity:'special',   base:'#d8432f', art:['reindeer'], outline:'#7d1d12', upright:true},
 ];
 const SKIN_BY_ID = {};
-// what things are worth (Inventory): skins by rarity (World Rules), tanks = their Lab value or shop price
-const RARITY_RULE = {common:'vCommon', rare:'vRare', epic:'vEpic', legendary:'vLegendary', mythic:'vMythic', special:'vMythic'};
+// what things are worth in coins before anyone sold one: skins by rarity (World Rules), tanks = their Lab value or the list below
 const canTradeSkin = id => { const s = SKIN_BY_ID[id]; return !!s && id !== 'sky' && !s.noTrade; };
-const skinValue = id => { const s = SKIN_BY_ID[id]; return !s || id === 'sky' ? 0 : RULES[RARITY_RULE[s.rarity]] || 0; };
+// base price of a skin: the skins of one rarity are spread out over its price range, always in the same order. 0 = no price yet
+const SKIN_SPOT = {};
+function skinValue(id){
+  if (!canTradeSkin(id)) return 0;
+  const s = SKIN_BY_ID[id], n = s.rarity[0].toUpperCase() + s.rarity.slice(1), a = RULES['p' + n + 'Lo'] || 0, b = Math.max(a, RULES['p' + n + 'Hi'] || 0);
+  if (SKIN_SPOT[id] === undefined) {
+    const mix = t => { let h = 7; for (const c of t) h = (h * 31 + c.charCodeAt(0)) % 9973; return h * 137 % 997; };
+    const all = SKINS.filter(x => x.rarity === s.rarity && canTradeSkin(x.id)).map(x => x.id).sort((x, y) => mix(x) - mix(y) || (x < y ? -1 : 1));
+    all.forEach((x, i) => { SKIN_SPOT[x] = all.length > 1 ? i / (all.length - 1) : 0.5; });
+  }
+  return Math.round(a + (b - a) * SKIN_SPOT[id]);
+}
+// base prices of the tradeable tanks (coins, the middle of each price range). A value typed in the Lab goes before these
+const TANK_BASE = {c_mwybv742bqpp:95 /* Ares 90-100 */, c_mwyif8tnzg5f:7650 /* supremo 7200-8100 */, c_mwzlfuk9l23g:136 /* hybrid 124-148 */, c_mwzolfxtyzdx:39 /* blaster 33-45 */, c_mwzqfkx5dmfr:6720 /* Emperor 6345-7100 */,
+  c_mxaarh3b4j6w:2420 /* super-stream 2140-2700 */, c_mxb9t2qunqbp:1125 /* Astra 950-1300 */, c_mxbeqdcc8icl:10000 /* Ultra-mine 9300-10700 */, c_mxcssio0isz8:3550 /* Mini 3200-3900 */, c_mxzzgm9ul7lt:150 /* snow-shot 100-200 */};
 // tank value: the Lab value if set, else the shop price, else worked out from how rare its drop is (1% drop = 5,000 gems)
-const tankValue = k => { const c = CLASSES[k]; if (!c) return 0; if (c.value) return c.value; if (c.shop) return c.shop.price; if (c.drop) return Math.min(1e6, Math.round(5000 / c.drop.chance / 5) * 5); return c.locked ? 0 : 100 + (c.tier || 1) * 10; };
+const tankValue = k => { const c = CLASSES[k]; if (!c) return 0; if (c.value) return c.value; if (TANK_BASE[k]) return TANK_BASE[k]; if (c.shop) return c.shop.price; if (c.drop) return Math.min(1e6, Math.round(5000 / c.drop.chance / 5) * 5); return c.locked ? 0 : 100 + (c.tier || 1) * 10; };
 for (const s of SKINS) SKIN_BY_ID[s.id] = s;
 const CRATES = [
   {id:'basic',   name:'Basic Crate',     cost:60,  color:'#6fc3ff', odds:{common:70, rare:25, epic:5}},

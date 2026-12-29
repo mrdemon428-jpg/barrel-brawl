@@ -3646,7 +3646,7 @@ function renderEditor(){
   const trCb = el('input', {type:'checkbox', checked:!!d.trade});
   trCb.addEventListener('change', () => { d.trade = trCb.checked; onEdit(false); });
   E.append(el('label', {class:'fld chkf'}, el('span', null, '🤝 Tradeable (players can trade it to each other)'), trCb));
-  E.append(numField({label:'Value in gems (Inventory · 0 = automatic: shop price, or from how rare the drop is)', min:0, max:1000000, step:10}, () => d.value ?? 0, v => { d.value = Math.round(v); onEdit(false); }));
+  E.append(numField({label:'Base price in coins (0 = automatic: from the price list, the shop, or how rare the drop is)', min:0, max:1000000, step:10}, () => d.value ?? 0, v => { d.value = Math.round(v); onEdit(false); }));
   E.append(el('p', {class:'hint'}, 'Shop and drop tanks are locked: a player has to own one (buy it, get the drop, or be traded it) before it shows up in their upgrade choices. Bots never use them. Publish to put changes live.'));
 
   // who can use it (built-in tanks are always for everyone)
@@ -4115,8 +4115,8 @@ function renderInventory(){
     const card = el('div', {class:'invCard' + (x.kind === 'skin' ? ' click' : ''), style:`--rc:${rc}`, title:x.kind === 'skin' ? 'Click to equip' : howToGet(x.id)},
       x.eq ? el('span', {class:'eqb'}, 'EQUIPPED') : null, x.n > 1 ? el('span', {class:'eqb cnt'}, '×' + x.n) : null, pic,
       el('div', {class:'nm'}, x.name), el('div', {class:'kd'}, x.kind === 'skin' ? RARITY[x.rar].name + ' SKIN' : 'TANK'),
-      el('div', {class:'val'}, '🪙 ' + x.value.toLocaleString()),
-      el('div', {class:'rapl'}, each ? `${each.toLocaleString()} each` : x.id === 'sky' ? 'free starter skin' : x.rar === 'admin' ? 'gift from the admin' : 'normal price in the Plaza'),
+      el('div', {class:'val'}, x.trade && !x.value ? 'no price yet' : '🪙 ' + x.value.toLocaleString()),
+      el('div', {class:'rapl'}, x.trade && !x.value ? 'ask what you want for it' : each ? `${each.toLocaleString()} each` : x.id === 'sky' ? 'free starter skin' : x.rar === 'admin' ? 'gift from the admin' : 'normal price in the Plaza'),
       x.trade ? el('span', {class:'tag tr'}, 'TRADEABLE') : el('span', {class:'tag no'}, x.id === 'sky' ? 'STARTER' : 'YOURS FOREVER'));
     if (x.kind === 'skin' && x.n > 1 && x.trade) card.append(el('button', {type:'button', class:'pzChip', title:'Turn one double into gems', onclick:async e => { e.stopPropagation(); const g = RARITY[x.rar].refund; if (await askConfirm(`Swap ONE ${x.name} for ${g} gems? You keep ${x.n - 1}. (In the Trading Plaza you can sell it for coins instead.)`, {title:'DOUBLE FOR GEMS', ok:`GET ${g} GEMS`})) send({t:'recycle', id:x.id}); }}, `1 → ${RARITY[x.rar].refund} GEMS`));
     if (x.kind === 'skin') card.addEventListener('click', () => { equipSkin(x.id); renderInventory(); });
@@ -4647,13 +4647,13 @@ function onTradeEnd(m){
 const keyName = k => itemName(k[0], k.slice(2));
 const myTradeKeys = () => ACCT ? ACCT.skins.filter(canTradeSkin).map(id => 's:' + id).concat(ownedTanks().filter(k => CLASSES[k] && CLASSES[k].trade).map(k => 't:' + k)) : [];
 const offerKeys = o => (o.skins || []).map(id => 's:' + id).concat((o.tanks || []).map(k => 't:' + k));
-const offerWorth = o => (o.coins || 0) + (o.gems || 0) + offerKeys(o).reduce((n, k) => n + rapOf(k[0], k.slice(2)), 0);
+const offerWorth = o => (o.coins || 0) + Math.round((o.gems || 0) * RULES.gemValue) + offerKeys(o).reduce((n, k) => n + rapOf(k[0], k.slice(2)), 0);
 function tradeCard(k, o){
   const sk = k[0] === 's' && SKIN_BY_ID[k.slice(2)], rc = sk ? RARITY[sk.rarity].color : '#ffb347';
   return el('div', {class:'tCard' + (o.on ? ' on' : '') + (o.hint ? ' hint' : '') + (o.act ? ' click' : ''), style:'--rc:' + rc, title:sk ? RARITY[sk.rarity].name + ' skin' : 'Tank', onclick:o.act || null},
     o.star ? el('span', {class:'tStar', title:'On their wish list: they pay extra'}, '★') : null, o.n && o.n !== 1 ? el('span', {class:'tNum'}, '×' + o.n) : null,
     o.less ? el('span', {class:'tLess', title:'One less', onclick:e => { e.stopPropagation(); o.less(); }}, '−') : null, o.look && Math.abs(o.look[0]) >= 5 ? el('span', {class:'tLook ' + (o.look[0] > 0 ? 'up' : 'dn'), title:'The traders think this will go ' + (o.look[0] > 0 ? 'up' : 'down') + ': ' + o.look[1]}, (o.look[0] > 0 ? '▲' : '▼') + Math.abs(o.look[0]) + '%') : null,
-    itemPic(k[0], k.slice(2), 54), el('div', {class:'tNm'}, keyName(k)), el('div', {class:'tPr'}, o.price || COIN + ' ' + rapOf(k[0], k.slice(2)).toLocaleString()));
+    itemPic(k[0], k.slice(2), 54), el('div', {class:'tNm'}, keyName(k)), el('div', {class:'tPr'}, o.price || priceTxt(k[0], k.slice(2))));
 }
 // keep typing where you were when the window is drawn again
 function keepFocus(box, fn){
@@ -4713,7 +4713,7 @@ function renderTradeNow(){
   const order = Object.keys(all).sort((a, b) => wants.includes(b) - wants.includes(a) || rapOf(b[0], b.slice(2)) - rapOf(a[0], a.slice(2)));
   for (const k of free ? order : Object.keys(counts)) {
     const c = counts[k] || 0, list = k[0] === 's' ? draft.skins : draft.tanks, id = k.slice(2), pay = bot && bot.pays[k];
-    myPile.append(tradeCard(k, {on:c > 0, n:all[k] > 1 ? (c ? c + '/' + all[k] : all[k]) : c, star:wants.includes(k), price:bot ? (pay ? 'pays ' + COIN + ' ' + pay.toLocaleString() : 'not wanted') : null,
+    myPile.append(tradeCard(k, {on:c > 0, n:all[k] > 1 ? (c ? c + '/' + all[k] : all[k]) : c, star:wants.includes(k), price:bot ? (pay ? 'pays ' + COIN + ' ' + pay.toLocaleString() : rapOf(k[0], id) ? 'not wanted' : 'no price yet') : null,
       look:bot ? bot.look[k] : lookOf(k), hint:bot && bot.hint === k && !c, less:free && c > 0 && all[k] > 1 ? () => { lessOne(list, id); sendOffer(); } : null,
       act:free ? () => { addOne(list, id, all[k]); sendOffer(); } : null}));
   }
@@ -4743,7 +4743,8 @@ function renderTradeNow(){
   if (started) B.append(el('div', {class:'tDeal'}, 'You give ', el('b', null, dealText(mine)), ' and get ', el('b', null, dealText(th)), '.'));
   // is it a good deal? (by recent sale prices)
   const g = offerWorth(mine), t2 = offerWorth(th);
-  if (g || t2) {
+  if (offerKeys(mine).concat(offerKeys(th)).some(k => !rapOf(k[0], k.slice(2)))) B.append(el('div', {class:'tDeal'}, '⚠ Something in this trade has no price yet, so the game can\'t tell if it is fair. Think it over!'));
+  else if (g || t2) {
     const pc = Math.round(t2 / Math.max(1, g + t2) * 100), r = t2 / Math.max(1, g), say = !g ? 'You give nothing' : !t2 ? (bot ? 'Nothing for you yet' : '⚠ You get NOTHING back') : r > 1.25 ? 'Great for you' : r >= 0.88 ? 'Fair trade' : r >= 0.65 ? 'A bit low for you' : '⚠ Bad deal for you';
     B.append(el('div', {class:'tMeter'}, el('i', {style:'left:' + clamp(pc, 3, 97) + '%'}), el('span', null, say)));
   }
@@ -5023,6 +5024,7 @@ let RAP = {};   // item key -> recent average price in coins (only items that ha
 const coins = () => ACCT && ACCT.coins !== null && ACCT.coins !== undefined ? ACCT.coins : null;
 const rapKey = (k, id) => (k === 's' ? 's:' : 't:') + id;
 const rapOf = (k, id) => RAP[rapKey(k, id)] || (k === 's' ? skinValue(id) : tankValue(id));
+const priceTxt = (k, id, n) => { const v = rapOf(k, id); return v ? COIN + ' ' + (v * (n || 1)).toLocaleString() : 'no price yet'; };
 const COIN = '🪙';
 const capsEl = $('capsPanel');
 function capsMsg(t, ok){ const m = $('capsMsg'); m.textContent = t || ''; m.className = 'frMsg ' + (ok ? 'ok' : 'err'); }
@@ -5090,7 +5092,8 @@ function outlook(l){
 }
 // is this price good? In words
 function priceWords(price, normal){
-  if (!normal) return ['', ''];
+  if (!normal) return ['NO PRICE YET', 'nobody knows what this is worth'];
+  if (normal <= 14 && Math.abs(price - normal) <= 1) return ['🟡 NORMAL PRICE', 'about the same as normal'];
   const d = Math.round((price / normal - 1) * 100), t = d <= -15 ? '🟢 GREAT PRICE' : d <= -3 ? '🟢 GOOD PRICE' : d <= 5 ? '🟡 NORMAL PRICE' : d <= 30 ? '🟠 A BIT EXPENSIVE' : '🔴 EXPENSIVE';
   return [t, Math.abs(d) < 3 ? 'same as normal' : Math.abs(d) + '% ' + (d < 0 ? 'cheaper' : 'more') + ' than normal'];
 }
@@ -5123,7 +5126,7 @@ function renderSell(B){
       G.append(el('div', {class:'invCard click', style:`--rc:${rc}`, onclick:() => pickSell(it)},
         it.n > 1 ? el('span', {class:'eqb cnt'}, '×' + it.n) : null, itemPic(it.k, it.id, 70), el('div', {class:'nm'}, itemName(it.k, it.id)),
         el('div', {class:'kd'}, it.k === 's' ? RARITY[SKIN_BY_ID[it.id].rarity].name + ' SKIN' : 'TANK'),
-        el('div', {class:'val'}, COIN + ' ' + rapOf(it.k, it.id).toLocaleString(), Math.abs(l) >= 5 ? el('small', {class:l > 0 ? 'up' : 'dn'}, l > 0 ? ' ▲' : ' ▼') : null)));
+        el('div', {class:'val'}, priceTxt(it.k, it.id), Math.abs(l) >= 5 ? el('small', {class:l > 0 ? 'up' : 'dn'}, l > 0 ? ' ▲' : ' ▼') : null)));
     }
     B.append(G);
     return;
@@ -5131,19 +5134,19 @@ function renderSell(B){
   const it = PZ.pick, normal = rapOf(it.k, it.id), q = PZ.quote, n = ownCount(it.k, it.id), key = it.k + ':' + it.id;
   $('pzTitle').textContent = '💰 SELL: ' + itemName(it.k, it.id).toUpperCase();
   B.append(el('div', {class:'pzItem'}, itemPic(it.k, it.id, 96),
-    el('div', null, el('div', {class:'pzName'}, itemName(it.k, it.id)), el('div', {class:'pzRap'}, `Normal price: ${COIN} ${normal.toLocaleString()} · you have ${n}`), outlook(q ? q.look : lookOf(key)))));
+    el('div', null, el('div', {class:'pzName'}, itemName(it.k, it.id)), el('div', {class:'pzRap'}, `Normal price: ${priceTxt(it.k, it.id)} · you have ${n}`), normal ? outlook(q ? q.look : lookOf(key)) : null)));
   // way 1: a trader takes it right now
   const b = q && q.best;
   B.append(el('div', {class:'pzWay'}, el('div', {class:'g'}, el('b', null, '⚡ SELL IT RIGHT NOW'), el('small', null, !q ? 'Asking the traders…' : b ? `🤖 ${b.name} pays the most at the moment. You get the coins straight away.` : 'No trader wants this right now. Try your booth!')),
     b ? el('button', {type:'button', class:'gold', onclick:() => { PZ.did = 'now'; send({t:'sellNow', k:it.k, item:it.id, bot:b.key, price:b.price}); }}, `SELL FOR ${COIN} ${b.price.toLocaleString()}`) : null));
   // way 2: your own price on your booth
   const inp = el('input', {type:'number', min:1, step:1, value:PZ.price}), say = el('small', {class:'pzSay'}); inp.dataset.f = 'price';
-  const upd = () => { const p = Math.floor(+inp.value) || 0; PZ.price = inp.value; say.textContent = !p ? '' : p <= normal * 0.92 ? '⚡ Cheap: sells very fast' : p <= normal * 1.06 ? '👍 Normal: should sell soon' : p <= normal * 1.35 ? '🕐 A bit high: may take a while' : '🐌 Very high: will probably not sell'; };
+  const upd = () => { const p = Math.floor(+inp.value) || 0; PZ.price = inp.value; say.textContent = !p ? '' : !normal ? 'Nobody knows what this is worth yet. You decide!' : p <= normal * 0.92 ? '⚡ Cheap: sells very fast' : p <= normal * 1.06 ? '👍 Normal: should sell soon' : p <= normal * 1.35 ? '🕐 A bit high: may take a while' : '🐌 Very high: will probably not sell'; };
   const go = () => { const p = Math.floor(+inp.value); if (!(p >= 1)) return plazaMsg('Type a price of at least 1 coin.', false); PZ.did = 'list'; send({t:'sell', k:it.k, item:it.id, price:p}); };
   inp.addEventListener('input', upd); inp.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
   const chip = (t, m) => el('button', {type:'button', class:'pzChip', onclick:() => { inp.value = Math.max(1, Math.round(normal * m)); upd(); }}, t);
   B.append(el('div', {class:'pzWay col'}, el('div', {class:'g'}, el('b', null, '🏪 PUT IT ON MY BOOTH'), el('small', null, 'You choose the price. Players and traders can buy it while you do other things here.' + (q && q.low ? ` The cheapest one on sale now costs ${COIN} ${q.low.toLocaleString()}.` : ''))),
-    el('div', {class:'pzPrice'}, el('span', null, 'My price ' + COIN), inp, chip('FAST', 0.9), chip('NORMAL', 1), chip('HIGH', 1.2)), say, el('button', {type:'button', class:'gold', onclick:go}, 'PUT IT ON MY BOOTH')));
+    el('div', {class:'pzPrice'}, el('span', null, 'My price ' + COIN), inp, ...(normal ? [chip('FAST', 0.9), chip('NORMAL', 1), chip('HIGH', 1.2)] : [])), say, el('button', {type:'button', class:'gold', onclick:go}, 'PUT IT ON MY BOOTH')));
   upd();
   B.append(el('div', {class:'trActs'}, el('button', {class:'alt', onclick:() => { PZ.pick = null; plazaMsg(''); renderPlazaPop(); }}, '← PICK SOMETHING ELSE')));
 }
@@ -5155,7 +5158,7 @@ function renderBuy(B){
   B.append(el('div', {class:'pzItem'}, itemPic(L.k, L.item, 120),
     el('div', null, el('div', {class:'pzName'}, itemName(L.k, L.item)), el('div', {class:'pzRap'}, `${L.k === 's' ? RARITY[SKIN_BY_ID[L.item].rarity].name + ' skin' : 'Tank'} · sold by ${L.bot ? '🤖 ' : '@'}${L.seller}${n && !mine ? ' · you already have ' + n : ''}`),
       el('div', {class:'pzBig'}, COIN + ' ' + L.price.toLocaleString()),
-      el('div', {class:'pzDeal'}, el('b', null, w[0]), ` ${w[1]} (normal: ${COIN} ${normal.toLocaleString()})`), outlook(lookOf(L.k + ':' + L.item)))));
+      el('div', {class:'pzDeal'}, el('b', null, w[0]), ` ${w[1]}${normal ? ` (normal: ${COIN} ${normal.toLocaleString()})` : ''}`), normal ? outlook(lookOf(L.k + ':' + L.item)) : null)));
   B.append(el('div', {class:'trActs'}, el('button', {class:'alt', onclick:closePlazaPop}, 'CLOSE'),
     mine ? el('button', {class:'red', onclick:() => send({t:'unlist', id:L.id})}, 'TAKE IT BACK')
          : el('button', {class:'gold', disabled:c === null || c < L.price, onclick:() => send({t:'buy', id:L.id})}, c !== null && c < L.price ? `YOU NEED ${COIN} ${(L.price - c).toLocaleString()} MORE` : `BUY FOR ${COIN} ${L.price.toLocaleString()}`)));
@@ -5378,7 +5381,7 @@ function renderMarket(B){
     const left = m.left || {}, nv = k => rapOf(k[0], k.slice(2)), by = {value:(a, b) => nv(b) - nv(a), up:(a, b) => lookOf(b)[0] - lookOf(a)[0], down:(a, b) => lookOf(a)[0] - lookOf(b)[0], rare:(a, b) => (left[a] || 0) - (left[b] || 0) || nv(b) - nv(a)};
     const ks = SKINS.filter(s => canTradeSkin(s.id)).map(s => 's:' + s.id).concat(Object.keys(CLASSES).filter(k => k[0] !== '_' && CLASSES[k].trade && !CLASSES[k].allow).map(k => 't:' + k)).sort(by[PZ.psort] || by.value);
     B.append(el('div', {class:'pzHint'}, 'The normal price of everything, and where the traders think it is going. ▲ = will probably go up.'));
-    for (const k of ks) { const st = m.st[k], l = lookOf(k), n = ownCount(k[0], k.slice(2)); B.append(el('div', {class:'mkRow', style:'--rc:' + col(k[0], k.slice(2))}, itemPic(k[0], k.slice(2), 40), el('div', {class:'g'}, el('b', null, keyName(k)), el('small', null, `${left[k] ? left[k] + (left[k] === 1 ? ' exists' : ' exist') : 'nobody has one yet'}${n ? ' · you have ' + n : ''}${st ? ' · last sold for ' + st[1].toLocaleString() : ''}`), Math.abs(l[0]) >= 5 ? el('small', {class:l[0] > 0 ? 'up' : 'dn'}, l[1]) : null), spark(m.hist && m.hist[k]), Math.abs(l[0]) >= 5 ? el('span', {class:l[0] > 0 ? 'up' : 'dn'}, (l[0] > 0 ? '▲ ' : '▼ ') + Math.abs(l[0]) + '%') : null, el('div', {class:'p'}, COIN + ' ' + nv(k).toLocaleString()))); }
+    for (const k of ks) { const st = m.st[k], l = lookOf(k), n = ownCount(k[0], k.slice(2)); B.append(el('div', {class:'mkRow', style:'--rc:' + col(k[0], k.slice(2))}, itemPic(k[0], k.slice(2), 40), el('div', {class:'g'}, el('b', null, keyName(k)), el('small', null, `${left[k] ? left[k] + (left[k] === 1 ? ' exists' : ' exist') : 'nobody has one yet'}${n ? ' · you have ' + n : ''}${st ? ' · last sold for ' + st[1].toLocaleString() : ''}`), Math.abs(l[0]) >= 5 ? el('small', {class:l[0] > 0 ? 'up' : 'dn'}, l[1]) : null), spark(m.hist && m.hist[k]), Math.abs(l[0]) >= 5 ? el('span', {class:l[0] > 0 ? 'up' : 'dn'}, (l[0] > 0 ? '▲ ' : '▼ ') + Math.abs(l[0]) + '%') : null, el('div', {class:'p'}, priceTxt(k[0], k.slice(2))))); }
   } else if (PZ.tab === 'bots') {
     B.append(el('div', {class:'pzHint'}, 'Traders come and go all the time. ★ = what they want most: they pay extra for it.'));
     if (!NET.traders.length) none('No trader bots here right now.');
@@ -5400,7 +5403,7 @@ function bidRow(L, c){
 }
 function showBid(m){
   PZ.bid = m; clearTimeout(PZ.bidT); PZ.bidT = setTimeout(hideBid, 25000);
-  $('bidBody').replaceChildren(itemPic(m.k, m.item, 60), el('div', null, `${m.bot ? '🤖 ' : '@'}${m.from} offers ${COIN} ${m.price.toLocaleString()} for your ${itemName(m.k, m.item)}`, el('small', {style:'display:block;opacity:.8;font-size:13px'}, `you asked ${m.ask.toLocaleString()} · normal price ${rapOf(m.k, m.item).toLocaleString()}`)));
+  $('bidBody').replaceChildren(itemPic(m.k, m.item, 60), el('div', null, `${m.bot ? '🤖 ' : '@'}${m.from} offers ${COIN} ${m.price.toLocaleString()} for your ${itemName(m.k, m.item)}`, el('small', {style:'display:block;opacity:.8;font-size:13px'}, `you asked ${m.ask.toLocaleString()} · normal price ${priceTxt(m.k, m.item)}`)));
   $('bidToast').classList.remove('hidden');
 }
 function hideBid(){ PZ.bid = null; clearTimeout(PZ.bidT); $('bidToast').classList.add('hidden'); }

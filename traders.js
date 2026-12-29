@@ -25,7 +25,7 @@ const DEFS = [
   {id:'penny', risk:0.2, name:'Penny Pincher', style:'Bargain hunter', blurb:'Loves cheap skins. Haggles over every coin.', cls:'default', skin:'watermelon', coins:1200, gems:0,
     buy:[0.66, 0.86], sell:[1.18, 1.02], rounds:4, temper:0.8, likes:{common:1.04, rare:1.04}, stock:5, rar:['common', 'rare', 'rare', 'epic'], react:7,
     hi:['Looking for a bargain? Me too.', 'Cheap skins here! Well, cheap-ish.'], final:"That's my last price. I'm called Pincher for a reason."},
-  {id:'baron', risk:0.7, special:true, name:'Baron Von Barrel', style:'Big spender', blurb:'Very rich. Only cares about legendary and mythic things.', cls:'landmine', skin:'gold', coins:9000, gems:0,
+  {id:'baron', risk:0.7, special:true, name:'Baron Von Barrel', style:'Big spender', blurb:'Very rich. Only cares about legendary and mythic things.', cls:'landmine', skin:'gold', coins:14000, gems:0,
     buy:[0.76, 0.93], sell:[1.24, 1.05], rounds:2, temper:0.5, likes:{common:0.7, rare:0.85, legendary:1.05, mythic:1.07, special:1.08}, stock:4, rar:['epic', 'legendary', 'legendary', 'mythic'], react:12,
     hi:['Ah, a visitor. Show me something rare.', 'I only deal in the finest things.'], final:'A Baron does not repeat himself. Final price.'},
   {id:'collie', risk:0.8, special:true, name:'Collector Cole', style:'Collector', blurb:'Pays extra for anything on the wish list.', cls:'default', skin:'galaxy', coins:3200, gems:0,
@@ -40,7 +40,7 @@ const DEFS = [
   {id:'nana', risk:0.2, name:'Nana Noodle', style:'Kind trader', blurb:'Goes easy on new players and warns you about bad deals.', cls:'default', skin:'cookie', coins:1500, gems:0, kind:true,
     buy:[0.80, 0.91], sell:[1.10, 1.02], rounds:3, temper:0.95, likes:{common:1.05}, stock:5, rar:['common', 'common', 'rare', 'rare', 'epic'], react:14,
     hi:['Hello dear! Come and have a look.', "Don't let anyone rush you into a trade, dear."], final:"Oh, I really can't go further than that, dear."},
-  {id:'tina', risk:0.5, name:'Tank Tina', style:'Tank dealer', blurb:'Buys tradeable tanks and gives good prices for them.', cls:'octoshot', skin:'camo', coins:6000, gems:0, tankFan:true,
+  {id:'tina', risk:0.5, name:'Tank Tina', style:'Tank dealer', blurb:'Buys tradeable tanks and gives good prices for them.', cls:'octoshot', skin:'camo', coins:12000, gems:0, tankFan:true,
     buy:[0.72, 0.92], sell:[1.2, 1.04], rounds:3, temper:0.6, likes:{}, stock:4, rar:['rare', 'epic', 'legendary'], react:8,
     hi:['Got a tank to sell? I want to see it.', 'Tanks! Real tanks! Not just the paint!'], final:'Final price. The engine is running, decide!'},
   {id:'prof', risk:0.9, name:'Professor Price', style:'Market expert', blurb:'Knows what everything is worth. Fair prices, little haggling.', cls:'sniper', skin:'matrix', coins:3000, gems:200,
@@ -61,7 +61,7 @@ const DEFS = [
   {id:'crate', risk:0.4, name:'Captain Crate', style:'Crate opener', blurb:'Opens crates all day and sells what falls out.', cls:'default', skin:'ocean', coins:2700, gems:300, buy:[0.68, 0.87], sell:[1.14, 1.01], rounds:3, temper:0.7, likes:{}, stock:7, rar:['common', 'rare', 'epic', 'legendary'], react:9, hi:['Fresh from the crate!', 'I opened forty crates this morning.'], final:'Any lower and I open crates for nothing!'},
   {id:'mo', risk:0.9, moody:true, name:'Mystic Mo', style:'Fortune teller', blurb:'Sees the future of prices. Usually.', cls:'default', skin:'aurora', coins:3400, gems:0, buy:[0.74, 0.93], sell:[1.24, 1.03], rounds:3, temper:0.8, likes:{}, stock:5, wants:3, rar:['rare', 'epic', 'legendary'], react:8, hi:['I saw you coming.', 'The stars say: buy.'], final:'The stars have spoken. Final price.'},
   {id:'finn', risk:0.85, special:true, name:'Frosty Finn', style:'Limited hunter', blurb:'Only truly happy with things you can\'t get any more.', cls:'default', skin:'frost', coins:4600, gems:0, buy:[0.76, 0.93], sell:[1.24, 1.06], rounds:3, temper:0.6, likes:{special:1.1, common:0.85}, stock:4, wants:3, rar:['epic', 'epic', 'legendary'], react:10, hi:['Got anything limited?', 'If everyone has it, I do not want it.'], final:'That is my limit. Get it? Limit?'},
-  {id:'ike', risk:0.45, tankFan:true, name:'Iron Ike', style:'Tank mechanic', blurb:'Fixes, buys and sells tanks. Skins are just paint.', cls:'octoshot', skin:'circuit', coins:4800, gems:0, buy:[0.74, 0.91], sell:[1.18, 1.03], rounds:3, temper:0.7, likes:{common:0.9}, stock:4, rar:['rare', 'epic'], react:8, hi:['What does it drive like?', 'Bring me tanks!'], final:'Bolts are not free, you know. Final.'},
+  {id:'ike', risk:0.45, tankFan:true, name:'Iron Ike', style:'Tank mechanic', blurb:'Fixes, buys and sells tanks. Skins are just paint.', cls:'octoshot', skin:'circuit', coins:11500, gems:0, buy:[0.74, 0.91], sell:[1.18, 1.03], rounds:3, temper:0.7, likes:{common:0.9}, stock:4, rar:['rare', 'epic'], react:8, hi:['What does it drive like?', 'Bring me tanks!'], final:'Bolts are not free, you know. Final.'},
   {id:'daisy', risk:0.5, moody:true, name:'Dizzy Daisy', style:'Dreamer', blurb:'Changes prices whenever a cloud goes by.', cls:'default', skin:'bubblegum', coins:1700, gems:0, buy:[0.66, 0.92], sell:[1.28, 1.01], rounds:4, temper:0.95, likes:{common:1.05}, stock:5, rar:['common', 'rare', 'epic'], react:11, hi:['Oh! Hello! Where was I?', 'Is it Tuesday? I give discounts on Tuesday.'], final:'Hmm? No. I think that was my last price.'},
   {id:'oats', risk:0.55, name:'Old Man Oats', style:'Old trader', blurb:'Seen it all. One fair price, no games.', cls:'default', skin:'slate', coins:3600, gems:0, buy:[0.86, 0.90], sell:[1.08, 1.04], rounds:1, temper:0.4, likes:{}, stock:5, rar:['rare', 'epic', 'legendary'], react:13, hi:['In my day a mythic was 50 coins.', 'Fair price. No games.'], final:'I said what I said.'},
   {id:'pixel', risk:0.7, name:'Pixel Pat', style:'Style hunter', blurb:'Loves skins that move and glow.', cls:'default', skin:'glitch', coins:3900, gems:0, buy:[0.74, 0.92], sell:[1.22, 1.04], rounds:3, temper:0.7, likes:{common:0.8, legendary:1.05, mythic:1.05}, stock:4, wants:3, rar:['epic', 'legendary', 'legendary', 'mythic'], react:7, hi:['Does it glow? Please say it glows.', 'So shiny!'], final:'404: lower price not found.'},
@@ -185,7 +185,7 @@ class Trader {
     const s = saved && typeof saved === 'object' ? saved : null, mul = crew.coinMul();
     const REF = crew.ctx.REF, n = v => Math.max(0, Math.floor(+v || 0));
     this.st = {name:def.name, isBot:true, coins:s ? n(s.coins) : Math.round(def.coins * mul * rnd(0.85, 1.1)), gems:s ? n(s.gems) : def.gems,
-      skins:s && Array.isArray(s.skins) ? s.skins.filter(id => REF.canTradeSkin(id)) : [], tanks:s && Array.isArray(s.tanks) ? s.tanks.filter(k => typeof k === 'string').slice(0, 60) : [],
+      skins:s && Array.isArray(s.skins) ? s.skins.filter(id => crew.brain.base('s:' + id)) : [], tanks:s && Array.isArray(s.tanks) ? s.tanks.filter(k => typeof k === 'string' && crew.brain.base('t:' + k)).slice(0, 60) : [],
       wants:s && Array.isArray(s.wants) ? s.wants.filter(k => crew.brain.base(k)) : [], cost:s && s.cost || {}, mem:s && s.mem || {}, mul:s ? +s.mul || mul : mul};
     if (!s) this.restock(true);
     if (!this.st.wants.length) this.newWants();
@@ -230,17 +230,18 @@ class Trader {
     const e = this.see(key, this.crew.brain.estBuy(key)); if (!e) return 0;
     const want = this.st.wants.includes(key), n = this.copies(key) + (extra || 0), d = this.def.buy;
     let p = e * this.taste(key) * (want && !extra ? 1.14 : 1) * Math.pow(this.dupe(key), n) * (lerp(d[0], d[1], h) + this.bonus(acct));
-    return Math.max(0, Math.floor(Math.min(p, e * (want ? 0.98 : 0.93))));   // never the full (future) value, not even for a wish
+    return Math.max(p >= 0.5 ? 1 : 0, Math.floor(Math.min(p, e * (want ? 0.98 : 0.93))));   // never the full (future) value, not even for a wish
   }
   // the least it sells one item for
   sellPrice(key, h, acct){
-    const e = this.crew.brain.fair(key), f = this.crew.brain.future(key); if (!e) return 0;
+    const e = this.crew.brain.fair(key), f = this.crew.brain.future(key); if (!e) return 1e9;   // no price yet: not for sale
     const d = this.def.sell, cost = f < -0.04 && this.faith > 0.3 ? 0 : this.st.cost[key] || 0;   // it will only get worse: sell it, even at a loss
     const p = e * Math.max(0.97, this.taste(key)) * (lerp(d[0], d[1], h) - this.bonus(acct)) * (f > 0.05 ? 1 + 0.1 * this.faith : 1);   // a believer wants a bit more for it
     return Math.max(1, Math.ceil(Math.max(p, e, Math.min(cost * 1.02, e * 1.25))));
   }
-  gemBuy(h){ return this.def.gemDealer ? lerp(0.84, 0.92, h) : lerp(0.68, 0.78, h); }
-  gemSell(h){ return this.def.gemDealer ? lerp(1.14, 1.05, h) : lerp(1.3, 1.15, h); }
+  // (a gem must stay cheaper than what crates and doubles give for it, or players could turn coins into gems into more coins)
+  gemBuy(h){ return this.crew.ctx.rules().gemValue * (this.def.gemDealer ? lerp(0.84, 0.92, h) : lerp(0.68, 0.78, h)); }
+  gemSell(h){ return this.crew.ctx.rules().gemValue * (this.def.gemDealer ? lerp(1.14, 1.05, h) : lerp(1.3, 1.15, h)); }
   // ---- stock
   // bots only ever bring in skins from crates and tanks from the shop. Drop, quest and special things only come from players
   catalog(){
@@ -274,7 +275,7 @@ class Trader {
     const own = new Set(this.items()), list = this.catalog().filter(e => !own.has(e[0]) && this.taste(e[0]) > 0.9 && this.crew.brain.est(e[0]) * 0.8 < this.purse);
     // things only players can have are the best wishes of all
     const R = this.crew.ctx.REF; if (this.def.special) for (const s of R.SKINS) if (s.rarity === 'special' && this.crew.brain.base('s:' + s.id)) list.push(['s:' + s.id, 4 * this.hunch('s:' + s.id)]);
-    if (this.def.tankFan) for (const id in R.CLASSES) if (!R.CLASSES[id].shop && this.crew.brain.base('t:' + id)) list.push(['t:' + id, 8]);
+    if (this.def.tankFan) for (const id in R.CLASSES) if (!R.CLASSES[id].shop && this.crew.brain.base('t:' + id) && this.crew.brain.est('t:' + id) * 0.9 < this.purse) list.push(['t:' + id, 8]);
     const out = [];
     for (let i = 0; i < 40 && out.length < (this.def.wants || 2); i++) { const k = this.draw(list); if (k && !out.includes(k)) out.push(k); }
     this.st.wants = out;

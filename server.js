@@ -1109,7 +1109,7 @@ function botTradeInfo(tr){
   const n = {};
   for (const k of b.items()) n[k] = (n[k] || 0) + 1;
   return {key:b.key, name:b.def.name, style:b.def.style, say:tr.say || '', need:tr.need || 0, thinking:!!tr.answerAt, good:!!tr.good, coins:b.st.coins, gems:b.st.gems, skin:b.def.skin, wants:b.st.wants, hint:tr.hint || '', look,
-    gemBuy:Math.round(b.gemBuy(m.h) * 100) / 100, gemSell:Math.round(b.gemSell(m.h) * 100) / 100, final:m.r >= b.def.rounds, want:tr.want, auto:tr.auto || [], pays,
+    gemBuy:Math.round(b.gemBuy(m.h) * 1000) / 1000, gemSell:Math.round(b.gemSell(m.h) * 1000) / 1000, final:m.r >= b.def.rounds, want:tr.want, auto:tr.auto || [], pays,
     stock:Object.keys(n).map(k => ({key:k, n:n[k], p:b.sellPrice(k, m.h, tr.a.acct)}))};
 }
 function tradePush(tr){ for (const sd of ['a', 'b']) tr[sd].send(tradeView(tr, sd)); }
@@ -1268,7 +1268,7 @@ function handleTrade(c, a, m){
 }
 // ======================================================================
 //  TRADING PLAZA  (no fighting: walk around, press E to put an item on the ground with a price, others buy it with coins)
-//  RAP = recent average price in coins, per item, shared by every server. Before anything sells it starts at the item's gem value.
+//  RAP = recent average price in coins, per item, shared by every server. Before anything sells it starts at the item's base price.
 // ======================================================================
 const PLAZA_SEATS = 100, MAX_LISTINGS = REF.BOOTH.slots;
 const itemKey = (k, id) => (k === 's' ? 's:' : 't:') + id;
@@ -1292,6 +1292,7 @@ setInterval(() => {
 }, 60000).unref();
 function sendRapAll(){ const m = {t:'rap', data:rapTable()}; for (const c of clients) if (c.acct) c.send(m); }
 function recordSale(key, price){
+  if (!brain.base(key)) return;   // no price yet: stays that way until the admin gives it one
   const r = db.rap[key] || {rap:0, n:0};
   const was = rapOf(key) || price;   // one sale moves the normal price a bit, never all the way
   r.rap = was * 0.8 + Math.min(was * 2, Math.max(was * 0.5, price)) * 0.2;
@@ -1337,8 +1338,15 @@ const botCtx = {
   sendRoster:crew => { const m = {t:'traders', list:crew.roster()}; for (const c of crew.room.members()) c.send(m); },
   look:key => brain.look(key),
 };
+const PRICE_LIST = 2;   // a new list of base prices = everything starts again at those prices
 function loadTraders(s){
   s = s && typeof s === 'object' ? s : {};
+  if (s.priceList !== PRICE_LIST) {
+    console.log('New base prices: old sale prices are forgotten');
+    db.rap = {}; if (useKv) kv(['DEL', P + 'rap']).catch(() => {});
+    s = {priceList:PRICE_LIST, slots:s.slots}; for (const k in s.slots || {}) for (const b of Object.values((s.slots[k] || {}).bots || {})) if (b) b.cost = {};
+    tradersDirty = true;
+  }
   brain = new Brain(botCtx, s); crewSaves = s.slots && typeof s.slots === 'object' ? s.slots : {}; sales = Array.isArray(s.sales) ? s.sales.slice(-30) : [];
 }
 function openCrew(r){
@@ -1351,7 +1359,7 @@ async function saveTraders(force){
   if (!tradersDirty) return;
   tradersDirty = false; tradersSaved = now();
   for (const r of rooms) if (r.crew) crewSaves[r.crew.slot] = r.crew.save();
-  db.traders = {know:brain.save(), ...brain.saveMore(), slots:crewSaves, sales};
+  db.traders = {priceList:PRICE_LIST, know:brain.save(), ...brain.saveMore(), slots:crewSaves, sales};
   if (!useKv) return saveFile();
   await kv(['SET', P + 'traders:' + SERVER.id, JSON.stringify(db.traders)]).catch(e => { tradersDirty = true; console.error('Could not save the trader bots:', e.message); });
 }
