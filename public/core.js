@@ -63,7 +63,7 @@ const RULE_DEFS = [
   {key:'maxBosses',   label:'Max bosses alive at once (each arena)', min:0, max:5, step:1, def:1},
   {key:'bossGap',     label:'Seconds between boss spawns',    min:30,   max:1800, step:10, def:240},
   {sec:'TRADING PLAZA BOTS'},
-  {key:'tradeBots',   label:'Trader bots walking around the Plaza', min:0, max:10, step:1, def:8},
+  {key:'plazaBots',   label:'Trader bots in the Plaza at the same time (they come and go all the time)', min:0, max:26, step:1, def:14},
   {key:'botCoins',    label:'How rich the trader bots are (1 = normal, 500 to 9,000 coins each)', min:0.1, max:50, step:0.1, def:1},
   {sec:'ITEM VALUES (gems · shown in everyone\'s Inventory)'},
   {key:'vCommon',    label:'Common skin value',    min:0, max:100000, step:5,  def:25},
@@ -282,10 +282,21 @@ let humanSlots = 1;   // seats taken by real players (the server updates this)
 let noBots = false;   // private arenas: players only
 // Trading Plaza: a peaceful market (no shooting, no damage, no bots) in a square in the middle of the map
 let PLAZA = false;
-const PLAZA_HALF = 1700;
+const PLAZA_HALF = 2100;
 function setPlaza(on){ PLAZA = !!on; }
 // where the trader bots have their stalls: a ring around the middle
-const STALLS = Array.from({length:10}, (_, i) => { const a = -Math.PI / 2 + (i * 3 % 10 + 0.5) * Math.PI / 5; return {x:Math.round(CX + Math.cos(a) * 1180), y:Math.round(CY + Math.sin(a) * 960)}; });
+const STALLS = Array.from({length:10}, (_, i) => { const a = -Math.PI / 2 + (i * 3 % 10 + 0.5) * Math.PI / 5; return {x:Math.round(CX + Math.cos(a) * 1480), y:Math.round(CY + Math.sin(a) * 1230)}; });
+// a player's own booth: they put it anywhere there is room. Six places for things to sell, in two rows
+const BOOTH = {w:215, up:205, down:300, stallDown:165, slots:6, colors:['#3f8fd8', '#e2434b', '#3fae4f', '#ff9f43', '#9b5cff', '#ff6fa8', '#2ab5a5', '#f2c230', '#2c3440', '#8a6a4a', '#7fd4ff', '#a8e05a'], roofs:['stripes', 'plain', 'checks', 'dots', 'zigzag', 'rainbow'], icons:['🏪', '⭐', '🔥', '💎', '👑', '🎯', '🍕', '🎁', '💀', '⚡', '🍀', '❄️']};
+const boothSlot = (b, i) => ({x:b.x + (i % 3 - 1) * 125, y:b.y + 84 + Math.floor(i / 3) * 132});
+const cleanBooth = b => { const n = (v, m) => { v = Math.floor(+v); return v >= 0 && v < m ? v : 0; }; b = b || {}; return {c:n(b.c, BOOTH.colors.length), p:n(b.p, BOOTH.roofs.length), e:n(b.e, BOOTH.icons.length)}; };
+// why a booth can't stand here ('' = it can). taken = other booths and trader stalls: [{x, y, stall}]
+function boothBlocked(x, y, taken){
+  const lo = CX - PLAZA_HALF, hi = CX + PLAZA_HALF;
+  if (!(x - BOOTH.w >= lo + 20 && x + BOOTH.w <= hi - 20 && y - BOOTH.up >= lo + 110 && y + BOOTH.down <= hi - 20)) return 'Too close to the edge';
+  for (const o of taken) if (Math.abs(o.x - x) < BOOTH.w * 2 && y - BOOTH.up < o.y + (o.stall ? BOOTH.stallDown : BOOTH.down) && y + BOOTH.down > o.y - BOOTH.up) return 'Too close to another booth';
+  return '';
+}
 const plazaBounds = () => PLAZA ? [CX - PLAZA_HALF, CX + PLAZA_HALF] : [0, WORLD];
 // ======================================================================
 //  MAZE MODE: a huge map full of walls. Blue team (left half) vs red team (right half), an open zone in the middle.
@@ -642,7 +653,7 @@ function newTank(name, isBot, color){
   return t;
 }
 function placeTank(t){
-  if (PLAZA) { t.x = CX + rnd(-PLAZA_HALF + 200, PLAZA_HALF - 200); t.y = CY + rnd(-PLAZA_HALF + 200, PLAZA_HALF - 200); return; }
+  if (PLAZA) { t.x = CX + rnd(-750, 750); t.y = CY + rnd(-600, 600); return; }   // in the middle, between the stalls
   if (MAZE) { const p = mazeSpot(t.mteam ? 'base' + t.mteam : 0, t.r); t.x = p.x; t.y = p.y; return; }
   let best = null, bestD = -1;
   for (let i = 0; i < 30; i++) {
@@ -2123,7 +2134,7 @@ function coreApi(){
     update, moveStep, initWorld, resetWorld, newTank, placeTank, setClass, refreshTank, addStat, freePoints, availableUpgrades, canUseClass,
     lvlScore, levelFor, viewRange, applyRules, cleanRules, setCustom, cleanCustom, publicCustom, rollCrate, pointsAt, effLvl,
     BOSSES, makeBoss, makeHunter, sourceName, compileFood, capCost, capOf, maxZoomOut, STAT_CAP_MAX, ZOOM_IN_MAX, setPlaza, get plaza(){ return PLAZA; }, botQueueLen:() => botQueue.length, PLAZA_HALF, CX, CY, setMaze, setMazeHumans, get maze(){ return MAZE; }, baseAt, baseRect, MAZE_TEAM, TEAM_COL, TEAM_NAME, looksSniper, inWall,
-    skinValue, tankValue, canTradeSkin, STALLS, get CUSTOM(){ return CUSTOM; }, hasFlame, energyMax, flameEnergy, PARENT, raygunEntry, castBeam, SOLIDS, inSolid,
+    skinValue, tankValue, canTradeSkin, STALLS, BOOTH, boothSlot, cleanBooth, boothBlocked, get CUSTOM(){ return CUSTOM; }, hasFlame, energyMax, flameEnergy, PARENT, raygunEntry, castBeam, SOLIDS, inSolid,
   };
 }
 

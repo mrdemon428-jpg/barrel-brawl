@@ -226,7 +226,7 @@ function movedAway(key){
     c.acct = null; c.admin = false;
     removeTank(c); c.inGame = false;
   }
-  for (const r of rooms) if (r.plaza) { let n = 0; for (const [id, L] of r.listings) if (L.seller === key) { r.listings.delete(id); n++; } if (n) sendListings(r); }   // (they get their unsold items back over there)
+  for (const r of rooms) if (r.plaza) { let n = 0; for (const [id, L] of r.listings) if (L.seller === key) { r.listings.delete(id); n++; } if (n) sendListings(r); dropBooth(r, key); }   // (they get their unsold items back over there)
   delete db.accounts[key];
 }
 // save everything now (shutdown / before hopping to another server)
@@ -434,8 +434,9 @@ function checkPass(a, pass){
 }
 function fixAccount(a){
   a.gems = Math.max(0, Math.floor(+a.gems || 0));
-  a.skins = Array.isArray(a.skins) ? a.skins.filter(id => REF.SKIN_BY_ID[id]) : [];
+  a.skins = Array.isArray(a.skins) ? a.skins.filter((id, i, l) => REF.SKIN_BY_ID[id] && (REF.canTradeSkin(id) || l.indexOf(id) === i)).slice(0, 3000) : [];   // you can own the same skin many times
   if (!a.skins.includes('sky')) a.skins.unshift('sky');
+  a.booth = a.booth && typeof a.booth === 'object' ? Object.assign(REF.cleanBooth(a.booth), {on:!!a.booth.on, x:Math.round(+a.booth.x) || 0, y:Math.round(+a.booth.y) || 0}) : null;
   if (!REF.SKIN_BY_ID[a.skin] || !a.skins.includes(a.skin)) a.skin = 'sky';
   a.best = +a.best || 0; a.games = +a.games || 0; a.kills = +a.kills || 0;
   if (a.run && !(+a.run.score >= 0)) a.run = null;
@@ -463,7 +464,7 @@ async function prepareAccounts(){
     markAcct(ADMIN_KEY, true);
   }
 }
-const publicAcct = a => ({name:a.name, gems:a.gems, coins:a.coins === undefined ? null : a.coins, statCaps:a.statCaps || {}, skins:a.skins, skin:a.skin, tanks:a.tanks || [], best:a.best, games:a.games, kills:a.kills,
+const publicAcct = a => ({name:a.name, gems:a.gems, coins:a.coins === undefined ? null : a.coins, statCaps:a.statCaps || {}, skins:a.skins, skin:a.skin, booth:a.booth || null, tanks:a.tanks || [], best:a.best, games:a.games, kills:a.kills,
   run:a.run ? {score:a.run.score, kills:a.run.kills || 0} : null, qp:a.qp || {}, qdone:a.qdone || {}});
 const fails = {};   // name -> {n, until}
 
@@ -625,7 +626,7 @@ class Room {
     this.id = ++roomSeq;
     // private arena: only the owner and the owner's friends can join (normal levels / saving still apply)
     this.priv = !!(opts && opts.priv); this.owner = opts && opts.owner || null; this.ownerName = opts && opts.ownerName || '';
-    this.plaza = !!(opts && opts.plaza); this.listings = new Map();   // Trading Plaza: items for sale on the ground
+    this.plaza = !!(opts && opts.plaza); this.listings = new Map(); this.booths = new Map();   // Trading Plaza: items for sale, and the players' own booths
     this.maze = opts && opts.maze ? 1 + Math.floor(Math.random() * 2e9) : 0;   // Maze mode: the seed that builds this arena's walls
     const w = this.w = makeWorld();
     w.HOOKS.noFx = true;
@@ -959,7 +960,7 @@ function spawn(c, fresh, roomId, maze, pickTeam){
 }
 function leaveGame(c, why){
   if (c.trade && c.trade.bot) endTrade(c.trade, 'You left the Plaza, so the trade was cancelled.');
-  if (c.room && c.room.plaza) { returnListings(c); dropBids(c.acct); }   // your unsold items come back to you
+  if (c.room && c.room.plaza) { returnListings(c); dropBids(c.acct); dropBooth(c.room, c.acct); }   // your unsold items come back to you
   if (c.tank && c.tank.alive) {
     if (why === 'leave' && inCombat(c)) return false;
     if (inCombat(c)) {   // left mid-fight: counts like dying (you keep the usual share of your levels)
@@ -1104,9 +1105,10 @@ function botTradeInfo(tr){
   const b = tr.bot, a = db.accounts[tr.a.acct], m = b.mem(tr.a.acct), pays = {};
   if (!a) return null;
   for (const k of b.crew.tradeables(a)) pays[k] = b.buyPrice(k, m.h, tr.a.acct);
+  const look = {}; for (const k of new Set(Object.keys(pays).concat(b.items()))) { const l = brain.look(k); if (Math.abs(l[0]) >= 5) look[k] = l; }
   const n = {};
   for (const k of b.items()) n[k] = (n[k] || 0) + 1;
-  return {key:b.key, name:b.def.name, style:b.def.style, say:tr.say || '', need:tr.need || 0, thinking:!!tr.answerAt, good:!!tr.good, coins:b.st.coins, gems:b.st.gems, skin:b.def.skin, wants:b.st.wants,
+  return {key:b.key, name:b.def.name, style:b.def.style, say:tr.say || '', need:tr.need || 0, thinking:!!tr.answerAt, good:!!tr.good, coins:b.st.coins, gems:b.st.gems, skin:b.def.skin, wants:b.st.wants, hint:tr.hint || '', look,
     gemBuy:Math.round(b.gemBuy(m.h) * 100) / 100, gemSell:Math.round(b.gemSell(m.h) * 100) / 100, final:m.r >= b.def.rounds, want:tr.want, auto:tr.auto || [], pays,
     stock:Object.keys(n).map(k => ({key:k, n:n[k], p:b.sellPrice(k, m.h, tr.a.acct)}))};
 }
@@ -1116,18 +1118,16 @@ function endTrade(tr, msg, done){
   trades.delete(tr.id);
   for (const sd of ['a', 'b']) { const c = tr[sd]; if (c.trade === tr) c.trade = null; c.send({t:'tradeEnd', msg, done:!!done}); }
 }
-// what this account can really give right now (anything else is dropped); "to" must not already own it
+// what this account can really give right now (anything else is dropped)
 function checkOffer(a, to, o){
-  const out = emptyOffer(), why = [], toBot = !!to.isBot;
+  const out = emptyOffer(), why = [];
   out.coins = Math.floor(num(o && o.coins, 0, 1e12));
   if (out.coins > (a.coins || 0)) { why.push(`you only have ${(a.coins || 0).toLocaleString()} coins`); out.coins = a.coins || 0; }
   out.gems = Math.floor(num(o && o.gems, 0, 1e12));
   if (out.gems > a.gems) { why.push(`you only have ${a.gems} gems`); out.gems = a.gems; }
   for (const id of (o && Array.isArray(o.skins) ? o.skins : []).slice(0, TRADE_MAX_ITEMS)) {
-    if (typeof id !== 'string' || out.skins.includes(id)) continue;
-    if (!REF.SKIN_BY_ID[id] || !a.skins.includes(id)) continue;
+    if (typeof id !== 'string' || !REF.SKIN_BY_ID[id] || out.skins.filter(x => x === id).length >= a.skins.filter(x => x === id).length) continue;   // as many copies as you own
     if (!REF.canTradeSkin(id)) { why.push(`the ${REF.SKIN_BY_ID[id].name} skin can't be traded`); continue; }
-    if (!toBot && to.skins.includes(id)) { why.push(`${to.name} already has the ${REF.SKIN_BY_ID[id].name} skin`); continue; }
     out.skins.push(id);
   }
   for (const k of (o && Array.isArray(o.tanks) ? o.tanks : []).slice(0, TRADE_MAX_ITEMS)) {
@@ -1154,7 +1154,7 @@ function doTrade(tr){
   const give = (from, to, o) => {
     from.gems -= o.gems; to.gems += o.gems;
     if (o.coins) { from.coins -= o.coins; addCoins(to, o.coins); }
-    for (const id of o.skins) { from.skins.splice(from.skins.indexOf(id), 1); to.skins.push(id); if (from.skin === id) from.skin = 'sky'; }
+    for (const id of o.skins) { from.skins.splice(from.skins.indexOf(id), 1); to.skins.push(id); if (from.skin === id && !from.skins.includes(id)) from.skin = 'sky'; }
     for (const k of o.tanks) { from.tanks.splice(from.tanks.indexOf(k), 1); to.tanks.push(k); }
   };
   give(A, B, tr.offer.a); give(B, A, tr.offer.b);
@@ -1270,11 +1270,12 @@ function handleTrade(c, a, m){
 //  TRADING PLAZA  (no fighting: walk around, press E to put an item on the ground with a price, others buy it with coins)
 //  RAP = recent average price in coins, per item, shared by every server. Before anything sells it starts at the item's gem value.
 // ======================================================================
-const PLAZA_SEATS = 100, MAX_LISTINGS = 6, BUY_RANGE = 240;
+const PLAZA_SEATS = 100, MAX_LISTINGS = REF.BOOTH.slots;
 const itemKey = (k, id) => (k === 's' ? 's:' : 't:') + id;
 function rapOf(key){
-  const r = db.rap[key];
-  if (r && r.rap > 0) return r.rap;
+  const r = db.rap[key], e = brain ? brain.est(key) : 0;   // never sold yet: what the traders think it is worth
+  if (r && r.rap > 0) return Math.round(r.rap);
+  if (e > 0) return Math.round(e);
   return key[0] === 's' ? REF.skinValue(key.slice(2)) : REF.tankValue(key.slice(2));
 }
 async function loadRap(){
@@ -1282,11 +1283,18 @@ async function loadRap(){
   const all = await kv(['HGETALL', P + 'rap']);
   if (Array.isArray(all)) for (let i = 0; i + 1 < all.length; i += 2) { try { db.rap[all[i]] = JSON.parse(all[i + 1]); } catch (e) {} }
 }
-const rapTable = () => { const out = {}; for (const k in db.rap) if (db.rap[k] && db.rap[k].rap > 0) out[k] = db.rap[k].rap; return out; };
+const rapTable = () => { const out = {}; if (brain) for (const k of brain.keys()) { const v = Math.round(brain.est(k)); if (v !== brain.base(k)) out[k] = v; } for (const k in db.rap) if (db.rap[k] && db.rap[k].rap > 0) out[k] = Math.round(db.rap[k].rap); return out; };
+// once a minute the normal prices move a little towards what things are really worth, so one silly sale is soon forgotten
+setInterval(() => {
+  if (!rooms.some(r => r.crew)) return;
+  for (const k in db.rap) { const r = db.rap[k], e = brain.est(k); if (r && r.rap > 0 && e > 0) r.rap += (e - r.rap) * 0.02; }
+  sendRapAll();
+}, 60000).unref();
 function sendRapAll(){ const m = {t:'rap', data:rapTable()}; for (const c of clients) if (c.acct) c.send(m); }
 function recordSale(key, price){
   const r = db.rap[key] || {rap:0, n:0};
-  r.rap = r.n > 0 && r.rap > 0 ? Math.round(r.rap * 0.7 + price * 0.3) : price;
+  const was = rapOf(key) || price;   // one sale moves the normal price a bit, never all the way
+  r.rap = was * 0.8 + Math.min(was * 2, Math.max(was * 0.5, price)) * 0.2;
   r.n++; r.last = price; r.at = now();
   db.rap[key] = r;
   if (useKv) kv(['HSET', P + 'rap', key, JSON.stringify(r)]).catch(() => {}); else saveFile();
@@ -1309,15 +1317,25 @@ function plazaWorth(t, r){
   return t.worthV;
 }
 // ---- the trader bots: one crew per Plaza, saved so their coins and stock survive a restart
+let supplyIs = null, supplyAt = 0;
+function supply(){
+  if (supplyIs && now() - supplyAt < 20000) return supplyIs;
+  const n = {}, add = (k, id) => { const key = itemKey(k, id); n[key] = (n[key] || 0) + 1; }; let players = 0;
+  for (const key in db.accounts) { const a = db.accounts[key]; if (a.skins.length > 1 || a.tanks.length) players++; a.skins.forEach(id => add('s', id)); a.tanks.forEach(id => add('t', id)); }
+  for (const r of rooms) if (r.plaza) for (const L of r.listings.values()) add(L.k, L.item);
+  for (const r of rooms) if (r.crew) for (const b of r.crew.bots) { b.st.skins.forEach(id => add('s', id)); b.st.tanks.forEach(id => add('t', id)); }
+  supplyAt = now(); return supplyIs = {n, players};
+}
 let tradersDirty = false, tradersSaved = 0, brain = null, crewSaves = {}, sales = [];
 const botCtx = {
-  REF, rapOf, now, rules:() => db.rules, account:key => db.accounts[key] || null, wealth:key => invValue(key), changed:() => { tradersDirty = true; },
+  REF, rapOf, now, supply:() => supply(), rules:() => db.rules, account:key => db.accounts[key] || null, wealth:key => invValue(key), changed:() => { tradersDirty = true; },
   listItem:(r, key, k, id, price, x, y) => { const p = partyOf(key), L = p && listItem(r, key, p, k, id, price, x, y); if (L) sendListings(r); return L; },
   takeBack:(r, L) => { takeBack(r, L); sendListings(r); }, buyItem:(r, key, L) => buyItem(r, key, L), makeBid:(r, L, key, price) => makeBid(r, L, key, price),
   bidOpen:key => [...bids.values()].some(b => b.seller === key), busy:c => [...bids.values()].some(b => b.seller === c.acct),
   sendListings:r => sendListings(r), endTrade:(tr, msg) => endTrade(tr, msg), tradePush:tr => tradePush(tr), botAnswer,
   say:(r, uid, text, to) => { const m = {t:'say', u:uid, m:text}; for (const c of r.members()) c.send(to && c.acct === to ? {t:'say', u:uid, m:text, me:1} : m); },
   sendRoster:crew => { const m = {t:'traders', list:crew.roster()}; for (const c of crew.room.members()) c.send(m); },
+  look:key => brain.look(key),
 };
 function loadTraders(s){
   s = s && typeof s === 'object' ? s : {};
@@ -1333,12 +1351,30 @@ async function saveTraders(force){
   if (!tradersDirty) return;
   tradersDirty = false; tradersSaved = now();
   for (const r of rooms) if (r.crew) crewSaves[r.crew.slot] = r.crew.save();
-  db.traders = {know:brain.save(), slots:crewSaves, sales};
+  db.traders = {know:brain.save(), ...brain.saveMore(), slots:crewSaves, sales};
   if (!useKv) return saveFile();
   await kv(['SET', P + 'traders:' + SERVER.id, JSON.stringify(db.traders)]).catch(e => { tradersDirty = true; console.error('Could not save the trader bots:', e.message); });
 }
 setInterval(() => saveTraders(false), 15000);
 const listingView = r => [...r.listings.values()].map(L => ({id:L.id, x:L.x, y:L.y, k:L.k, item:L.item, price:L.price, seller:L.sellerName, sk:L.seller, bot:isBotKey(L.seller) ? 1 : 0}));
+// your own booth: one each, anywhere there is room. The things you sell stand on it
+const boothView = r => [...r.booths.values()].map(b => ({k:b.key, name:b.name, x:b.x, y:b.y, c:b.c, p:b.p, e:b.e}));
+function sendBooths(r, only){ const m = {t:'booths', list:boothView(r)}; if (only) only.send(m); else for (const c of r.members()) c.send(m); }
+const boothsTaken = (r, but) => [...r.booths.values()].filter(b => b.key !== but).concat(r.crew ? r.crew.bots.filter(b => b.t && b.stall >= 0).map(b => Object.assign({stall:1}, REF.STALLS[b.stall])) : []);
+function putBooth(r, key, a, x, y, style){
+  const why = REF.boothBlocked(x, y, boothsTaken(r, key)); if (why) return why;
+  const b = Object.assign({key, name:a.name, x:Math.round(x), y:Math.round(y)}, REF.cleanBooth(style || a.booth));
+  r.booths.set(key, b); a.booth = {c:b.c, p:b.p, e:b.e, x:b.x, y:b.y, on:true}; markAcct(key, true);
+  let moved = false; for (const L of r.listings.values()) if (L.seller === key) { const s = REF.boothSlot(b, L.slot || 0); L.x = s.x; L.y = s.y; moved = true; }
+  sendBooths(r); if (moved) sendListings(r);
+  return '';
+}
+// selling without a booth: it goes up by itself, as close to you as possible
+function autoBooth(r, key, a, t){
+  for (let i = 0; i < 260; i++) { const an = i * 2.4, d = i ? 60 + Math.sqrt(i) * 95 : 0; if (!putBooth(r, key, a, t.x + Math.cos(an) * d, t.y + Math.sin(an) * d)) return r.booths.get(key); }
+  return null;
+}
+function dropBooth(r, key){ if (r.booths.delete(key)) sendBooths(r); }
 function sendListings(r, only){ const m = {t:'listings', list:listingView(r)}; if (only) only.send(m); else for (const c of r.members()) c.send(m); }
 let listingSeq = 0;
 function pickPlaza(){
@@ -1356,22 +1392,23 @@ function spawnPlaza(c){
   t.skinId = skin.id; t.acctKey = c.acct; t.client = c; t.owned = a.tanks; t.caps = a.statCaps; t.shield = 0;
   t.nextInput = () => { const inp = nextIn(c); if (!inp) return; t.input.x = inp[1]; t.input.y = inp[2]; t.angle = inp[3]; t.firing = false; c.ack = inp[0]; };
   w.setPlaza(true); w.placeTank(t); w.refreshTank(t); t.hp = t.maxHp;
+  if (a.booth && a.booth.on) { const ho = {x:t.x, y:t.y}; if (!putBooth(room, c.acct, a, a.booth.x, a.booth.y) || autoBooth(room, c.acct, a, {x:a.booth.x, y:a.booth.y})) { const b = room.booths.get(c.acct); t.x = b.x; t.y = b.y; } else { t.x = ho.x; t.y = ho.y; } }   // your booth is back where you left it
   w.tanks.push(t);
   c.tank = t; c.inGame = true; c.inputQ = []; c.deathPos = null; c.local = false;
   markAcct(c.acct, first);
   heartbeatSoon();
-  c.send({t:'joined', uid:t.uid, room:room.id, plaza:true, welcome:first ? 'Welcome to the Trading Plaza! Here are 500 coins to start · E = sell an item · walk to items to buy' : 'Trading Plaza · E = sell an item · walk up to items on the ground to buy'});
+  c.send({t:'joined', uid:t.uid, room:room.id, plaza:true, welcome:first ? 'Welcome to the Trading Plaza! Here are 500 coins to start.' : 'Welcome back to the Trading Plaza!'});
   c.send({t:'rap', data:rapTable()});
-  sendListings(room, c);
+  sendListings(room, c); sendBooths(room, c);
   if (room.crew) c.send({t:'traders', list:room.crew.roster()});
   c.sendAcct();
 }
-function giveItem(a, k, id, bot){ if (k === 's') { if (bot || !a.skins.includes(id)) a.skins.push(id); } else a.tanks.push(id); }
+function giveItem(a, k, id){ if (k === 's') a.skins.push(id); else a.tanks.push(id); }
 function takeItem(a, k, id){
   const L = k === 's' ? a.skins : a.tanks, i = L.indexOf(id);
   if (i < 0) return false;
   L.splice(i, 1);
-  if (k === 's' && a.skin === id) a.skin = 'sky';
+  if (k === 's' && a.skin === id && !a.skins.includes(id)) a.skin = 'sky';
   return true;
 }
 function returnListings(c){
@@ -1381,13 +1418,13 @@ function returnListings(c){
   if (n) { if (a) markAcct(c.acct, true); sendListings(r); }
 }
 // put something on the ground with a price (moved a little so items don't sit on top of each other)
-function listItem(r, key, a, k, id, price, x0, y0){
+function listItem(r, key, a, k, id, price, x0, y0, slot){
   let x = x0, y = y0;
-  for (let tries = 0; tries < 12 && [...r.listings.values()].some(L => Math.hypot(L.x - x, L.y - y) < 80); tries++) { const an = tries * 2.4; x = x0 + Math.cos(an) * 80 * (1 + tries / 4); y = y0 + Math.sin(an) * 80 * (1 + tries / 4); }
+  for (let tries = 0; slot === undefined && tries < 12 && [...r.listings.values()].some(L => Math.hypot(L.x - x, L.y - y) < 80); tries++) { const an = tries * 2.4; x = x0 + Math.cos(an) * 80 * (1 + tries / 4); y = y0 + Math.sin(an) * 80 * (1 + tries / 4); }
   const lo = REF.CX - REF.PLAZA_HALF + 40, hi = REF.CX + REF.PLAZA_HALF - 40;
   x = Math.max(lo, Math.min(hi, x)); y = Math.max(lo, Math.min(hi, y));
   if (!takeItem(a, k, id)) return null;
-  const L = {id:++listingSeq, seller:key, sellerName:a.name, k, item:id, price, x:Math.round(x), y:Math.round(y)};
+  const L = {id:++listingSeq, seller:key, sellerName:a.name, k, item:id, price, x:Math.round(x), y:Math.round(y), slot};
   if (!isBotKey(key)) (a.onSale = a.onSale || []).push({k, id, sv:SERVER.id, at:now()});
   r.listings.set(L.id, L);
   markAcct(key, true);
@@ -1415,7 +1452,6 @@ function buyItem(r, key, L, price){
   if (L.seller === key) return no("That's your own item.");
   if (price === undefined || price > L.price) price = L.price;
   if ((a.coins || 0) < price) return no(`You need ${(price - (a.coins || 0)).toLocaleString()} more coins.`);
-  if (!bot && L.k === 's' && a.skins.includes(L.item)) return no('You already own that skin.');
   a.coins -= price; addCoins(seller, price);
   r.listings.delete(L.id); offSale(seller, L); giveItem(a, L.k, L.item, bot);
   markAcct(key, true); markAcct(L.seller, true);
@@ -1466,10 +1502,45 @@ function handlePlaza(c, a, m){
     const k = m.k === 't' ? 't' : 's', id = String(m.item || ''), price = Math.floor(+m.price);
     if (!(price >= 1 && price <= 1e9)) return reply(false, 'Pick a price between 1 and 1,000,000,000 coins.');
     if (k === 's' ? (!REF.canTradeSkin(id) || !a.skins.includes(id)) : (!a.tanks.includes(id) || !tradeableTank(id))) return reply(false, "You can't sell that.");
-    if ([...r.listings.values()].filter(L => L.seller === c.acct).length >= MAX_LISTINGS) return reply(false, `You can have ${MAX_LISTINGS} items on sale at once.`);
-    if (!listItem(r, c.acct, a, k, id, price, t.x, t.y)) return reply(false, "You can't sell that.");
+    const mine = [...r.listings.values()].filter(L => L.seller === c.acct), had = r.booths.get(c.acct);
+    if (mine.length >= MAX_LISTINGS) return reply(false, `Your booth is full (${MAX_LISTINGS} items). Take something back first.`);
+    const booth = had || autoBooth(r, c.acct, a, t); if (!booth) return reply(false, 'There is no room for your booth here. Walk to an empty spot and try again.');
+    let slot = 0; while (mine.some(L => L.slot === slot)) slot++;
+    const s = REF.boothSlot(booth, slot);
+    if (!listItem(r, c.acct, a, k, id, price, s.x, s.y, slot)) return reply(false, "You can't sell that.");
     c.sendAcct(); sendListings(r);
-    return reply(true, 'Your item is on the ground for ' + price.toLocaleString() + ' coins. Walk up to it to take it back.');
+    return reply(true, (had ? '' : 'Your booth is up! ') + 'Your item is on it for ' + price.toLocaleString() + ' coins. You get the coins as soon as someone buys it.');
+  }
+  if (m.t === 'booth') {
+    if (m.act === 'remove') {
+      const n = [...r.listings.values()].filter(L => L.seller === c.acct).length; returnListings(c); if (a.booth) a.booth.on = false; markAcct(c.acct, true); dropBooth(r, c.acct); c.sendAcct();
+      return reply(true, n ? 'Booth packed up. Your items are back in your inventory.' : 'Booth packed up.');
+    }
+    if (m.act === 'style') {   // new colours, same place
+      const b = r.booths.get(c.acct), st = REF.cleanBooth(m); a.booth = Object.assign({on:false, x:0, y:0}, a.booth, st); markAcct(c.acct, true);
+      if (b) { Object.assign(b, st); sendBooths(r); }
+      return c.sendAcct();
+    }
+    const had = r.booths.has(c.acct), why = putBooth(r, c.acct, a, t.x, t.y, m); c.sendAcct();
+    return reply(!why, why ? why + '. Drive to a spot with more room.' : had ? 'Booth moved here!' : 'Your booth is up! Press E to put something on it.');
+  }
+  // "what is this worth right now?" and "sell it to a trader right now"
+  if (m.t === 'quote' || m.t === 'sellNow') {
+    const k = m.k === 't' ? 't' : 's', id = String(m.item || ''), key = itemKey(k, id);
+    if (!r.crew || (k === 's' ? (!REF.canTradeSkin(id) || !a.skins.includes(id)) : (!a.tanks.includes(id) || !tradeableTank(id)))) return reply(false, "You can't sell that.");
+    if (m.t === 'sellNow') {
+      if (c.trade) return reply(false, 'Finish your trade first.');
+      const b = r.crew.byKey(String(m.bot || '')), p = b ? b.quote(key, c.acct) : 0;
+      if (p >= Math.floor(+m.price) && p > 0 && takeItem(a, k, id)) {
+        addCoins(a, p); b.bought(key, p, c.acct); markAcct(c.acct, true);
+        sales.push({b:b.def.name, s:a.name, k, item:id, p, at:now()}); if (sales.length > 30) sales.shift();
+        console.log(`Plaza: ${b.def.name} bought ${itemLabel(k, id)} straight from ${a.name} for ${p} coins`);
+        c.sendAcct(); return reply(true, `Sold! ${b.def.name} paid you ${p.toLocaleString()} coins for your ${itemLabel(k, id)}.`);
+      }
+      reply(false, 'That trader changed their mind. Here is the newest price.');
+    }
+    const best = r.crew.bestBuyer(key, c.acct), low = [...r.listings.values()].filter(L => itemKey(L.k, L.item) === key && L.seller !== c.acct).sort((x, y) => x.price - y.price)[0];
+    return c.send({t:'quote', key, best:best ? {key:best.bot.key, name:best.bot.def.name, skin:best.bot.def.skin, price:best.price} : null, look:brain.look(key), low:low ? low.price : 0});
   }
   const L = r.listings.get(+m.id);
   if (!L) return reply(false, 'That item is gone (someone bought it, or it was taken back).');
@@ -1479,7 +1550,6 @@ function handlePlaza(c, a, m){
     return reply(true, 'Item taken back.');
   }
   if (m.t === 'buy') {
-    if (Math.hypot(t.x - L.x, t.y - L.y) > BUY_RANGE) return reply(false, 'Walk closer to the item.');
     const res = buyItem(r, c.acct, L);
     return reply(res.ok, res.msg);
   }
@@ -1488,7 +1558,6 @@ function handlePlaza(c, a, m){
     if (L.seller === c.acct || !(price >= 1)) return;
     if (price >= L.price) return reply(false, `They only ask ${L.price.toLocaleString()}. Just buy it!`);
     if ((a.coins || 0) < price) return reply(false, "You don't have that many coins.");
-    if (L.k === 's' && a.skins.includes(L.item)) return reply(false, 'You already own that skin.');
     if (now() - (c.bidAt || 0) < 1500) return reply(false, 'Give them a second to think.');
     c.bidAt = now();
     if (isBotKey(L.seller)) {
@@ -1647,7 +1716,7 @@ function handle(c, m){
       if (a.gems < cr.cost) return c.send({t:'crate', ok:false, msg:`You need ${cr.cost - a.gems} more gems. Destroy tanks to earn gems (higher level = more gems)!`});
       const prize = REF.rollCrate(cr, fairRandom), isNew = !a.skins.includes(prize.id);
       a.gems -= cr.cost;
-      if (isNew) a.skins.push(prize.id); else a.gems += REF.RARITY[prize.rarity].refund;
+      a.skins.push(prize.id);   // doubles are yours to keep, sell, trade, or swap for gems in the Inventory
       markAcct(c.acct, true);
       c.send({t:'crate', ok:true, id:cr.id, prize:prize.id, isNew});
       return c.sendAcct();
@@ -1655,6 +1724,12 @@ function handle(c, m){
     case 'equip':
       if (a.skins.includes(m.id)) { a.skin = m.id; markAcct(c.acct, true); }
       return c.sendAcct();
+    case 'recycle': {   // a double back into gems (never your last one)
+      const id = String(m.id || ''), s = REF.SKIN_BY_ID[id], n = a.skins.filter(x => x === id).length, g = s && REF.canTradeSkin(id) ? REF.RARITY[s.rarity].refund : 0;
+      if (!g || n < 2) return;
+      a.skins.splice(a.skins.lastIndexOf(id), 1); a.gems += g; markAcct(c.acct, true);
+      return c.sendAcct();
+    }
     case 'buyTank':
       return buyTank(c, a, String(m.cls || ''));
     case 'buyCap':
@@ -1662,15 +1737,16 @@ function handle(c, m){
     case 'view':   // scroll zoom: how much you see (checked against your tank when sending updates)
       c.viewZ = num(m.z, 0.3, 12) || 1;
       return;
-    case 'sell': case 'buy': case 'unlist': case 'bidMake':
+    case 'sell': case 'buy': case 'unlist': case 'bidMake': case 'booth': case 'quote': case 'sellNow':
       return handlePlaza(c, a, m);
     case 'bidAnswer':
       return answerBid(c, m);
     case 'market': {   // the price list: what sold lately and how every item is doing
       const st = {};
-      for (const k in db.rap) { const r = db.rap[k]; if (r && r.rap > 0) st[k] = [r.rap, r.last || 0, r.n || 0]; }
+      for (const k in db.rap) { const r = db.rap[k]; if (r && r.rap > 0) st[k] = [Math.round(r.rap), r.last || 0, r.n || 0]; }
       const trend = {}; for (const k in brain.know) { const v = Math.round(brain.trend(k) * 100); if (v) trend[k] = v; }
-      return c.send({t:'market', st, trend, sales:sales.slice().reverse()});
+      const look = {}; for (const k of brain.keys()) look[k] = brain.look(k);
+      return c.send({t:'market', st, trend, look, hist:brain.hist, left:supply().n, sales:sales.slice().reverse()});
     }
     case 'tradeBot': case 'tradeHaggle': case 'tradeAccept': case 'tradePlayers': case 'tradeAsk': case 'tradeAnswer': case 'tradeOffer': case 'tradeLock': case 'tradeConfirm': case 'tradeCancel':
       return handleTrade(c, a, m);
@@ -1729,7 +1805,7 @@ let giftList = [], giftVer = 0, giftBusy = false, giftAgain = false;
 function cleanGift(m){
   const n = v => Math.floor(num(v, 0, 1e12));
   const g = {coins:n(m.coins), gems:n(m.gems), exp:n(m.exp), skins:[], tanks:[]};
-  for (const id of Array.isArray(m.skins) ? m.skins.slice(0, 100) : []) if (typeof id === 'string' && id !== 'sky' && REF.SKIN_BY_ID[id] && !g.skins.includes(id)) g.skins.push(id);
+  for (const id of Array.isArray(m.skins) ? m.skins.slice(0, 100) : []) if (typeof id === 'string' && id !== 'sky' && REF.SKIN_BY_ID[id] && (REF.canTradeSkin(id) || !g.skins.includes(id))) g.skins.push(id);
   for (const k of Array.isArray(m.tanks) ? m.tanks.slice(0, 100) : []) if (typeof k === 'string' && k[0] !== '_' && /^[a-z0-9_]{1,44}$/i.test(k) && REF.CLASSES[k] && REF.CLASSES[k].barrels) g.tanks.push(k);
   return g;
 }
@@ -1750,7 +1826,7 @@ function applyGift(key, g, note){
   const a = db.accounts[key]; if (!a) return;
   if (g.coins) a.coins = (a.coins === undefined || a.coins === null ? 500 : a.coins) + g.coins;   // never visited the Plaza: still get the 500 starter coins
   if (g.gems) a.gems += g.gems;
-  for (const id of g.skins) if (!a.skins.includes(id)) a.skins.push(id);
+  for (const id of g.skins) if ((REF.canTradeSkin(id) || !a.skins.includes(id)) && a.skins.length < 3000) a.skins.push(id);
   for (const k of g.tanks) if (a.tanks.length < 2000) a.tanks.push(k);
   let c = null;
   for (const o of clients) if (o.acct === key) c = o;
@@ -1924,7 +2000,7 @@ function finishQuest(c, a, q){
   if (r.gems) { a.gems += r.gems; got.push(r.gems.toLocaleString() + ' gems'); }
   if (r.coins) { a.coins = (a.coins === undefined || a.coins === null ? 500 : a.coins) + r.coins; got.push(r.coins.toLocaleString() + ' coins'); }
   if (r.tank && REF.CLASSES[r.tank]) { a.tanks.push(r.tank); got.push('the ' + REF.CLASSES[r.tank].name + ' tank'); }
-  if (r.skin && REF.SKIN_BY_ID[r.skin] && !a.skins.includes(r.skin)) { a.skins.push(r.skin); got.push(REF.SKIN_BY_ID[r.skin].name + ' skin'); }
+  if (r.skin && REF.SKIN_BY_ID[r.skin] && (REF.canTradeSkin(r.skin) || !a.skins.includes(r.skin))) { a.skins.push(r.skin); got.push(REF.SKIN_BY_ID[r.skin].name + ' skin'); }
   markAcct(c.acct, true);
   c.send({t:'questDone', name:q.name, reward:got.join(', ')});
   if (c.room) for (const o of c.room.members()) if (o !== c) o.send({t:'feed', m:'🏆 ' + a.name + ' finished the quest "' + q.name + '"!', c:'#ffd166'});

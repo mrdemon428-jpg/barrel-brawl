@@ -150,6 +150,7 @@
   .capPips i.base{opacity:.55}.capPips i.next{background:transparent;border:2px dashed #ffd166}
   .capRow button{width:auto;margin:0;font-size:14px;padding:6px 12px;background:#f5b342;white-space:nowrap}
   .plazaPop{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:55;width:min(640px,94vw);max-height:86vh;overflow:auto;box-sizing:border-box;background:#2c3440;border:5px solid #c9a35a;border-radius:16px;padding:14px 16px;color:#fff;text-shadow:none;box-shadow:0 12px 40px rgba(0,0,0,.45)}
+  #plazaPop{z-index:82}.tradeToast.bidToast{z-index:90}@media (max-width:640px){.pzTop h3{font-size:17px!important}}
   .pzTop{display:flex;align-items:center;gap:10px}
   .pzTop h3{margin:0;font-size:22px;flex:1;text-align:left}
   .pzTop button{width:auto;margin:0;padding:4px 12px;font-size:16px}
@@ -258,6 +259,23 @@
   .pzBid{display:flex;gap:8px;align-items:center;margin-top:10px;font-weight:900;font-size:14px}
   .pzBid input{width:120px;font-size:17px;padding:5px 8px;border:3px solid var(--ol);border-radius:6px;font-family:inherit;font-weight:900}
   .pzBid button{width:auto;margin:0;font-size:15px;padding:7px 12px;background:#9b5cff}
+  .pzLook{font-size:13px;margin-top:5px;line-height:1.3}.pzDeal{font-size:14px;margin-top:3px}
+  .pzWay{display:flex;align-items:center;gap:12px;background:rgba(255,255,255,.07);border-radius:11px;padding:10px 12px;margin-top:10px;text-align:left}.pzWay.col{flex-direction:column;align-items:stretch;gap:7px}
+  .pzWay .g{flex:1;min-width:0}.pzWay .g>b{display:block;font-size:17px}.pzWay small{display:block;font-size:13px;opacity:.88;line-height:1.35}.pzWay button{margin:0}.pzWay:not(.col) button{width:auto;flex:none;font-size:16px;padding:9px 13px}
+  .pzWay .pzPrice{margin:0;flex-wrap:wrap}.pzWay .pzBid{margin:0}.pzWay .pzSay{min-height:17px}.hlpI{font-size:28px;width:36px;text-align:center}
+  button.gold{background:#d59a1f}
+  .pzPop button.pzChip,button.pzChip{width:auto;margin:0;font-size:12px;padding:5px 9px;background:#55595f}button.pzChip.on{background:#c9a35a}
+  .bthRow{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.bthT{font-size:13px;font-weight:900;letter-spacing:1px;margin-top:9px;text-align:left}
+  .bthTop{display:flex;gap:14px;align-items:center;margin-top:6px}.bthPic{width:200px;height:218px;flex:none;border-radius:12px;background:#efe2cb}.bthPick{flex:1;min-width:0}
+  button.bthCol{width:32px;height:32px;padding:0;margin:0;border-radius:9px}button.bthIco{width:38px;height:38px;padding:0;margin:0;font-size:20px;background:#55595f}button.bthCol.on,button.bthIco.on{outline:3px solid #ffe08a;outline-offset:1px}
+  .bthSlots .invCard canvas{width:60px;height:60px}.bthAdd{justify-content:center;min-height:120px;border-style:dashed}.bthAdd b{font-size:36px;line-height:1}
+  .mkB{display:flex;flex-direction:column;gap:4px;flex:none}.mkB button{padding:5px 11px}.mkRow b i{font-style:normal;font-size:12px}
+  .stp{display:flex;gap:6px;margin:2px 0 8px}.stp span{flex:1;font-size:13px;font-weight:900;color:#fff;text-shadow:none;background:rgba(0,0,0,.3);border-radius:8px;padding:5px 6px;text-align:center;opacity:.75}.stp .on{background:#d59a1f;opacity:1}.stp .ok{background:#3f8f4f;opacity:1}
+  .tLess{position:absolute;top:2px;left:3px;width:22px;height:22px;line-height:20px;border-radius:7px;background:#e8505a;color:#fff;font-size:18px;cursor:pointer;z-index:1}.tLook{position:absolute;top:24px;right:4px;font-size:10px;background:rgba(0,0,0,.55);border-radius:6px;padding:0 4px}
+  .tCard.hint{border-color:#7dff8a;animation:tHint 1s infinite alternate}@keyframes tHint{to{background:rgba(125,255,138,.3)}}
+  .tDeal{margin-top:9px;background:rgba(44,52,64,.92);border-radius:9px;padding:7px 11px;color:#fff;text-shadow:none;font-size:14px;text-align:left}.tDeal b{color:#ffe08a}
+  .skinCard .eq.skN{left:auto;right:6px;background:#ffb347;color:#2c3440}
+  @media (max-width:640px){.bthTop{flex-direction:column}.bthPic{width:130px;height:142px}.mkRow{gap:7px;padding:5px 7px}.stp span{font-size:11px;padding:4px 3px}.pzWay:not(.col){flex-wrap:wrap}.pzWay:not(.col) button{width:100%}}
   .tradeToast.bidToast{top:auto;bottom:130px;border-color:#ffd166}
   #tradePanel{background:rgba(32,38,48,.86);z-index:82}
   .bidToast .bi{display:flex;align-items:center;justify-content:center;gap:12px}
@@ -1402,11 +1420,24 @@ const HOL = () => !!RULES.holiday;
 const ICE = {bg:'#dbe7f2', grid:'#cad9e8', trail:'rgba(178,199,220,.5)', edge:'rgba(150,176,202,.55)', lake:'#b5dff2', rim:'#f6fbff', shore:'#85bcd8', night:'#24405c'};
 const BULB = ['#ff4d4d', '#ffd23f', '#3fd07a', '#4aa8ff'];
 const SPR = new Map();
+// The graphics card can lose every picture we keep (driver reset, computer waking up, low memory). The game then painted
+// with empty pictures and only the navy behind them was left. So: throw them all away and draw them again.
+let picsAt = 0;
+function freshPics(){
+  picsAt = performance.now(); SPR.clear(); for (const k in TILE) delete TILE[k]; MMAP = {key:''};
+  if (playing) { renderPlazaPop(); renderTrade(); }
+  renderInventory(); if (!shopEl.classList.contains('hidden') && shopTab === 'skins' && !opening) renderSkins(); if (!tsEl.classList.contains('hidden')) renderTankShop();
+}
+let picsT = [];
+function picsLost(){ for (const t of picsT) clearTimeout(t); picsT = [0, 400, 1500, 4000].map(ms => setTimeout(freshPics, ms)); }   // a few times: pictures come back one by one
+const keepSafe = c => { c.addEventListener('contextlost', picsLost); c.addEventListener('contextrestored', picsLost); return c; };
+keepSafe(cv);
+let hiddenAt = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) hiddenAt = performance.now(); else if (hiddenAt && performance.now() - hiddenAt > 60000) picsLost(); });   // back after a while (sleep): draw them again to be sure
 // a cached picture, `half` world units from its middle to its edge
 function sprite(key, half, k, paint){
   let c = SPR.get(key);
   if (!c) {
-    c = document.createElement('canvas'); c.width = c.height = Math.ceil(half * 2 * k); c.half = half;
+    c = keepSafe(document.createElement('canvas')); c.width = c.height = Math.ceil(half * 2 * k); c.half = half;
     const g = c.getContext('2d'); g.setTransform(k, 0, 0, k, c.width / 2, c.height / 2); g.lineJoin = g.lineCap = 'round'; paint(g); SPR.set(key, c);
   }
   return c;
@@ -1483,7 +1514,7 @@ function foodSprite(kind){
 const TILE = {};
 function tile(name, size, k, paint){
   if (TILE[name]) return TILE[name];
-  const c = document.createElement('canvas'); c.width = c.height = Math.round(size * k); const g = c.getContext('2d'); g.scale(k, k); paint(g);
+  const c = keepSafe(document.createElement('canvas')); c.width = c.height = Math.round(size * k); const g = c.getContext('2d'); g.scale(k, k); paint(g);
   const p = ctx.createPattern(c, 'repeat'); p.setTransform(new DOMMatrix().scale(size / c.width)); return TILE[name] = p;
 }
 const snowTile = () => tile('snow', 520, 1.5, g => {
@@ -1513,7 +1544,9 @@ function drawLake(g, v){
 }
 // everything flat on the ground
 function drawWinterGround(g, v){
-  g.fillStyle = snowTile(); g.fillRect(Math.max(0, v.x0), Math.max(0, v.y0), Math.min(WORLD, v.x1) - Math.max(0, v.x0), Math.min(WORLD, v.y1) - Math.max(0, v.y0));
+  const box = [Math.max(0, v.x0), Math.max(0, v.y0), Math.min(WORLD, v.x1) - Math.max(0, v.x0), Math.min(WORLD, v.y1) - Math.max(0, v.y0)];
+  g.fillStyle = ICE.bg; g.fillRect(...box);   // plain snow first: whatever happens to the picture, the ground is never navy
+  g.fillStyle = snowTile(); g.fillRect(...box);
   if (PLAZA) return;
   if (MAZE) drawMazeFloor(g);
   else {
@@ -1640,7 +1673,7 @@ let MMAP = {key:''};
 function winterMinimap(S){
   const key = (MAZE ? MAZE.seed : PLAZA ? 'p' : 'n') + '';
   if (MMAP.key === key) return MMAP.c;
-  const c = document.createElement('canvas'); c.width = c.height = S * 3; const g = c.getContext('2d'), k = S * 3 / WORLD; g.scale(k, k);
+  const c = keepSafe(document.createElement('canvas')); c.width = c.height = S * 3; const g = c.getContext('2d'), k = S * 3 / WORLD; g.scale(k, k);
   g.fillStyle = '#e4edf6'; g.fillRect(0, 0, WORLD, WORLD);
   if (MAZE) { g.fillStyle = 'rgba(0,178,225,.3)'; g.fillRect(0, 0, CX, WORLD); g.fillStyle = 'rgba(241,78,84,.3)'; g.fillRect(CX, 0, CX, WORLD); }
   else if (!PLAZA) { g.fillStyle = '#c6d5e4'; g.fillRect(0, CY - 210, WORLD, 420); g.fillRect(CX - 210, 0, 420, WORLD); for (const x of [GLADE, WORLD - GLADE]) for (const y of [GLADE, WORLD - GLADE]) dot(g, x, y, GLADE_R, '#c6d5e4'); }
@@ -1667,7 +1700,7 @@ setInterval(holidayMenu, 1000); setTimeout(holidayMenu, 0);
 
 function draw(){
   const g = ctx, hol = HOL();
-  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  g.setTransform(DPR, 0, 0, DPR, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.setLineDash([]);
   g.fillStyle = hol ? ICE.night : COL.out; g.fillRect(0, 0, W, H);
   const z = cam.zoom;
   const vx0 = cam.x - W / 2 / z, vy0 = cam.y - H / 2 / z, vx1 = cam.x + W / 2 / z, vy1 = cam.y + H / 2 / z;
@@ -2235,7 +2268,8 @@ window.addEventListener('keydown', e => {
   if (!player || !player.alive) return;
   if (e.code === 'KeyR' && !e.repeat) { leaveToMenu(); return; }
   if (PLAZA && e.code === 'KeyE' && !e.repeat) { keys[e.code] = false; plazaE(); return; }
-  if (PLAZA && (e.code === 'KeyT' || e.code === 'KeyM') && !e.repeat) { keys[e.code] = false; if (e.code === 'KeyT') plazaT(); else openMarket(); return; }
+  if (PLAZA && PZ.placing && (e.code === 'Escape' || e.code === 'KeyB')) { keys[e.code] = false; PZ.placing = false; return; }
+  const pk = PLAZA && !e.repeat && {KeyT:plazaT, KeyM:openMarket, KeyB:openBooth, KeyH:openHelp}[e.code]; if (pk) { keys[e.code] = false; pk(); return; }
   if (e.code === 'KeyE' && !e.repeat) { autoFire = !autoFire; addFeed('Auto Fire: ' + (autoFire ? 'ON' : 'OFF'), '#b7adff'); }
   if ((e.code === 'KeyC' || e.code === 'KeyQ') && !e.repeat) { autoSpin = !autoSpin; addFeed('Auto Spin: ' + (autoSpin ? 'ON' : 'OFF'), '#b7adff'); }
   if (e.code === 'KeyK' && sandbox && localMode) { player.score = Math.max(player.score, lvlScore(player.level + 1)); refreshTank(player); }
@@ -2497,9 +2531,9 @@ function onNet(m){
     case 'hopok': if (SRV.hopWait) { const go = SRV.hopWait; SRV.hopWait = null; go(); } break;
     case 'joined':
       NET.room = m.room;
-      setPlaza(!!m.plaza); NET.plaza = !!m.plaza; NET.listings = []; NET.traders = []; NET.says.clear(); PZ.guide = 0; NET.zoomSent = 1;
+      setPlaza(!!m.plaza); NET.plaza = !!m.plaza; NET.listings = []; NET.traders = []; NET.booths = []; NET.says.clear(); PZ.guide = 0; PZ.placing = false; PZ.style = null; NET.market = null; NET.zoomSent = 1;
       setMaze(m.maze || 0); NET.team = m.team || 0;
-      if (m.plaza) { autoFire = false; }
+      if (m.plaza) { autoFire = false; freshMarket(); if (lsGet('bb_plazaHelp', 0) !== 2) setTimeout(() => { if (PLAZA && playing && plazaPop.classList.contains('hidden')) openHelp(); }, 900); }
       if (m.priv) addFeed(`🔒 Private arena (${m.priv}'s) · friends only`, '#d9b8ff');
       NET.myUid = m.uid; NET.joined = true; NET.pending = []; NET.ghosts = []; NET.twins.clear(); NET.errX = NET.errY = 0; player = null;
       if (m.welcome) addFeed(m.welcome, '#8ff08a');
@@ -2516,7 +2550,9 @@ function onNet(m){
     case 'buyTank': tsMsg(m.msg, m.ok); break;
     case 'buyCap': capsMsg(m.msg, m.ok); break;
     case 'rap': RAP = m.data || {}; renderInventory(); renderPlazaPop(); break;
-    case 'listings': NET.listings = m.list || []; if (PZ.mode !== 'buy' || !NET.listings.some(L => L.id === PZ.listing && L.price === PZ.shown)) renderPlazaPop(); break;
+    case 'listings': NET.listings = m.list || []; if (PZ.mode === 'booth' || (PZ.mode === 'market' && PZ.tab === 'sale') || (PZ.mode === 'buy' && !NET.listings.some(L => L.id === PZ.listing && L.price === PZ.shown))) renderPlazaPop(); break;
+    case 'booths': NET.booths = m.list || []; if (PZ.mode === 'booth') renderPlazaPop(); break;
+    case 'quote': PZ.quote = m; if (PZ.mode === 'sell' && PZ.pick && PZ.pick.k + ':' + PZ.pick.id === m.key) renderPlazaPop(); break;
     case 'traders': NET.traders = m.list || []; if (PZ.mode === 'market' && PZ.tab === 'bots') renderPlazaPop(); break;
     case 'say': NET.says.set(m.u, {m:m.m, me:!!m.me, t:performance.now() / 1000}); break;
     case 'market': NET.market = m; renderPlazaPop(); break;
@@ -3174,7 +3210,7 @@ function startGame(test, fresh, room){
   cv.focus();
 }
 function endNetGame(){
-  setPlaza(false); NET.plaza = false; NET.listings = []; NET.traders = []; NET.says.clear(); hideBid(); plazaPop.classList.add('hidden');
+  setPlaza(false); NET.plaza = false; NET.listings = []; NET.traders = []; NET.booths = []; PZ.placing = false; NET.says.clear(); hideBid(); plazaPop.classList.add('hidden');
   playing = false; NET.joined = false; player = null; deathInfo = null; NET.pending = []; NET.ghosts = []; NET.twins.clear();
   deathEl.classList.add('hidden');
 }
@@ -3208,7 +3244,7 @@ function refreshGems(){
   $('shopGems').textContent = gemBalance.toLocaleString();
   $('menuGems').textContent = gemBalance.toLocaleString();
   const a = getAcct();
-  $('skinCount').textContent = a ? `(${a.skins.length}/${SKINS.length})` : '';
+  $('skinCount').textContent = a ? `(${new Set(a.skins).size}/${SKINS.length})` : '';
   document.querySelectorAll('#shopCrates .buy').forEach(b => b.classList.toggle('cant', gemBalance < +b.dataset.cost));
 }
 function setShopTab(t){
@@ -3238,12 +3274,12 @@ function renderSkins(){
   const grid = $('skinGrid'); grid.textContent = ''; shopCanvases = [];
   const a = getAcct(); if (!a) return;
   for (const s of SKINS) {
-    const owned = a.skins.includes(s.id), R = RARITY[s.rarity];
+    const n = a.skins.filter(x => x === s.id).length, owned = n > 0, R = RARITY[s.rarity];
     const cv2 = el('canvas', {width:220, height:220});
     drawSkinPreview(cv2, s);
     if (owned) shopCanvases.push({cv:cv2, skin:s});
     const card = el('div', {class:'skinCard' + (owned ? '' : ' locked'), style:`--rc:${R.color}`},
-      a.skin === s.id ? el('span', {class:'eq'}, 'EQUIPPED') : null,
+      a.skin === s.id ? el('span', {class:'eq'}, 'EQUIPPED') : null, n > 1 ? el('span', {class:'eq skN'}, '×' + n) : null,
       cv2, el('div', {class:'sn'}, owned ? s.name : '???'), el('div', {class:'sr'}, R.name));
     card.addEventListener('click', () => {
       if (!owned) { shopMsg(s.rarity === 'admin' ? 'Locked. Only the admin can give this one away.' : s.rarity === 'special' ? 'Locked. Special skins are not in crates: get them from gifts, quests or trades.' : `Locked. ${R.name.toLowerCase()} skins come from crates.`); return; }
@@ -3307,7 +3343,7 @@ function showReveal(){
   rv.style.animation = 'none'; rv.offsetWidth; rv.style.animation = '';
   $('revealRarity').textContent = R.name; $('revealRarity').style.color = R.color;
   $('revealName').textContent = prize.name;
-  $('revealNote').textContent = isNew ? '★ NEW SKIN UNLOCKED! ★' : `You already had this one: +${R.refund} gems back`;
+  $('revealNote').textContent = isNew ? '★ NEW SKIN UNLOCKED! ★' : `You now have ×${Math.max(2, ACCT ? ACCT.skins.filter(x => x === prize.id).length : 2)}! Keep it, sell it, or swap it for ${R.refund} gems in your Inventory`;
   $('revealNote').style.color = isNew ? '#8ff08a' : '#5fe3ff';
   $('revealEquip').classList.toggle('hidden', currentSkin().id === prize.id);
   opening.revealed = true;
@@ -4044,7 +4080,7 @@ let invTab = 'all';
 const RAR_ORDER = {common:0, rare:1, epic:2, legendary:3, mythic:4, special:5, admin:6};
 function inventoryItems(){
   const a = ACCT || {skins:[], tanks:[]}, out = [];
-  for (const id of a.skins || []) { const s = SKIN_BY_ID[id]; if (s) out.push({kind:'skin', id, n:1, name:s.name, rar:s.rarity, value:canTradeSkin(id) ? rapOf('s', id) : 0, trade:canTradeSkin(id), skin:s, eq:a.skin === id}); }
+  for (const id of new Set(a.skins || [])) { const s = SKIN_BY_ID[id], n = a.skins.filter(x => x === id).length; if (s) out.push({kind:'skin', id, n, name:s.name, rar:s.rarity, value:canTradeSkin(id) ? rapOf('s', id) * n : 0, trade:canTradeSkin(id), skin:s, eq:a.skin === id}); }
   for (const k of new Set(a.tanks || [])) {
     const c = CLASSES[k]; if (!c || !c.trade) continue;   // tanks that can't be traded stay out of here (they are in Tank Shop > My Tanks)
     const n = a.tanks.filter(x => x === k).length;
@@ -4080,8 +4116,9 @@ function renderInventory(){
       x.eq ? el('span', {class:'eqb'}, 'EQUIPPED') : null, x.n > 1 ? el('span', {class:'eqb cnt'}, '×' + x.n) : null, pic,
       el('div', {class:'nm'}, x.name), el('div', {class:'kd'}, x.kind === 'skin' ? RARITY[x.rar].name + ' SKIN' : 'TANK'),
       el('div', {class:'val'}, '🪙 ' + x.value.toLocaleString()),
-      el('div', {class:'rapl'}, each ? `RAP ${each.toLocaleString()} each` : x.id === 'sky' ? 'free starter skin' : x.rar === 'admin' ? 'gift from the admin' : 'RAP (recent Plaza price)'),
+      el('div', {class:'rapl'}, each ? `${each.toLocaleString()} each` : x.id === 'sky' ? 'free starter skin' : x.rar === 'admin' ? 'gift from the admin' : 'normal price in the Plaza'),
       x.trade ? el('span', {class:'tag tr'}, 'TRADEABLE') : el('span', {class:'tag no'}, x.id === 'sky' ? 'STARTER' : 'YOURS FOREVER'));
+    if (x.kind === 'skin' && x.n > 1 && x.trade) card.append(el('button', {type:'button', class:'pzChip', title:'Turn one double into gems', onclick:async e => { e.stopPropagation(); const g = RARITY[x.rar].refund; if (await askConfirm(`Swap ONE ${x.name} for ${g} gems? You keep ${x.n - 1}. (In the Trading Plaza you can sell it for coins instead.)`, {title:'DOUBLE FOR GEMS', ok:`GET ${g} GEMS`})) send({t:'recycle', id:x.id}); }}, `1 → ${RARITY[x.rar].refund} GEMS`));
     if (x.kind === 'skin') card.addEventListener('click', () => { equipSkin(x.id); renderInventory(); });
     G.append(card);
   }
@@ -4175,7 +4212,7 @@ $('admMe').addEventListener('click', () => { if (account) $('admTo').value = acc
 $('admAll').addEventListener('click', () => { $('admTo').value = admIsAll() ? '' : '@everyone'; admRefresh(); });
 $('admTo').addEventListener('input', admRefresh);
 $('admTankAdd').addEventListener('click', () => { const k = $('admTank').value; if (k && CLASSES[k]) { ADM.tanks.push(k); admRefresh(); } });
-$('admSkinAdd').addEventListener('click', () => { const id = $('admSkin').value; if (id && !ADM.skins.includes(id)) { ADM.skins.push(id); admRefresh(); } });
+$('admSkinAdd').addEventListener('click', () => { const id = $('admSkin').value; if (id && (canTradeSkin(id) || !ADM.skins.includes(id))) { ADM.skins.push(id); admRefresh(); } });
 $('admSend').addEventListener('click', admSend);
 for (const [label, id, n] of [['+1k coins', 'admCoins', 1000], ['+10k coins', 'admCoins', 10000], ['+100 gems', 'admGems', 100], ['+1k gems', 'admGems', 1000], ['+10k EXP', 'admExp', 10000], ['+1M EXP', 'admExp', 1000000]])
   $('admQuick').append(el('button', {type:'button', onclick:() => { $(id).value = (Math.floor(+$(id).value || 0) + n); }}, label));
@@ -4613,8 +4650,9 @@ const offerKeys = o => (o.skins || []).map(id => 's:' + id).concat((o.tanks || [
 const offerWorth = o => (o.coins || 0) + (o.gems || 0) + offerKeys(o).reduce((n, k) => n + rapOf(k[0], k.slice(2)), 0);
 function tradeCard(k, o){
   const sk = k[0] === 's' && SKIN_BY_ID[k.slice(2)], rc = sk ? RARITY[sk.rarity].color : '#ffb347';
-  return el('div', {class:'tCard' + (o.on ? ' on' : '') + (o.act ? ' click' : ''), style:'--rc:' + rc, title:sk ? RARITY[sk.rarity].name + ' skin' : 'Tank', onclick:o.act || null},
-    o.star ? el('span', {class:'tStar', title:'On their wish list: they pay extra'}, '★') : null, o.n > 1 ? el('span', {class:'tNum'}, '×' + o.n) : null,
+  return el('div', {class:'tCard' + (o.on ? ' on' : '') + (o.hint ? ' hint' : '') + (o.act ? ' click' : ''), style:'--rc:' + rc, title:sk ? RARITY[sk.rarity].name + ' skin' : 'Tank', onclick:o.act || null},
+    o.star ? el('span', {class:'tStar', title:'On their wish list: they pay extra'}, '★') : null, o.n && o.n !== 1 ? el('span', {class:'tNum'}, '×' + o.n) : null,
+    o.less ? el('span', {class:'tLess', title:'One less', onclick:e => { e.stopPropagation(); o.less(); }}, '−') : null, o.look && Math.abs(o.look[0]) >= 5 ? el('span', {class:'tLook ' + (o.look[0] > 0 ? 'up' : 'dn'), title:'The traders think this will go ' + (o.look[0] > 0 ? 'up' : 'down') + ': ' + o.look[1]}, (o.look[0] > 0 ? '▲' : '▼') + Math.abs(o.look[0]) + '%') : null,
     itemPic(k[0], k.slice(2), 54), el('div', {class:'tNm'}, keyName(k)), el('div', {class:'tPr'}, o.price || COIN + ' ' + rapOf(k[0], k.slice(2)).toLocaleString()));
 }
 // keep typing where you were when the window is drawn again
@@ -4625,7 +4663,11 @@ function keepFocus(box, fn){
   const b = f && box.querySelector('[data-f="' + f + '"]'); if (b && !b.disabled) { b.value = v; b.focus(); }
 }
 function sendOffer(){ if (TR.cur && TR.draft) send(Object.assign({t:'tradeOffer'}, TR.draft, TR.cur.bot ? {want:TR.want} : {})); }
-function flip(list, id){ const i = list.indexOf(id); if (i >= 0) list.splice(i, 1); else list.push(id); }
+// tap = one more (up to what there is), tap again when all are in = none
+function addOne(list, id, max){ if (list.filter(x => x === id).length < max) list.push(id); else while (list.includes(id)) list.splice(list.indexOf(id), 1); }
+const lessOne = (list, id) => { const i = list.indexOf(id); if (i >= 0) list.splice(i, 1); };
+const stepBar = (list, cur) => el('div', {class:'stp'}, ...list.map((t, i) => el('span', {class:i === cur ? 'on' : i < cur ? 'ok' : ''}, (i < cur ? '✓ ' : i + 1 + '. ') + t)));
+function dealText(o){ const n = {}, L = []; for (const k of offerKeys(o)) n[k] = (n[k] || 0) + 1; for (const k in n) L.push((n[k] > 1 ? n[k] + '× ' : '') + keyName(k)); if (o.coins) L.push(COIN + ' ' + o.coins.toLocaleString()); if (o.gems) L.push(o.gems.toLocaleString() + ' gems'); return L.join(' + ') || 'nothing yet'; }
 function renderTrade(){
   if (trEl.classList.contains('hidden')) return;
   keepFocus($('trBody'), renderTradeNow);
@@ -4661,6 +4703,8 @@ function renderTradeNow(){
   if (bot) B.append(el('div', {class:'tBot'}, itemPic('s', bot.skin, 74), el('div', {class:'tSay'}, bot.thinking ? 'Hmm, let me think…' : bot.say),
     el('button', {class:'tHag', disabled:bot.thinking, title:'Ask for a better price', onclick:() => send({t:'tradeHaggle'})}, '😏 HAGGLE', el('small', null, bot.final ? 'final price' : 'ask for better'))));
   if (bot && bot.wants.length) B.append(el('div', {class:'tWish'}, '★ Looking for (pays extra): ', el('b', null, bot.wants.map(keyName).join(' · '))));
+  const some = o => !!(offerKeys(o).length || o.coins || o.gems), started = some(free ? draft : me.offer) || some(them.offer);
+  B.prepend(bot ? stepBar(['Tap things you give or want', 'Agree on a price', 'Press ACCEPT'], bot.good && started ? 2 : started ? 1 : 0) : stepBar(['Both add things', 'Both press LOCK', 'Both press CONFIRM'], both ? 2 : started ? 1 : 0));
   // what I give
   const mine = free ? draft : me.offer, mk = offerKeys(mine), counts = {}, all = {};
   for (const k of myTradeKeys()) all[k] = (all[k] || 0) + 1;
@@ -4670,7 +4714,8 @@ function renderTradeNow(){
   for (const k of free ? order : Object.keys(counts)) {
     const c = counts[k] || 0, list = k[0] === 's' ? draft.skins : draft.tanks, id = k.slice(2), pay = bot && bot.pays[k];
     myPile.append(tradeCard(k, {on:c > 0, n:all[k] > 1 ? (c ? c + '/' + all[k] : all[k]) : c, star:wants.includes(k), price:bot ? (pay ? 'pays ' + COIN + ' ' + pay.toLocaleString() : 'not wanted') : null,
-      act:free ? () => { if (all[k] > 1) { if (c < all[k]) list.push(id); else draft.tanks = draft.tanks.filter(x => x !== id); } else flip(list, id); sendOffer(); } : null}));
+      look:bot ? bot.look[k] : lookOf(k), hint:bot && bot.hint === k && !c, less:free && c > 0 && all[k] > 1 ? () => { lessOne(list, id); sendOffer(); } : null,
+      act:free ? () => { addOne(list, id, all[k]); sendOffer(); } : null}));
   }
   if (!myPile.children.length) myPile.append(el('span', {class:'trNone'}, free ? 'You have no skins or tanks that can be traded yet. Coins and gems work too!' : 'No items'));
   const col1 = el('div', {class:'trCol' + (me.lock && !bot ? ' locked' : '')}, el('h3', null, 'YOU GIVE', el('span', {class:'tSum'}, COIN + ' ' + offerWorth(mine).toLocaleString()), !bot && me.ok ? el('span', {class:'tag tr'}, '✓ CONFIRMED') : !bot && me.lock ? el('span', {class:'tag tr'}, '🔒 LOCKED') : null),
@@ -4682,16 +4727,20 @@ function renderTradeNow(){
   if (bot) {
     const w = TR.want, wk = offerKeys(w), wc = {}; for (const k of wk) wc[k] = (wc[k] || 0) + 1;
     for (const s of bot.stock.slice().sort((a, b) => b.p - a.p)) {
-      const id = s.key.slice(2), own = s.key[0] === 's' && ACCT.skins.includes(id), c = wc[s.key] || 0, auto = bot.auto.includes(s.key);
-      pile2.append(tradeCard(s.key, {on:c > 0 || auto, n:s.n > 1 ? s.n : 0, price:own ? 'you own it' : auto ? 'added for you' : COIN + ' ' + s.p.toLocaleString(),
-        act:own ? null : () => { const L = s.key[0] === 's' ? w.skins : w.tanks; if (s.key[0] === 't' && c && c < s.n) L.push(id); else if (c) { const i = L.indexOf(id); while (L.includes(id)) L.splice(L.indexOf(id), 1); void i; } else L.push(id); sendOffer(); }}));
+      const id = s.key.slice(2), WL = s.key[0] === 's' ? w.skins : w.tanks, have = ownCount(s.key[0], id), c = wc[s.key] || 0, auto = bot.auto.includes(s.key);
+      pile2.append(tradeCard(s.key, {on:c > 0 || auto, n:s.n > 1 ? (c ? c + '/' + s.n : s.n) : 0, look:bot.look[s.key], price:auto ? 'added for you' : COIN + ' ' + s.p.toLocaleString() + (have ? ' · have ' + have : ''),
+        less:c > 0 && s.n > 1 ? () => { lessOne(WL, id); sendOffer(); } : null,
+        act:() => { addOne(WL, id, s.n); sendOffer(); }}));
     }
     if (!bot.stock.length) pile2.append(el('span', {class:'trNone'}, 'Sold out! Back with new things soon.'));
-  } else { for (const k in tc) pile2.append(tradeCard(k, {on:true, n:tc[k]})); if (!pile2.children.length) pile2.append(el('span', {class:'trNone'}, 'No items yet')); }
+  } else { for (const k in tc) pile2.append(tradeCard(k, {on:true, n:tc[k], look:lookOf(k)})); if (!pile2.children.length) pile2.append(el('span', {class:'trNone'}, 'No items yet')); }
   const col2 = el('div', {class:'trCol' + (them.lock ? ' locked' : '')}, el('h3', null, 'YOU GET', el('span', {class:'tSum'}, COIN + ' ' + offerWorth(th).toLocaleString()), !bot && them.ok ? el('span', {class:'tag tr'}, '✓ CONFIRMED') : them.lock ? el('span', {class:'tag tr'}, bot ? '✓ AGREES' : '🔒 LOCKED') : null),
     el('div', {class:'trGem'}, el('span', null, COIN), el('b', null, (th.coins || 0).toLocaleString() + ' coins'), bot ? el('small', null, 'they work this out') : null),
     el('div', {class:'trGem'}, el('span', {class:'gemIco'}), bot ? num('wgems', TR.want.gems || 0, bot.gems, v => { TR.want.gems = v; }, !bot.gems) : el('b', null, (th.gems || 0).toLocaleString() + ' gems'), bot && bot.gems ? el('small', null, 'costs ' + bot.gemSell + ' each') : null), pile2);
+  if (free) col1.insertBefore(el('div', {class:'trHint'}, bot ? 'Tap your things to give them. ★ = they pay extra' : 'Tap your things to add them'), myPile);
+  col2.insertBefore(el('div', {class:'trHint'}, bot ? 'Tap their things to ask for them' : 'What the other player adds shows up here'), pile2);
   B.append(el('div', {class:'trCols'}, col1, col2));
+  if (started) B.append(el('div', {class:'tDeal'}, 'You give ', el('b', null, dealText(mine)), ' and get ', el('b', null, dealText(th)), '.'));
   // is it a good deal? (by recent sale prices)
   const g = offerWorth(mine), t2 = offerWorth(th);
   if (g || t2) {
@@ -5003,9 +5052,9 @@ $('capsClose').addEventListener('click', closeCaps);
 // ======================================================================
 //  TRADING PLAZA  (client side: items on the ground, E to sell / buy)
 // ======================================================================
-NET.listings = []; NET.traders = []; NET.says = new Map(); NET.market = null;
+NET.listings = []; NET.traders = []; NET.booths = []; NET.says = new Map(); NET.market = null;
 const plazaPop = $('plazaPop');
-const PZ = {mode:null, listing:null, pick:null, tab:'sale', guide:0, bid:null, bidT:0, shown:0};
+const PZ = {mode:null, listing:null, pick:null, tab:'sale', guide:0, bid:null, bidT:0, shown:0, sort:'deal', psort:'value', marketAt:-1e9, quote:null, price:0, style:null, placing:false, did:''};
 function plazaMsg(t, ok){ const m = $('pzMsg'); m.textContent = t || ''; m.className = 'frMsg ' + (ok ? 'ok' : 'err'); }
 function nearestListing(range){
   if (!player || !player.alive) return null;
@@ -5025,75 +5074,141 @@ function itemPic(k, id, css){
   return cv2;
 }
 function plazaE(){
+  if (PZ.placing) return placeBooth();
   const L = nearestListing(150);
   if (L) openListing(L); else openSell();
 }
 function closePlazaPop(){ plazaPop.classList.add('hidden'); PZ.mode = null; cv.focus(); }
+function openPop(mode){ PZ.mode = mode; PZ.placing = false; plazaPop.classList.remove('hidden'); plazaPop.scrollTop = 0; plazaMsg(''); freshMarket(); renderPlazaPop(); }
+// price list + what the traders expect, asked again when it is older than 20 seconds
+function freshMarket(){ const n = performance.now(); if (!NET.market || n - PZ.marketAt > 20000) { PZ.marketAt = n; send({t:'market'}); } }
+const lookOf = key => (NET.market && NET.market.look && NET.market.look[key]) || [0, ''];
+function outlook(l){
+  const p = l[0];
+  if (Math.abs(p) < 5) return el('div', {class:'pzLook'}, '➡ The traders think this price will stay about the same.');
+  return el('div', {class:'pzLook ' + (p > 0 ? 'up' : 'dn')}, el('b', null, p > 0 ? `📈 Will probably go UP (about ${p}%)` : `📉 Will probably go DOWN (about ${-p}%)`), ' because ' + l[1] + '.');
+}
+// is this price good? In words
+function priceWords(price, normal){
+  if (!normal) return ['', ''];
+  const d = Math.round((price / normal - 1) * 100), t = d <= -15 ? '🟢 GREAT PRICE' : d <= -3 ? '🟢 GOOD PRICE' : d <= 5 ? '🟡 NORMAL PRICE' : d <= 30 ? '🟠 A BIT EXPENSIVE' : '🔴 EXPENSIVE';
+  return [t, Math.abs(d) < 3 ? 'same as normal' : Math.abs(d) + '% ' + (d < 0 ? 'cheaper' : 'more') + ' than normal'];
+}
+const ownCount = (k, id) => ACCT ? (k === 's' ? ACCT.skins : ACCT.tanks || []).filter(x => x === id).length : 0;
 function sellables(){
   const out = [];
   if (!ACCT) return out;
-  for (const id of ACCT.skins) if (canTradeSkin(id)) out.push({k:'s', id});
-  for (const k of new Set(ACCT.tanks || [])) if (CLASSES[k] && CLASSES[k].trade) out.push({k:'t', id:k, n:ACCT.tanks.filter(x => x === k).length});
+  for (const id of new Set(ACCT.skins)) if (canTradeSkin(id)) out.push({k:'s', id, n:ownCount('s', id)});
+  for (const k of new Set(ACCT.tanks || [])) if (CLASSES[k] && CLASSES[k].trade) out.push({k:'t', id:k, n:ownCount('t', k)});
   return out.sort((a, b) => rapOf(b.k, b.id) - rapOf(a.k, a.id));
 }
-function openSell(){
-  PZ.mode = 'sell'; PZ.pick = null; plazaPop.classList.remove('hidden'); plazaMsg(''); renderPlazaPop();
-}
-function openListing(L){ PZ.mode = 'buy'; PZ.listing = L.id; plazaPop.classList.remove('hidden'); plazaMsg(''); renderPlazaPop(); }
+function openSell(){ PZ.pick = null; openPop('sell'); }
+function pickSell(it){ PZ.pick = it; PZ.quote = null; PZ.price = Math.max(1, rapOf(it.k, it.id)); send({t:'quote', k:it.k, item:it.id}); plazaMsg(''); plazaPop.scrollTop = 0; renderPlazaPop(); if (!IS_TOUCH) setTimeout(() => { const i = $('pzBody').querySelector('[data-f="price"]'); if (i) { i.focus(); i.select(); } }, 30); }
+function openListing(L){ PZ.listing = L.id; openPop('buy'); }
 function renderPlazaPop(){
   if (plazaPop.classList.contains('hidden')) return;
-  if (PZ.mode === 'market') return renderMarket();
-  const B = $('pzBody'); B.textContent = '';
-  const c = coins();
-  $('pzCoins').textContent = c === null ? '—' : c.toLocaleString();
-  if (PZ.mode === 'sell' && !PZ.pick) {
-    $('pzTitle').textContent = 'SELL AN ITEM';
+  const top = plazaPop.scrollTop;
+  keepFocus($('pzBody'), () => { $('pzBody').textContent = ''; $('pzCoins').textContent = (coins() || 0).toLocaleString(); ({market:renderMarket, booth:renderBooth, help:renderHelp, sell:renderSell, buy:renderBuy}[PZ.mode] || (() => {}))($('pzBody')); });
+  plazaPop.scrollTop = top;
+}
+function renderSell(B){
+  if (!PZ.pick) {
+    $('pzTitle').textContent = '💰 SELL SOMETHING';
     const items = sellables();
-    if (!items.length) { B.append(el('div', {class:'invEmpty'}, 'You have nothing tradeable to sell. Skins from crates and tradeable tanks can be sold here.')); return; }
-    B.append(el('div', {class:'pzHint'}, 'Click the item you want to sell. It goes on the ground right where you are standing.'));
+    if (!items.length) { B.append(el('div', {class:'invEmpty'}, 'You have nothing to sell yet. Get skins from crates, or buy something cheap here and sell it for more!')); return; }
+    B.append(el('div', {class:'pzHint'}, 'Tap the thing you want to sell. Next you choose: sell it to a trader right now, or put it on your booth for your own price.'));
     const G = el('div', {class:'pzGrid'});
     for (const it of items) {
-      const rc = it.k === 's' ? RARITY[SKIN_BY_ID[it.id].rarity].color : '#ffb347';
-      G.append(el('div', {class:'invCard click', style:`--rc:${rc}`, onclick:() => { PZ.pick = it; renderPlazaPop(); }},
-        itemPic(it.k, it.id, 70), el('div', {class:'nm'}, itemName(it.k, it.id) + (it.n > 1 ? ` ×${it.n}` : '')),
+      const rc = it.k === 's' ? RARITY[SKIN_BY_ID[it.id].rarity].color : '#ffb347', l = lookOf(it.k + ':' + it.id)[0];
+      G.append(el('div', {class:'invCard click', style:`--rc:${rc}`, onclick:() => pickSell(it)},
+        it.n > 1 ? el('span', {class:'eqb cnt'}, '×' + it.n) : null, itemPic(it.k, it.id, 70), el('div', {class:'nm'}, itemName(it.k, it.id)),
         el('div', {class:'kd'}, it.k === 's' ? RARITY[SKIN_BY_ID[it.id].rarity].name + ' SKIN' : 'TANK'),
-        el('div', {class:'val'}, COIN + ' ' + rapOf(it.k, it.id).toLocaleString(), el('small', null, ' RAP'))));
+        el('div', {class:'val'}, COIN + ' ' + rapOf(it.k, it.id).toLocaleString(), Math.abs(l) >= 5 ? el('small', {class:l > 0 ? 'up' : 'dn'}, l > 0 ? ' ▲' : ' ▼') : null)));
     }
     B.append(G);
     return;
   }
-  if (PZ.mode === 'sell') {
-    const it = PZ.pick, rap = rapOf(it.k, it.id);
-    $('pzTitle').textContent = 'LIST FOR SALE';
-    const inp = el('input', {type:'number', min:1, step:1, value:Math.max(1, rap)});
-    const go = () => { const p = Math.floor(+inp.value); if (!(p >= 1)) return plazaMsg('Type a price of at least 1 coin.', false); send({t:'sell', k:it.k, item:it.id, price:p}); };
-    inp.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
-    B.append(el('div', {class:'pzItem'}, itemPic(it.k, it.id, 120),
-      el('div', null, el('div', {class:'pzName'}, itemName(it.k, it.id)), el('div', {class:'pzRap'}, `RAP (recent average price): ${COIN} ${rap.toLocaleString()}`),
-        el('label', {class:'pzPrice'}, 'Your price', el('span', null, COIN), inp))));
-    B.append(el('div', {class:'trActs'}, el('button', {class:'alt', onclick:() => { PZ.pick = null; renderPlazaPop(); }}, 'BACK'), el('button', {class:'gold', onclick:go}, 'OK · PUT IT ON THE GROUND')));
-    setTimeout(() => { inp.focus(); inp.select(); }, 30);
-    return;
-  }
-  const L = NET.listings.find(x => x.id === PZ.listing);
+  const it = PZ.pick, normal = rapOf(it.k, it.id), q = PZ.quote, n = ownCount(it.k, it.id), key = it.k + ':' + it.id;
+  $('pzTitle').textContent = '💰 SELL: ' + itemName(it.k, it.id).toUpperCase();
+  B.append(el('div', {class:'pzItem'}, itemPic(it.k, it.id, 96),
+    el('div', null, el('div', {class:'pzName'}, itemName(it.k, it.id)), el('div', {class:'pzRap'}, `Normal price: ${COIN} ${normal.toLocaleString()} · you have ${n}`), outlook(q ? q.look : lookOf(key)))));
+  // way 1: a trader takes it right now
+  const b = q && q.best;
+  B.append(el('div', {class:'pzWay'}, el('div', {class:'g'}, el('b', null, '⚡ SELL IT RIGHT NOW'), el('small', null, !q ? 'Asking the traders…' : b ? `🤖 ${b.name} pays the most at the moment. You get the coins straight away.` : 'No trader wants this right now. Try your booth!')),
+    b ? el('button', {type:'button', class:'gold', onclick:() => { PZ.did = 'now'; send({t:'sellNow', k:it.k, item:it.id, bot:b.key, price:b.price}); }}, `SELL FOR ${COIN} ${b.price.toLocaleString()}`) : null));
+  // way 2: your own price on your booth
+  const inp = el('input', {type:'number', min:1, step:1, value:PZ.price}), say = el('small', {class:'pzSay'}); inp.dataset.f = 'price';
+  const upd = () => { const p = Math.floor(+inp.value) || 0; PZ.price = inp.value; say.textContent = !p ? '' : p <= normal * 0.92 ? '⚡ Cheap: sells very fast' : p <= normal * 1.06 ? '👍 Normal: should sell soon' : p <= normal * 1.35 ? '🕐 A bit high: may take a while' : '🐌 Very high: will probably not sell'; };
+  const go = () => { const p = Math.floor(+inp.value); if (!(p >= 1)) return plazaMsg('Type a price of at least 1 coin.', false); PZ.did = 'list'; send({t:'sell', k:it.k, item:it.id, price:p}); };
+  inp.addEventListener('input', upd); inp.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+  const chip = (t, m) => el('button', {type:'button', class:'pzChip', onclick:() => { inp.value = Math.max(1, Math.round(normal * m)); upd(); }}, t);
+  B.append(el('div', {class:'pzWay col'}, el('div', {class:'g'}, el('b', null, '🏪 PUT IT ON MY BOOTH'), el('small', null, 'You choose the price. Players and traders can buy it while you do other things here.' + (q && q.low ? ` The cheapest one on sale now costs ${COIN} ${q.low.toLocaleString()}.` : ''))),
+    el('div', {class:'pzPrice'}, el('span', null, 'My price ' + COIN), inp, chip('FAST', 0.9), chip('NORMAL', 1), chip('HIGH', 1.2)), say, el('button', {type:'button', class:'gold', onclick:go}, 'PUT IT ON MY BOOTH')));
+  upd();
+  B.append(el('div', {class:'trActs'}, el('button', {class:'alt', onclick:() => { PZ.pick = null; plazaMsg(''); renderPlazaPop(); }}, '← PICK SOMETHING ELSE')));
+}
+function renderBuy(B){
+  const c = coins(), L = NET.listings.find(x => x.id === PZ.listing);
   if (!L) { $('pzTitle').textContent = 'ITEM'; B.append(el('div', {class:'invEmpty'}, 'This item is gone (sold or taken back).')); return; }
-  const mine = account && L.sk === account.key, rap = rapOf(L.k, L.item); PZ.shown = L.price;
-  $('pzTitle').textContent = mine ? 'YOUR ITEM' : 'BUY ITEM';
-  const deal = L.price < rap ? `${Math.round((1 - L.price / rap) * 100)}% under RAP` : L.price > rap ? `${Math.round((L.price / rap - 1) * 100)}% over RAP` : 'same as RAP';
+  const mine = account && L.sk === account.key, normal = rapOf(L.k, L.item), n = ownCount(L.k, L.item), w = priceWords(L.price, normal); PZ.shown = L.price;
+  $('pzTitle').textContent = mine ? 'YOUR ITEM' : '🛒 BUY THIS?';
   B.append(el('div', {class:'pzItem'}, itemPic(L.k, L.item, 120),
-    el('div', null, el('div', {class:'pzName'}, itemName(L.k, L.item)), el('div', {class:'pzRap'}, `${L.k === 's' ? RARITY[SKIN_BY_ID[L.item].rarity].name + ' skin' : 'Tank'} · sold by ${L.bot ? '🤖 ' : '@'}${L.seller}`),
+    el('div', null, el('div', {class:'pzName'}, itemName(L.k, L.item)), el('div', {class:'pzRap'}, `${L.k === 's' ? RARITY[SKIN_BY_ID[L.item].rarity].name + ' skin' : 'Tank'} · sold by ${L.bot ? '🤖 ' : '@'}${L.seller}${n && !mine ? ' · you already have ' + n : ''}`),
       el('div', {class:'pzBig'}, COIN + ' ' + L.price.toLocaleString()),
-      el('div', {class:'pzRap'}, `RAP ${COIN} ${rap.toLocaleString()} · ${rap ? deal : ''}`),
-      mine ? null : bidRow(L, c))));
+      el('div', {class:'pzDeal'}, el('b', null, w[0]), ` ${w[1]} (normal: ${COIN} ${normal.toLocaleString()})`), outlook(lookOf(L.k + ':' + L.item)))));
   B.append(el('div', {class:'trActs'}, el('button', {class:'alt', onclick:closePlazaPop}, 'CLOSE'),
     mine ? el('button', {class:'red', onclick:() => send({t:'unlist', id:L.id})}, 'TAKE IT BACK')
-         : el('button', {class:'gold', disabled:c === null || c < L.price, onclick:() => send({t:'buy', id:L.id})}, c !== null && c < L.price ? 'NOT ENOUGH COINS' : `BUY FOR ${COIN} ${L.price.toLocaleString()}`)));
+         : el('button', {class:'gold', disabled:c === null || c < L.price, onclick:() => send({t:'buy', id:L.id})}, c !== null && c < L.price ? `YOU NEED ${COIN} ${(L.price - c).toLocaleString()} MORE` : `BUY FOR ${COIN} ${L.price.toLocaleString()}`)));
+  if (!mine) { const r = bidRow(L, c); if (r) B.append(el('div', {class:'pzWay col'}, el('div', {class:'g'}, el('b', null, '😏 TOO MUCH? OFFER LESS'), el('small', null, L.bot ? 'The trader says yes, no, or a price in between. With SWAP you pay with your own things.' : 'The seller gets your offer and can say yes or no.')), r)); }
+}
+// ---- your own booth
+const BOOTH_NEW = {c:0, p:0, e:0};
+const myBooth = () => account ? NET.booths.find(b => b.k === account.key) || null : null;
+const boothStyle = () => { const b = PZ.style || myBooth() || (ACCT && ACCT.booth) || BOOTH_NEW; return {c:b.c || 0, p:b.p || 0, e:b.e || 0}; };
+function openBooth(){ PZ.style = null; openPop('booth'); }
+function setBoothStyle(ch){ PZ.style = Object.assign(boothStyle(), ch); send(Object.assign({t:'booth', act:'style'}, PZ.style)); renderPlazaPop(); }
+function startPlacing(){ const s = boothStyle(); closePlazaPop(); PZ.placing = true; PZ.style = s; }
+const boothWhy = () => boothBlocked(player.x, player.y, NET.booths.filter(b => !account || b.k !== account.key).concat(NET.traders.filter(b => !b.away && STALLS[b.stall]).map(b => ({x:STALLS[b.stall].x, y:STALLS[b.stall].y, stall:1}))));
+function placeBooth(){ const why = boothWhy(); if (why) { addFeed(why + '. Drive to a spot with more room.', '#ff8f8f'); return; } send(Object.assign({t:'booth', act:'place'}, boothStyle())); PZ.placing = false; }
+function renderBooth(B){
+  const b = myBooth(), s = boothStyle(), items = NET.listings.filter(L => account && L.sk === account.key);
+  $('pzTitle').textContent = '🏪 MY BOOTH';
+  B.append(el('div', {class:'pzHint'}, b ? 'Your booth is up! Everyone in the Plaza can buy what is on it, also while you walk around.' : 'This is your own shop. Pick a look, then put it anywhere you like in the Plaza.'));
+  const pic = el('canvas', {width:440, height:480, class:'bthPic'}), g = pic.getContext('2d'); g.scale(0.88, 0.88); g.translate(250, 235); drawBooth(g, {x:0, y:0, name:account ? account.name : '', c:s.c, p:s.p, e:s.e});
+  const row = (t, list, k, make) => el('div', null, el('div', {class:'bthT'}, t), el('div', {class:'bthRow'}, ...list.map((v, i) => { const x = make(v, i); if (s[k] === i) x.classList.add('on'); x.addEventListener('click', () => setBoothStyle({[k]:i})); return x; })));
+  B.append(el('div', {class:'bthTop'}, pic, el('div', {class:'bthPick'},
+    row('COLOUR', BOOTH.colors, 'c', v => el('button', {type:'button', class:'bthCol', style:'background:' + v, title:v})),
+    row('ROOF', BOOTH.roofs, 'p', v => el('button', {type:'button', class:'pzChip'}, v.toUpperCase())),
+    row('SIGN', BOOTH.icons, 'e', v => el('button', {type:'button', class:'bthIco'}, v)))));
+  B.append(el('div', {class:'trActs'}, b ? el('button', {type:'button', class:'red', onclick:() => send({t:'booth', act:'remove'})}, 'PACK IT UP') : null,
+    b ? el('button', {type:'button', class:'alt', onclick:() => { PZ.guide = {x:b.x, y:b.y}; closePlazaPop(); }}, 'SHOW ME WHERE') : null,
+    el('button', {type:'button', class:'gold', onclick:startPlacing}, b ? 'MOVE IT' : 'PUT IT IN THE PLAZA')));
+  B.append(el('div', {class:'bthT', style:'margin-top:14px'}, `ON MY BOOTH (${items.length} of ${BOOTH.slots})`));
+  const G = el('div', {class:'pzGrid bthSlots'});
+  for (const L of items) G.append(el('div', {class:'invCard click', style:'--rc:' + (L.k === 's' ? RARITY[SKIN_BY_ID[L.item].rarity].color : '#ffb347'), title:'Take it back', onclick:() => send({t:'unlist', id:L.id})}, itemPic(L.k, L.item, 60), el('div', {class:'nm'}, itemName(L.k, L.item)), el('div', {class:'val'}, COIN + ' ' + L.price.toLocaleString()), el('span', {class:'tag no'}, 'TAKE BACK')));
+  if (items.length < BOOTH.slots) G.append(el('div', {class:'invCard click bthAdd', onclick:openSell}, el('b', null, '＋'), el('div', {class:'nm'}, 'Sell something')));
+  B.append(G);
+}
+// ---- how trading works, in four steps with a button each
+function openHelp(){ lsSet('bb_plazaHelp', 2); openPop('help'); }
+function renderHelp(B){
+  $('pzTitle').textContent = '❓ HOW TRADING WORKS';
+  const step = (ico, t, text, btn, act) => el('div', {class:'pzWay'}, el('span', {class:'hlpI'}, ico), el('div', {class:'g'}, el('b', null, t), el('small', null, text)), el('button', {type:'button', class:'gold', onclick:act}, btn));
+  B.append(el('div', {class:'pzHint'}, `The goal: get rich! Buy cheap, sell for more, and collect rare things. You have ${COIN} ${(coins() || 0).toLocaleString()} coins.`),
+    step('🛒', '1. BUY', 'Every thing on a booth has a price tag. Walk up to it, or pick one from the list.', 'BEST DEALS', () => { PZ.tab = 'sale'; PZ.sort = 'deal'; openMarket(); }),
+    step('💰', '2. SELL', 'Sell to a trader right now, or ask your own price on your booth.', 'SELL', openSell),
+    step('🏪', '3. YOUR BOOTH', 'Your own shop, anywhere you like. It sells for you while you walk around.', 'MY BOOTH', openBooth),
+    step('🤝', '4. SWAP', 'Walk up to anyone to swap things and coins. Traders (🤖) answer straight away, and you can haggle.', 'TRADERS', () => { PZ.tab = 'bots'; openMarket(); }),
+    el('div', {class:'pzWay col'}, el('div', {class:'g'}, el('b', null, 'GOOD TO KNOW'),
+      el('small', null, '🟡 The normal price is what a thing sold for lately.'), el('small', null, '📈 📉 is what the traders expect. Hard to get, limited or only a few around? Then it usually goes up.'), el('small', null, '×2 You can own the same skin many times: keep one, sell the rest.'), el('small', null, 'If you leave, everything on your booth comes back to you.'))),
+    el('div', {class:'trActs'}, el('button', {class:'gold', onclick:closePlazaPop}, "GOT IT, LET'S TRADE")));
 }
 function onPlazaMsg(m){
   if (!plazaPop.classList.contains('hidden')) {
     plazaMsg(m.msg, m.ok);
-    if (m.ok && PZ.mode === 'sell') setTimeout(closePlazaPop, 900);
-    if (m.ok && PZ.mode === 'buy' && !m.wait) setTimeout(closePlazaPop, 1200);
+    const mode = PZ.mode, later = (ms, fn) => setTimeout(() => { if (PZ.mode === mode && !plazaPop.classList.contains('hidden')) fn(); }, ms);
+    if (m.ok && mode === 'sell') { SFX.quest(); later(1100, () => { if (PZ.did === 'list') openBooth(); else openSell(); }); }
+    if (m.ok && mode === 'buy' && !m.wait) later(1200, closePlazaPop);
     if (m.counter && $('bidIn')) $('bidIn').value = m.counter;
   } else addFeed(m.msg, m.ok ? '#8ff08a' : '#ff8f8f');
 }
@@ -5131,7 +5246,6 @@ function drawListings(g, vis){
     rrect(g, L.x - w / 2, L.y - 70, w, 26, 13); g.fillStyle = 'rgba(44,52,64,.92)'; g.fill(); g.strokeStyle = '#ffd166'; g.lineWidth = 2.5; g.stroke();
     txt(g, label, L.x, L.y - 56.5, 17, '#ffe08a');
     txt(g, itemName(L.k, L.item), L.x, L.y + 52, 14, '#ffffff');
-    if (!L.bot) txt(g, '@' + L.seller, L.x, L.y + 69, 11, 'rgba(255,255,255,.75)');
     if (isNear) txt(g, account && L.sk === account.key ? 'E: take back' : 'E: buy', L.x, L.y - 88, 15, '#ffffff');
   }
 }
@@ -5145,11 +5259,12 @@ function drawPlazaHud(g){
   rrect(g, W / 2 - w / 2, by + 18, w, 34, 17); g.fillStyle = 'rgba(44,52,64,.88)'; g.fill(); g.strokeStyle = '#ffd166'; g.lineWidth = 3; g.stroke();
   txt(g, label, W / 2, by + 35.5, 20, '#ffe08a');
   const near = nearestListing(150), who = near ? null : nearestTank(230);
-  const hint = near ? (account && near.sk === account.key ? (IS_TOUCH ? 'Tap your item to take it back' : 'Press E to take your item back') : IS_TOUCH ? 'Tap the item to buy or make an offer' : 'Press E (or click it) to buy or make an offer') : who ? (IS_TOUCH ? 'Tap ' : 'Press T (or click) to trade with ') + who.name + (IS_TOUCH ? ' to trade' : '') : IS_TOUCH ? 'Walk up to a trader and tap them to trade' : 'Walk up to a trader and press T  ·  E = sell an item here  ·  M = market  ·  R to leave';
+  const hint = PZ.placing ? 'Drive to the place you want for your booth' : near ? (account && near.sk === account.key ? (IS_TOUCH ? 'Tap your item to take it back' : 'Press E to take your item back') : IS_TOUCH ? 'Tap the item to buy or make an offer' : 'Press E (or click it) to buy or make an offer') : who ? (IS_TOUCH ? 'Tap ' : 'Press T (or click) to trade with ') + who.name + (IS_TOUCH ? ' to trade' : '') : IS_TOUCH ? 'Walk up to a trader and tap them to trade' : 'Walk up to a booth to buy  ·  walk up to a trader to swap  ·  R to leave';
   drawGuide(g);
   // buttons for mouse and phones
-  const btn = (label, i, act) => { const w2 = 124, h2 = 38, x = 16, y = H / 2 - 66 + i * 46; rrect(g, x, y, w2, h2, 12); g.fillStyle = 'rgba(44,52,64,.88)'; g.fill(); g.strokeStyle = '#ffd166'; g.lineWidth = 3; g.stroke(); txt(g, label, x + w2 / 2, y + h2 / 2 + 1, 15, '#fff'); hudRects.push({x, y, w:w2, h:h2, act}); };
-  const kk = k => IS_TOUCH ? '' : ` (${k})`; btn('🤝 TRADE' + kk('T'), 0, plazaT); btn('🏪 SELL' + kk('E'), 1, openSell); btn('📊 MARKET' + kk('M'), 2, openMarket);
+  const btn = (label, i, act) => { const w2 = 124, h2 = 38, x = 16, y = H / 2 - 112 + i * 46; rrect(g, x, y, w2, h2, 12); g.fillStyle = 'rgba(44,52,64,.88)'; g.fill(); g.strokeStyle = '#ffd166'; g.lineWidth = 3; g.stroke(); txt(g, label, x + w2 / 2, y + h2 / 2 + 1, 15, '#fff'); hudRects.push({x, y, w:w2, h:h2, act}); };
+  const kk = k => IS_TOUCH ? '' : ` (${k})`; btn('🤝 TRADE' + kk('T'), 0, plazaT); btn('💰 SELL' + kk('E'), 1, openSell); btn('🏪 BOOTH' + kk('B'), 2, openBooth); btn('📊 MARKET' + kk('M'), 3, openMarket); btn('❓ HELP' + kk('H'), 4, openHelp);
+  if (PZ.placing) for (const [t, i, c2, act] of [['✓ PUT IT HERE' + kk('E'), 0, boothWhy() ? '#7a7f87' : '#3fae4f', placeBooth], ['✕ CANCEL' + kk('B'), 1, '#c7434b', () => { PZ.placing = false; }]]) { const w2 = 190, h2 = 46, x = W / 2 - 200 + i * 210, y = H - 206; rrect(g, x, y, w2, h2, 13); g.fillStyle = c2; g.fill(); g.strokeStyle = COL.ol; g.lineWidth = 4; g.stroke(); txt(g, t, x + w2 / 2, y + h2 / 2 + 1, 18, '#fff'); hudRects.push({x, y, w:w2, h:h2, act}); }
   g.font = `bold 15px ${FONT}`;
   const hw = g.measureText(hint).width + 30;
   rrect(g, W / 2 - hw / 2, H - 146, hw, 26, 13); g.fillStyle = 'rgba(201,163,90,.9)'; g.fill();
@@ -5182,18 +5297,38 @@ function drawSay(g, t){
   g.restore();
 }
 const STALL_COL = ['#e2434b', '#3f8fd8', '#3fae4f', '#ff9f43', '#9b5cff', '#ff6fa8', '#5f7a3a', '#2ab5a5', '#d0a02b', '#8a6a4a'];
+const stallCol = b => STALL_COL[(b.stall + 10) % 10];
+const RAINBOW = ['#ff5f5f', '#ffa64d', '#ffe14d', '#5fd36a', '#4da6ff', '#a56bff'];
+// a booth: coloured floor, two posts, a roof and a sign. o = {x, y, name, c, p, e} for players, {col, deep} for traders
+function drawBooth(g, o){
+  const c = o.col || BOOTH.colors[o.c] || BOOTH.colors[0], roof = BOOTH.roofs[o.p] || 'stripes', deep = o.deep || 352, x = o.x - 200, w = 400, y = o.y - 176, n = 10, sw = w / n;
+  rrect(g, x, o.y - 62, w, deep, 16); g.save(); g.fillStyle = c; g.globalAlpha *= 0.28; g.fill(); g.restore(); g.strokeStyle = c; g.lineWidth = 5; g.stroke();
+  for (const px of [x + 14, x + w - 26]) { rrect(g, px, y + 30, 12, 130, 5); g.fillStyle = '#8a5f38'; g.fill(); g.strokeStyle = COL.ol; g.lineWidth = 3; g.stroke(); }
+  for (let i = 0; i < n; i++) {
+    const cx = x + (i + 0.5) * sw;
+    g.beginPath(); g.moveTo(x + i * sw, y); g.lineTo(x + (i + 1) * sw, y); g.lineTo(x + (i + 1) * sw, y + 40); g.arc(cx, y + 40, sw / 2, 0, Math.PI); g.closePath();
+    g.fillStyle = roof === 'rainbow' ? RAINBOW[i % 6] : roof === 'stripes' ? (i % 2 ? '#fff' : c) : c; g.fill();
+    if (roof === 'checks') { g.fillStyle = '#fff'; g.fillRect(x + i * sw, y + (i % 2 ? 0 : 20), sw, 20); }
+    if (roof === 'dots') { dot(g, cx, y + 14, 6, '#fff'); dot(g, cx, y + 42, 6, '#fff'); }
+    if (roof === 'zigzag') { g.beginPath(); g.moveTo(x + i * sw, y + 34); g.lineTo(cx, y + 14); g.lineTo(x + (i + 1) * sw, y + 34); g.lineWidth = 7; g.strokeStyle = '#fff'; g.stroke(); }
+    g.beginPath(); g.moveTo(x + i * sw, y); g.lineTo(x + (i + 1) * sw, y); g.lineTo(x + (i + 1) * sw, y + 40); g.arc(cx, y + 40, sw / 2, 0, Math.PI); g.closePath(); g.lineWidth = 3; g.strokeStyle = COL.ol; g.stroke();
+  }
+  const label = (o.col ? '' : (BOOTH.icons[o.e] || BOOTH.icons[0]) + ' ') + o.name; g.font = `bold 19px ${FONT}`;
+  const lw = Math.max(200, g.measureText(label).width + 40);
+  rrect(g, o.x - lw / 2, y - 26, lw, 34, 9); g.fillStyle = o.mine ? '#2f6b3a' : '#5a3d22'; g.fill(); g.strokeStyle = COL.ol; g.lineWidth = 4; g.stroke();
+  txt(g, label, o.x, y - 8.5, 19, '#ffe9b8');
+}
 function drawStalls(g, vis){
-  for (const b of NET.traders) {
-    const s = STALLS[b.stall]; if (!s || !vis(s.x, s.y, 320)) continue;
-    const c = STALL_COL[b.stall % 10], x = s.x - 200, w = 400;
-    rrect(g, x, s.y - 62, w, 214, 16); g.fillStyle = c; g.globalAlpha = 0.28; g.fill(); g.globalAlpha = 1; g.strokeStyle = c; g.lineWidth = 5; g.stroke();
-    // striped roof with a sign, on two posts
-    const y = s.y - 176, n = 10, sw = w / n;
-    for (const px of [x + 14, x + w - 26]) { rrect(g, px, y + 30, 12, 130, 5); g.fillStyle = '#8a5f38'; g.fill(); g.strokeStyle = COL.ol; g.lineWidth = 3; g.stroke(); }
-    for (let i = 0; i < n; i++) { g.beginPath(); g.moveTo(x + i * sw, y); g.lineTo(x + (i + 1) * sw, y); g.lineTo(x + (i + 1) * sw, y + 40); g.arc(x + (i + 0.5) * sw, y + 40, sw / 2, 0, Math.PI); g.closePath(); g.fillStyle = i % 2 ? '#fff' : c; g.fill(); g.lineWidth = 3; g.strokeStyle = COL.ol; g.stroke(); }
-    rrect(g, s.x - 118, y - 26, 236, 34, 9); g.fillStyle = '#5a3d22'; g.fill(); g.strokeStyle = COL.ol; g.lineWidth = 4; g.stroke();
-    txt(g, b.name, s.x, y - 8.5, 19, '#ffe9b8');
-    if (b.away) txt(g, 'Out getting new stock…', s.x, s.y + 40, 18, '#ffffff');
+  for (const b of NET.traders) { const s = STALLS[b.stall]; if (s && !b.away && vis(s.x, s.y, 330)) drawBooth(g, {x:s.x, y:s.y, name:b.name, col:stallCol(b), deep:214}); }
+  for (const b of NET.booths) {
+    const mine = account && b.k === account.key; if (!vis(b.x, b.y, 420) || (mine && PZ.placing)) continue;
+    drawBooth(g, {x:b.x, y:b.y, name:b.name, c:b.c, p:b.p, e:b.e, mine});
+    if (mine) { g.setLineDash([9, 8]); g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.65)'; for (let i = 0; i < BOOTH.slots; i++) { const s = boothSlot(b, i); if (NET.listings.some(L => L.x === Math.round(s.x) && L.y === Math.round(s.y))) continue; g.beginPath(); g.arc(s.x, s.y, 32, 0, TAU); g.stroke(); } g.setLineDash([]); }
+  }
+  if (PZ.placing && player && player.alive) {   // choosing a spot: your booth follows you around
+    const why = boothWhy(); g.save(); g.globalAlpha = 0.65; drawBooth(g, Object.assign({x:player.x, y:player.y, name:player.name}, boothStyle())); g.restore();
+    rrect(g, player.x - BOOTH.w, player.y - BOOTH.up, BOOTH.w * 2, BOOTH.up + BOOTH.down, 18); g.lineWidth = 7; g.strokeStyle = why ? '#ff4d4d' : '#3fd07a'; g.stroke();
+    txt(g, why || 'Good spot!', player.x, player.y + BOOTH.down - 26, 24, why ? '#ff9a9a' : '#9dffb0');
   }
 }
 const nearestTank = range => { let best = null, bd = range; for (const t of tanks) { if (t === player || !t.name) continue; const d = Math.hypot(t.x - player.x, t.y - player.y); if (d < bd) { bd = d; best = t; } } return best; };
@@ -5208,7 +5343,7 @@ function plazaT(){ const t = nearestTank(420); if (t) tradeWith(t); else { PZ.ta
 // an arrow to the thing you picked in the market list
 function drawGuide(g){
   if (!PZ.guide) return;
-  const L = typeof PZ.guide === 'number' ? NET.listings.find(x => x.id === PZ.guide) : NET.board && NET.board.find(b => b.uid === (NET.traders.find(x => x.key === PZ.guide) || {}).uid);
+  const L = typeof PZ.guide === 'object' ? PZ.guide : typeof PZ.guide === 'number' ? NET.listings.find(x => x.id === PZ.guide) : NET.board && NET.board.find(b => b.uid === (NET.traders.find(x => x.key === PZ.guide) || {}).uid);
   if (!L) { PZ.guide = 0; return; }
   const dx = L.x - player.x, dy = L.y - player.y, d = Math.hypot(dx, dy);
   if (d < 130) { PZ.guide = 0; return; }
@@ -5216,45 +5351,56 @@ function drawGuide(g){
   g.save(); g.translate(W / 2 + Math.cos(a) * r, H / 2 + Math.sin(a) * r); g.rotate(a); g.beginPath(); g.moveTo(26, 0); g.lineTo(-14, -20); g.lineTo(-4, 0); g.lineTo(-14, 20); g.closePath(); g.fillStyle = '#ffd166'; g.fill(); g.lineWidth = 4; g.strokeStyle = COL.ol; g.stroke(); g.restore();
 }
 // ---- market list: what is for sale, what everything is worth, and who the traders are
-function openMarket(){ PZ.mode = 'market'; plazaPop.classList.remove('hidden'); plazaMsg(''); send({t:'market'}); renderPlazaPop(); }
-function renderMarket(){
-  const B = $('pzBody'), top = plazaPop.scrollTop; B.textContent = '';
-  $('pzTitle').textContent = '📊 MARKET'; $('pzCoins').textContent = (coins() || 0).toLocaleString();
-  B.append(el('div', {class:'mkTabs'}, ...[['sale', `FOR SALE (${NET.listings.length})`], ['prices', 'PRICES'], ['bots', 'TRADERS'], ['sold', 'JUST SOLD']].map(([id, t]) => el('button', {type:'button', class:PZ.tab === id ? 'on' : '', onclick:() => { PZ.tab = id; if (id !== 'sale') send({t:'market'}); renderMarket(); }}, t))));
+function openMarket(){ PZ.marketAt = -1e9; openPop('market'); }
+const sortRow = (cur, list, set) => el('div', {class:'bthRow'}, ...list.map(([id, t]) => el('button', {type:'button', class:'pzChip' + (cur === id ? ' on' : ''), onclick:() => { set(id); renderPlazaPop(); }}, t)));
+function spark(h){   // how the price moved in the last hours
+  if (!h || h.length < 3) return null;
+  const c = el('canvas', {width:120, height:44, title:'Price in the last hours'}), g = c.getContext('2d'), lo = Math.min(...h), hi = Math.max(...h), d = Math.max(hi - lo, hi * 0.06, 1); c.style.width = '60px'; c.style.height = '22px';
+  g.beginPath(); h.forEach((v, i) => g[i ? 'lineTo' : 'moveTo'](4 + i / (h.length - 1) * 112, 38 - (v - lo) / d * 32)); g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = h[h.length - 1] >= h[0] ? '#7dff8a' : '#ff8f8f'; g.stroke(); return c;
+}
+function renderMarket(B){
+  $('pzTitle').textContent = '📊 MARKET';
+  B.append(el('div', {class:'mkTabs'}, ...[['sale', `BUY (${NET.listings.length})`], ['prices', 'PRICES'], ['bots', `TRADERS (${NET.traders.filter(b => !b.away).length})`], ['sold', 'JUST SOLD']].map(([id, t]) => el('button', {type:'button', class:PZ.tab === id ? 'on' : '', onclick:() => { PZ.tab = id; plazaPop.scrollTop = 0; if (id !== 'sale') freshMarket(); renderPlazaPop(); }}, t))));
   const col = (k, id) => k === 's' ? RARITY[(SKIN_BY_ID[id] || {rarity:'common'}).rarity].color : '#ffb347', none = t => B.append(el('div', {class:'invEmpty'}, t));
+  const m = NET.market || {st:{}, look:{}, hist:{}, left:{}};
   if (PZ.tab === 'sale') {
-    const L = NET.listings.slice().sort((a, b) => a.price / Math.max(1, rapOf(a.k, a.item)) - b.price / Math.max(1, rapOf(b.k, b.item)));
-    if (!L.length) none('Nothing on the ground right now. Press E to sell something!');
+    B.append(sortRow(PZ.sort, [['deal', 'BEST DEALS'], ['up', 'GOING UP'], ['cheap', 'CHEAPEST'], ['rich', 'MOST VALUABLE']], id => { PZ.sort = id; }));
+    const nv = x => Math.max(1, rapOf(x.k, x.item)), lk = x => lookOf(x.k + ':' + x.item)[0], by = {deal:(a, b) => a.price / nv(a) - b.price / nv(b), up:(a, b) => lk(b) - lk(a), cheap:(a, b) => a.price - b.price, rich:(a, b) => nv(b) - nv(a)};
+    const L = NET.listings.slice().sort(by[PZ.sort] || by.deal);
+    if (!L.length) none('Nothing for sale right now. Press E to sell something!');
     for (const x of L) {
-      const rap = rapOf(x.k, x.item), d = rap ? Math.round((x.price / rap - 1) * 100) : 0, own = x.k === 's' && ACCT.skins.includes(x.item);
-      B.append(el('div', {class:'mkRow', style:'--rc:' + col(x.k, x.item)}, itemPic(x.k, x.item, 46), el('div', {class:'g'}, el('b', null, itemName(x.k, x.item)), el('small', null, (x.bot ? '🤖 ' : '@') + x.seller + (own ? ' · you own this' : ''))),
-        el('div', {class:'p'}, COIN + ' ' + x.price.toLocaleString(), el('small', {class:d <= 0 ? 'up' : 'dn'}, d === 0 ? 'normal price' : d < 0 ? -d + '% under' : d + '% over')), el('button', {onclick:() => { PZ.guide = x.id; closePlazaPop(); }}, 'SHOW ME')));
+      const w = priceWords(x.price, rapOf(x.k, x.item)), n = ownCount(x.k, x.item), mine = account && x.sk === account.key, l = lk(x);
+      B.append(el('div', {class:'mkRow', style:'--rc:' + col(x.k, x.item)}, itemPic(x.k, x.item, 46), el('div', {class:'g'}, el('b', null, itemName(x.k, x.item), Math.abs(l) >= 5 ? el('i', {class:l > 0 ? 'up' : 'dn', title:lookOf(x.k + ':' + x.item)[1]}, l > 0 ? ` ▲${l}%` : ` ▼${-l}%`) : null), el('small', null, w[0] + ' · ' + w[1]), el('small', null, (x.bot ? '🤖 ' : '@') + x.seller + (mine ? ' (you)' : n ? ' · you have ' + n : ''))),
+        el('div', {class:'p'}, COIN + ' ' + x.price.toLocaleString()), el('div', {class:'mkB'}, el('button', {type:'button', class:'gold', onclick:() => openListing(x)}, mine ? 'VIEW' : 'BUY'), el('button', {type:'button', class:'alt', onclick:() => { PZ.guide = x.id; closePlazaPop(); }}, 'WHERE?'))));
     }
   } else if (PZ.tab === 'prices') {
-    const m = NET.market || {st:{}, trend:{}}, ks = SKINS.filter(s => canTradeSkin(s.id)).map(s => 's:' + s.id).concat(Object.keys(CLASSES).filter(k => k[0] !== '_' && CLASSES[k].trade && !CLASSES[k].allow).map(k => 't:' + k)).sort((a, b) => rapOf(b[0], b.slice(2)) - rapOf(a[0], a.slice(2)));
-    B.append(el('div', {class:'pzHint'}, 'What things sell for lately. The arrow is what the traders think: ▲ wanted, ▼ too many around.'));
-    for (const k of ks) { const st = m.st[k], t = m.trend[k] || 0; B.append(el('div', {class:'mkRow', style:'--rc:' + col(k[0], k.slice(2))}, itemPic(k[0], k.slice(2), 40), el('div', {class:'g'}, el('b', null, keyName(k)), el('small', null, st ? `last sold for ${st[1].toLocaleString()} · ${st[2]} sale${st[2] === 1 ? '' : 's'}` : 'not sold yet')), t ? el('span', {class:t > 0 ? 'up' : 'dn'}, (t > 0 ? '▲ ' : '▼ ') + Math.abs(t) + '%') : null, el('div', {class:'p'}, COIN + ' ' + rapOf(k[0], k.slice(2)).toLocaleString()))); }
+    B.append(sortRow(PZ.psort, [['value', 'VALUE'], ['up', 'GOING UP'], ['down', 'GOING DOWN'], ['rare', 'RAREST']], id => { PZ.psort = id; }));
+    const left = m.left || {}, nv = k => rapOf(k[0], k.slice(2)), by = {value:(a, b) => nv(b) - nv(a), up:(a, b) => lookOf(b)[0] - lookOf(a)[0], down:(a, b) => lookOf(a)[0] - lookOf(b)[0], rare:(a, b) => (left[a] || 0) - (left[b] || 0) || nv(b) - nv(a)};
+    const ks = SKINS.filter(s => canTradeSkin(s.id)).map(s => 's:' + s.id).concat(Object.keys(CLASSES).filter(k => k[0] !== '_' && CLASSES[k].trade && !CLASSES[k].allow).map(k => 't:' + k)).sort(by[PZ.psort] || by.value);
+    B.append(el('div', {class:'pzHint'}, 'The normal price of everything, and where the traders think it is going. ▲ = will probably go up.'));
+    for (const k of ks) { const st = m.st[k], l = lookOf(k), n = ownCount(k[0], k.slice(2)); B.append(el('div', {class:'mkRow', style:'--rc:' + col(k[0], k.slice(2))}, itemPic(k[0], k.slice(2), 40), el('div', {class:'g'}, el('b', null, keyName(k)), el('small', null, `${left[k] ? left[k] + (left[k] === 1 ? ' exists' : ' exist') : 'nobody has one yet'}${n ? ' · you have ' + n : ''}${st ? ' · last sold for ' + st[1].toLocaleString() : ''}`), Math.abs(l[0]) >= 5 ? el('small', {class:l[0] > 0 ? 'up' : 'dn'}, l[1]) : null), spark(m.hist && m.hist[k]), Math.abs(l[0]) >= 5 ? el('span', {class:l[0] > 0 ? 'up' : 'dn'}, (l[0] > 0 ? '▲ ' : '▼ ') + Math.abs(l[0]) + '%') : null, el('div', {class:'p'}, COIN + ' ' + nv(k).toLocaleString()))); }
   } else if (PZ.tab === 'bots') {
+    B.append(el('div', {class:'pzHint'}, 'Traders come and go all the time. ★ = what they want most: they pay extra for it.'));
     if (!NET.traders.length) none('No trader bots here right now.');
-    for (const b of NET.traders) { const bo = NET.boardObj.get(b.uid); B.append(el('div', {class:'mkRow', style:'--rc:' + STALL_COL[b.stall % 10]}, itemPic('s', b.skin, 52), el('div', {class:'g'}, el('b', null, '🤖 ' + b.name + ' · ' + b.style), el('small', null, b.blurb), el('small', null, 'Has: ' + ([...new Set(b.stock)].map(keyName).join(', ') || 'nothing left')), el('small', {class:'up'}, '★ Wants: ' + (b.wants.map(keyName).join(', ') || 'anything'))),
-      el('div', {class:'p'}, b.away ? 'away' : COIN + ' ' + (bo ? bo.coins : 0).toLocaleString()), el('button', {disabled:!!b.away, onclick:() => talkTo(b.key)}, 'TRADE'))); }
+    for (const b of NET.traders) { const bo = NET.boardObj.get(b.uid), got = b.wants.filter(k => ownCount(k[0], k.slice(2))); B.append(el('div', {class:'mkRow', style:'--rc:' + stallCol(b)}, itemPic('s', b.skin, 52), el('div', {class:'g'}, el('b', null, '🤖 ' + b.name + ' · ' + b.style), el('small', null, b.blurb), el('small', null, 'Sells: ' + ([...new Set(b.stock)].map(keyName).join(', ') || 'nothing left')), el('small', {class:'up'}, '★ Wants: ' + (b.wants.map(keyName).join(', ') || 'anything')), got.length ? el('small', null, el('b', {style:'color:#ffe08a;font-size:12px'}, 'You have ' + got.map(keyName).join(' and ') + '!')) : null),
+      el('div', {class:'p'}, b.away ? 'on the way' : COIN + ' ' + (bo ? bo.coins : 0).toLocaleString()), el('button', {disabled:!!b.away, onclick:() => talkTo(b.key)}, 'TRADE'))); }
   } else {
-    const S = (NET.market && NET.market.sales) || []; if (!S.length) none('Nothing has been sold yet.');
+    const S = m.sales || []; if (!S.length) none('Nothing has been sold yet.');
     for (const s of S) { const min = Math.floor((Date.now() - s.at) / 60000); B.append(el('div', {class:'mkRow', style:'--rc:' + col(s.k, s.item)}, itemPic(s.k, s.item, 40), el('div', {class:'g'}, el('b', null, itemName(s.k, s.item)), el('small', null, `${s.b} bought it from ${s.s} · ${min < 1 ? 'just now' : min < 60 ? min + ' min ago' : Math.floor(min / 60) + ' h ago'}`)), el('div', {class:'p'}, COIN + ' ' + s.p.toLocaleString()))); }
   }
-  plazaPop.scrollTop = top;
 }
 // ---- offers under the asking price
 function bidRow(L, c){
-  if (c === null || L.price < 2 || (L.k === 's' && ACCT.skins.includes(L.item))) return null;
+  if (c === null || L.price < 2 || L.price < 2) return null;
   const inp = el('input', {id:'bidIn', type:'number', min:1, max:L.price - 1, step:1, value:Math.max(1, Math.round(L.price * 0.88))});
   const go = () => { const p = Math.floor(+inp.value); if (p >= 1) send({t:'bidMake', id:L.id, price:p}); };
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
-  return el('div', {class:'pzBid'}, 'Offer less:', inp, el('button', {type:'button', onclick:go}, 'MAKE OFFER'), L.bot ? el('button', {type:'button', onclick:() => talkTo(L.sk, [L.k + ':' + L.item])}, 'SWAP') : null);
+  inp.dataset.f = 'bid';
+  return el('div', {class:'pzBid'}, COIN, inp, el('button', {type:'button', onclick:go}, 'MAKE OFFER'), L.bot ? el('button', {type:'button', onclick:() => talkTo(L.sk, [L.k + ':' + L.item])}, 'SWAP') : null);
 }
 function showBid(m){
   PZ.bid = m; clearTimeout(PZ.bidT); PZ.bidT = setTimeout(hideBid, 25000);
-  $('bidBody').replaceChildren(itemPic(m.k, m.item, 60), el('div', null, `${m.bot ? '🤖 ' : '@'}${m.from} offers ${COIN} ${m.price.toLocaleString()} for your ${itemName(m.k, m.item)}`, el('small', {style:'display:block;opacity:.8;font-size:13px'}, `you asked ${m.ask.toLocaleString()} · RAP ${rapOf(m.k, m.item).toLocaleString()}`)));
+  $('bidBody').replaceChildren(itemPic(m.k, m.item, 60), el('div', null, `${m.bot ? '🤖 ' : '@'}${m.from} offers ${COIN} ${m.price.toLocaleString()} for your ${itemName(m.k, m.item)}`, el('small', {style:'display:block;opacity:.8;font-size:13px'}, `you asked ${m.ask.toLocaleString()} · normal price ${rapOf(m.k, m.item).toLocaleString()}`)));
   $('bidToast').classList.remove('hidden');
 }
 function hideBid(){ PZ.bid = null; clearTimeout(PZ.bidT); $('bidToast').classList.add('hidden'); }
@@ -5438,6 +5584,7 @@ function frame(now){
     if (!labEl.classList.contains('hidden')) { if (labTab !== 'rules' && labTab !== 'site') drawPreview(now); }
     else if (shopEl.classList.contains('hidden')) draw();
   } catch (e) {
+    if (ctx.reset) ctx.reset(); if (now - picsAt > 5000) freshPics();   // clean start for the next picture
     if (!frame.err) { frame.err = true; console.error('drawing problem', e); }   // one bad picture must never freeze the whole game
   } finally {
     if (savedAng !== null && player) player.angle = savedAng;
