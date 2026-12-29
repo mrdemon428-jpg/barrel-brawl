@@ -45,6 +45,7 @@ const ASSET_V = crypto.createHash('sha1').update(CORE_SRC).update(fs.readFileSyn
 const BUILD = crypto.createHash('sha1').update(CORE_SRC.replace(/\r\n/g, '\n')).update(fs.readFileSync(path.join(PUB, 'index.html'), 'utf8').replace(/\r\n/g, '\n')).digest('hex').slice(0, 12);
 const makeWorld = () => new Function(CORE_SRC + '\n;return coreApi();')();
 const REF = makeWorld();           // used for data checks (skins, crates, rules)
+const {Brain, Crew} = require('./traders.js');   // the trader bots in the Trading Plaza
 const SITE = require('./public/site.js');   // website content: pages, news, banner (edited in Tank Developer -> Website)
 const ADMIN_KEY = REF.ADMIN_KEY;
 
@@ -156,7 +157,8 @@ async function loadDb(){
   db.site = SITE.cleanSite(db.site || SITE.DEFAULT_SITE);
   REF.setCustom(db.custom, false); REF.applyRules(db.rules);
   if (!db.rap || typeof db.rap !== 'object') db.rap = {};
-  if (useKv) await loadRap();
+  if (useKv) { await loadRap(); const s = await kvRetry(['GET', P + 'traders:' + SERVER.id]); try { db.traders = s ? JSON.parse(s) : null; } catch (e) { db.traders = null; } }
+  loadTraders(db.traders);
 }
 // ---- FILE mode: write the whole file shortly after any change
 let saveTimer = null;
@@ -177,6 +179,7 @@ const dirtyAccts = new Set();
 let sharedDirty = false, kvBusy = false, kvDue = Infinity;
 function markAcct(key, urgent){
   if (!key) return;
+  if (isBotKey(key)) { tradersDirty = true; return; }
   if (!useKv) return saveFile();
   dirtyAccts.add(key);
   kvDue = Math.min(kvDue, now() + (urgent ? 2000 : 30000));
@@ -223,10 +226,12 @@ function movedAway(key){
     c.acct = null; c.admin = false;
     removeTank(c); c.inGame = false;
   }
+  for (const r of rooms) if (r.plaza) { let n = 0; for (const [id, L] of r.listings) if (L.seller === key) { r.listings.delete(id); n++; } if (n) sendListings(r); }   // (they get their unsold items back over there)
   delete db.accounts[key];
 }
 // save everything now (shutdown / before hopping to another server)
 async function flushAll(){
+  await saveTraders(true);
   if (!useKv) {
     if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
     try { fs.mkdirSync(DATA_DIR, {recursive:true}); fs.writeFileSync(DB_FILE, JSON.stringify(db)); } catch (e) { console.error('Could not save:', e.message); }
@@ -440,6 +445,8 @@ function fixAccount(a){
   const caps = {};
   for (const st of REF.STATS) { const v = Math.floor(+(a.statCaps && a.statCaps[st.key]) || 0); if (v > REF.MAXSTAT) caps[st.key] = Math.min(REF.STAT_CAP_MAX, v); }
   a.statCaps = caps;
+  // things lying on the ground in the Plaza right now, so a crash or restart can never eat them
+  a.onSale = Array.isArray(a.onSale) ? a.onSale.filter(x => x && (x.k === 's' || x.k === 't') && typeof x.id === 'string').slice(0, 20) : [];
   a.tanks = Array.isArray(a.tanks) ? a.tanks.filter(k => typeof k === 'string' && /^[a-z0-9_]{1,44}$/i.test(k)).slice(0, 2000) : [];   // duplicates allowed (double ups)
   return a;
 }
@@ -634,6 +641,7 @@ class Room {
     w.HOOKS.tankDeath = (v, k, killer, gems) => this.onDeath(v, k, killer, gems);
     w.HOOKS.loot = (k, src, gems, name, e) => this.onLoot(k, src, gems, name, e);
     w.HOOKS.foodSpawn = (s, d) => { for (const c of this.members()) c.send({t:'feed', m:`📦 A ${d.name} has appeared${s.nest ? ' in the nest' : ''}!`, c:'#ffd166'}); };
+    if (this.plaza) openCrew(this);
     w.HOOKS.bossSpawn = t => { for (const c of this.members()) c.send({t:'feed', m:`⚠ BOSS: ${t.name} has appeared!`, c:'#d58cff'}); };
   }
   // killed some food or a boss: gems from Lab food, and a roll for every tank that drops from it
@@ -728,6 +736,7 @@ class Room {
     while (this.acc >= STEP && n < 5) {
       this.w.humanSlots = this.seats();
       if (this.maze) { const n = this.teamSeats(); this.w.setMazeHumans(n[1], n[2]); }
+      if (this.crew) this.crew.step(STEP);
       this.w.update(STEP);
       this.acc -= STEP; n++; this.tick++;
       if (this.tick % SNAP_EVERY === 0) this.sendSnapshots();
@@ -738,8 +747,8 @@ class Room {
   sendSnapshots(){
     const w = this.w, tanks = w.tanks;
     // scoreboard + minimap: every tank in this arena
-    const board = tanks.filter(t => t.alive).map(t => [t.uid, t.name, t.level, Math.floor(t.score), t.cls, t.skinId || '', t.isBot ? 1 : 0, Math.round(t.x), Math.round(t.y), t.boss ? 1 : 0, t.boss ? t.color : '',
-      this.plaza && t.client ? invValue(t.client.acct) : 0, t.mteam || 0]);   // the Plaza scoreboard ranks inventory value
+    const board = tanks.filter(t => t.alive).map(t => [t.uid, t.name, t.level, Math.floor(t.score), t.cls, t.skinId || '', t.trader ? 2 : t.isBot ? 1 : 0, Math.round(t.x), Math.round(t.y), t.boss ? 1 : 0, t.boss ? t.color : '',
+      this.plaza ? plazaWorth(t, this) : 0, t.mteam || 0, this.plaza ? purseOf(t) : 0]);   // the Plaza scoreboard ranks inventory value; coins show above everyone's tank
     const boardKey = this.id + ':' + board.map(b => b[0]).join();
     let leader = null;
     for (const t of tanks) if (t.alive && !t.boss && (!leader || t.level > leader.level || (t.level === leader.level && t.score > leader.score))) leader = t;
@@ -834,7 +843,7 @@ setInterval(() => {
   for (let i = rooms.length - 1; i >= 1; i--) {
     const r = rooms[i];
     if (r.members().length) { r.empty = 0; continue; }
-    if (++r.empty >= 6) { rooms.splice(i, 1); console.log('Closed arena', r.id); }
+    if (++r.empty >= 6) { if (r.crew) closeCrew(r); rooms.splice(i, 1); console.log('Closed arena', r.id); }
   }
 }, 20000);
 // keep saved runs up to date for players who are out of combat (in case the server restarts)
@@ -949,7 +958,8 @@ function spawn(c, fresh, roomId, maze, pickTeam){
   c.sendAcct();
 }
 function leaveGame(c, why){
-  if (c.room && c.room.plaza) returnListings(c);   // your unsold items come back to you
+  if (c.trade && c.trade.bot) endTrade(c.trade, 'You left the Plaza, so the trade was cancelled.');
+  if (c.room && c.room.plaza) { returnListings(c); dropBids(c.acct); }   // your unsold items come back to you
   if (c.tank && c.tank.alive) {
     if (why === 'leave' && inCombat(c)) return false;
     if (inCombat(c)) {   // left mid-fight: counts like dying (you keep the usual share of your levels)
@@ -985,7 +995,7 @@ function applyRulesAll(data){
   db.rules = REF.cleanRules(data);
   markShared();
   REF.applyRules(db.rules);
-  for (const r of rooms) r.w.applyRules(db.rules);
+  for (const r of rooms) { r.w.applyRules(db.rules); if (r.crew) r.crew.fit(); }
   for (const c of clients) c.send({t:'rules', data:db.rules});
 }
 
@@ -1021,6 +1031,8 @@ async function loginAs(c, key, token){
   const a = db.accounts[key];
   if (!a || !c.sock.open) return;
   c.acct = key; c.admin = key === ADMIN_KEY;
+  if (c.admin && !a.skins.includes('admin')) { a.skins.push('admin'); markAcct(key, true); }   // the Admin skin is yours, always
+  recoverOnSale(key);
   heartbeatSoon();
   c.send({t:'auth', ok:true, token, key, name:a.name, admin:c.admin, acct:publicAcct(a), server:SERVER.id});
   c.send({t:'rap', data:rapTable()});
@@ -1066,22 +1078,37 @@ async function handleAuth(c, m){
 const num = (v, lo, hi) => { v = +v; return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : 0; };
 
 // ======================================================================
-//  TRADING  (players on the same server: gems, skins and tradeable tanks)
+//  TRADING  (players on the same server, and trader bots: coins, gems, skins and tradeable tanks)
 //  Both players lock their offer, wait 3 seconds, then both confirm. Any change unlocks both.
 //  Everything is checked again at the moment of the swap.
 // ======================================================================
 const trades = new Map();
 let tradeSeq = 0;
 const TRADE_WAIT = 3000, TRADE_MAX_ITEMS = 30;
-const emptyOffer = () => ({gems:0, skins:[], tanks:[]});
+const emptyOffer = () => ({coins:0, gems:0, skins:[], tanks:[]});
+// a player's account, or a trader bot's purse and stock (same shape)
+const isBotKey = key => typeof key === 'string' && key.startsWith('bot:');
+function botOf(key){ for (const r of rooms) if (r.crew) { const b = r.crew.byKey(key); if (b) return b; } return null; }
+function partyOf(key){ if (!isBotKey(key)) return db.accounts[key] || null; const b = botOf(key); return b ? b.st : null; }
 const sideOf = (tr, c) => tr.a === c ? 'a' : tr.b === c ? 'b' : null;
 const otherSide = s => s === 'a' ? 'b' : 'a';
 const tradeableTank = k => !!(REF.CLASSES[k] && REF.CLASSES[k].trade && k[0] !== '_');
 function tradeView(tr, side){
   const o = otherSide(side), me = tr[side], them = tr[o];
   const both = tr.lock.a && tr.lock.b;
-  return {t:'trade', id:tr.id, them:{name:(db.accounts[them.acct] || {}).name || '?', offer:tr.offer[o], lock:tr.lock[o], ok:tr.ok[o]},
+  return {t:'trade', id:tr.id, rev:tr.rev || 0, bot:tr.bot ? botTradeInfo(tr) : null, them:{name:(partyOf(them.acct) || {}).name || '?', offer:tr.offer[o], lock:tr.lock[o], ok:tr.ok[o]},
     me:{offer:tr.offer[side], lock:tr.lock[side], ok:tr.ok[side]}, confirmIn:both ? Math.max(0, TRADE_WAIT - (now() - tr.lockedAt)) : -1};
+}
+// what the page shows about the bot you are trading with: its stock with prices, what it pays for your things, and what it says
+function botTradeInfo(tr){
+  const b = tr.bot, a = db.accounts[tr.a.acct], m = b.mem(tr.a.acct), pays = {};
+  if (!a) return null;
+  for (const k of b.crew.tradeables(a)) pays[k] = b.buyPrice(k, m.h, tr.a.acct);
+  const n = {};
+  for (const k of b.items()) n[k] = (n[k] || 0) + 1;
+  return {key:b.key, name:b.def.name, style:b.def.style, say:tr.say || '', need:tr.need || 0, thinking:!!tr.answerAt, good:!!tr.good, coins:b.st.coins, gems:b.st.gems, skin:b.def.skin, wants:b.st.wants,
+    gemBuy:Math.round(b.gemBuy(m.h) * 100) / 100, gemSell:Math.round(b.gemSell(m.h) * 100) / 100, final:m.r >= b.def.rounds, want:tr.want, auto:tr.auto || [], pays,
+    stock:Object.keys(n).map(k => ({key:k, n:n[k], p:b.sellPrice(k, m.h, tr.a.acct)}))};
 }
 function tradePush(tr){ for (const sd of ['a', 'b']) tr[sd].send(tradeView(tr, sd)); }
 function endTrade(tr, msg, done){
@@ -1091,13 +1118,16 @@ function endTrade(tr, msg, done){
 }
 // what this account can really give right now (anything else is dropped); "to" must not already own it
 function checkOffer(a, to, o){
-  const out = emptyOffer(), why = [];
+  const out = emptyOffer(), why = [], toBot = !!to.isBot;
+  out.coins = Math.floor(num(o && o.coins, 0, 1e12));
+  if (out.coins > (a.coins || 0)) { why.push(`you only have ${(a.coins || 0).toLocaleString()} coins`); out.coins = a.coins || 0; }
   out.gems = Math.floor(num(o && o.gems, 0, 1e12));
   if (out.gems > a.gems) { why.push(`you only have ${a.gems} gems`); out.gems = a.gems; }
   for (const id of (o && Array.isArray(o.skins) ? o.skins : []).slice(0, TRADE_MAX_ITEMS)) {
     if (typeof id !== 'string' || out.skins.includes(id)) continue;
-    if (id === 'sky' || !REF.SKIN_BY_ID[id] || !a.skins.includes(id)) continue;
-    if (to.skins.includes(id)) { why.push(`${to.name} already has the ${REF.SKIN_BY_ID[id].name} skin`); continue; }
+    if (!REF.SKIN_BY_ID[id] || !a.skins.includes(id)) continue;
+    if (!REF.canTradeSkin(id)) { why.push(`the ${REF.SKIN_BY_ID[id].name} skin can't be traded`); continue; }
+    if (!toBot && to.skins.includes(id)) { why.push(`${to.name} already has the ${REF.SKIN_BY_ID[id].name} skin`); continue; }
     out.skins.push(id);
   }
   for (const k of (o && Array.isArray(o.tanks) ? o.tanks : []).slice(0, TRADE_MAX_ITEMS)) {
@@ -1109,28 +1139,50 @@ function checkOffer(a, to, o){
   }
   return {offer:out, why};
 }
-function sameOffer(x, y){ return x.gems === y.gems && x.skins.join() === y.skins.join() && x.tanks.join() === y.tanks.join(); }
+function sameOffer(x, y){ return (x.coins || 0) === (y.coins || 0) && x.gems === y.gems && x.skins.join() === y.skins.join() && x.tanks.join() === y.tanks.join(); }
 function doTrade(tr){
-  const A = db.accounts[tr.a.acct], B = db.accounts[tr.b.acct];
+  const A = partyOf(tr.a.acct), B = partyOf(tr.b.acct);
   if (!A || !B) return endTrade(tr, 'Trade cancelled.');
   const ca = checkOffer(A, B, tr.offer.a), cb = checkOffer(B, A, tr.offer.b);
   if (!sameOffer(ca.offer, tr.offer.a) || !sameOffer(cb.offer, tr.offer.b)) {
     // something changed (spent gems, opened a crate...): show the real offers and make both lock again
     tr.offer.a = ca.offer; tr.offer.b = cb.offer; tr.lock = {a:false, b:false}; tr.ok = {a:false, b:false};
     for (const sd of ['a', 'b']) tr[sd].send({t:'tradeMsg', ok:false, msg:'An item changed before the swap. Check the offers and lock again.'});
+    if (tr.bot) tr.bot.answerSoon(tr);
     return tradePush(tr);
   }
   const give = (from, to, o) => {
     from.gems -= o.gems; to.gems += o.gems;
+    if (o.coins) { from.coins -= o.coins; addCoins(to, o.coins); }
     for (const id of o.skins) { from.skins.splice(from.skins.indexOf(id), 1); to.skins.push(id); if (from.skin === id) from.skin = 'sky'; }
     for (const k of o.tanks) { from.tanks.splice(from.tanks.indexOf(k), 1); to.tanks.push(k); }
   };
   give(A, B, tr.offer.a); give(B, A, tr.offer.b);
   markAcct(tr.a.acct, true); markAcct(tr.b.acct, true);
-  const desc = o => [o.gems ? o.gems + ' gems' : '', ...o.skins, ...o.tanks].filter(Boolean).join(', ') || 'nothing';
+  const desc = o => [o.coins ? o.coins + ' coins' : '', o.gems ? o.gems + ' gems' : '', ...o.skins, ...o.tanks].filter(Boolean).join(', ') || 'nothing';
   console.log(`Trade: ${A.name} gave [${desc(tr.offer.a)}] for ${B.name}'s [${desc(tr.offer.b)}]`);
   tr.a.sendAcct(); tr.b.sendAcct();
+  const {bot, offer} = tr, acct = tr.a.acct;
   endTrade(tr, 'Trade complete! The items are in your account now.', true);
+  if (bot) bot.dealDone(acct, offer.b, offer.a);
+}
+// (an account that never visited the Plaza still gets its 500 starter coins)
+function addCoins(a, n){ a.coins = (a.coins === undefined || a.coins === null ? 500 : a.coins) + n; }
+function startTrade(a, b, bot){
+  const tr = {id:++tradeSeq, a, b, bot:bot || null, offer:{a:emptyOffer(), b:emptyOffer()}, lock:{a:false, b:false}, ok:{a:false, b:false}, lockedAt:0};
+  trades.set(tr.id, tr); a.trade = b.trade = tr;
+  return tr;
+}
+function tradeLocked(tr){ if (tr.lock.a && tr.lock.b) { tr.lockedAt = now(); setTimeout(() => { if (trades.get(tr.id) === tr) tradePush(tr); }, TRADE_WAIT + 50); } }
+// a trader bot puts down its side of the table (and locks it if it likes the deal)
+function botAnswer(tr, next, ok){
+  if (!trades.has(tr.id)) return;
+  tr.rev = (tr.rev || 0) + 1;
+  const was = tr.lock.a && tr.lock.b;
+  if (!sameOffer(tr.offer.b, next)) { tr.offer.b = next; tr.lock.a = false; tr.ok = {a:false, b:false}; }
+  tr.lock.b = !!ok;
+  if (!was) tradeLocked(tr);
+  tradePush(tr);
 }
 function handleTrade(c, a, m){
   const msg = (text, ok) => c.send({t:'tradeMsg', msg:text, ok:!!ok});
@@ -1146,6 +1198,25 @@ function handleTrade(c, a, m){
       list.sort((x, y) => x.name.localeCompare(y.name));
       return c.send({t:'tradePlayers', list:list.slice(0, 200)});
     }
+    case 'tradeBot': {   // open a trade with one of the trader bots in this Plaza
+      if (tr) return msg('Finish (or cancel) your current trade first.');
+      const crew = c.room && c.room.crew, b = crew && c.tank && c.tank.alive && crew.byKey(String(m.key || ''));
+      if (!b) return msg('Trader bots are only in the Trading Plaza.');
+      if (!b.t) return msg(`${b.def.name} is out finding new stock. Back in a moment!`);
+      if (b.client.trade) return msg(`${b.def.name} is busy with ${(db.accounts[b.client.trade.a.acct] || {name:'someone'}).name}. Try again soon.`);
+      if ((b.sulk[c.acct] || 0) > crew.time) return msg(`${b.def.name} needs a little break from you. Try again soon.`);
+      const t2 = startTrade(c, b.client, b);
+      b.hello(t2, (Array.isArray(m.want) ? m.want : []).filter(k => typeof k === 'string' && /^[st]:/.test(k)).slice(0, 10));
+      return tradePush(t2);
+    }
+    case 'tradeAccept':   // trader bots never change their side on their own, so one click is enough (m.rev = the offer you are looking at)
+      if (!tr || !tr.bot) return;
+      if (!tr.good || tr.answerAt || m.rev !== tr.rev) return tradePush(tr);
+      return doTrade(tr);
+    case 'tradeHaggle':
+      if (!tr || !tr.bot || tr.answerAt || now() - (tr.haggledAt || 0) < 700) return;
+      tr.haggledAt = now();
+      return tr.bot.haggle(tr);
     case 'tradeAsk': {
       if (tr) return msg('Finish (or cancel) your current trade first.');
       const key = lc(String(m.name || '').trim().replace(/^@+/, ''));
@@ -1165,28 +1236,29 @@ function handleTrade(c, a, m){
       o.tradeAsked = null;
       if (!m.ok) { o.send({t:'tradeMsg', ok:false, msg:`${a.name} declined your trade.`}); return; }
       if (tr || o.trade) return msg('One of you is already trading.');
-      const t2 = {id:++tradeSeq, a:o, b:c, offer:{a:emptyOffer(), b:emptyOffer()}, lock:{a:false, b:false}, ok:{a:false, b:false}, lockedAt:0};
-      trades.set(t2.id, t2); o.trade = c.trade = t2;
-      return tradePush(t2);
+      return tradePush(startTrade(o, c));
     }
     case 'tradeOffer': {
       if (!tr) return;
-      const to = db.accounts[tr[otherSide(side)].acct]; if (!to) return;
+      const to = tr.bot ? {name:tr.bot.def.name, isBot:true, skins:[]} : db.accounts[tr[otherSide(side)].acct]; if (!to) return;
       const r = checkOffer(a, to, m);
       tr.offer[side] = r.offer; tr.lock = {a:false, b:false}; tr.ok = {a:false, b:false};
+      if (tr.bot) { r.why.push(...tr.bot.setWant(tr, a, m.want || tr.want)); tr.bot.answerSoon(tr); }
       if (r.why.length) msg('Not added: ' + r.why.join(' · '));
       return tradePush(tr);
     }
     case 'tradeLock':
       if (!tr) return;
       tr.lock[side] = !!m.on; tr.ok = {a:false, b:false};
-      if (tr.lock.a && tr.lock.b) { tr.lockedAt = now(); setTimeout(() => { if (trades.get(tr.id) === tr) tradePush(tr); }, TRADE_WAIT + 50); }
+      if (tr.bot) tr.touched = tr.bot.crew.time;
+      tradeLocked(tr);
       return tradePush(tr);
     case 'tradeConfirm':
       if (!tr) return;
       if (!(tr.lock.a && tr.lock.b)) return msg('Both players have to lock their offer first.');
       if (now() - tr.lockedAt < TRADE_WAIT) return msg('Take a moment to check the offer…');
       tr.ok[side] = true;
+      if (tr.bot && tr.good && !tr.answerAt) tr.ok[otherSide(side)] = true;
       if (tr.ok.a && tr.ok.b) return doTrade(tr);
       return tradePush(tr);
     case 'tradeCancel':
@@ -1221,15 +1293,52 @@ function recordSale(key, price){
   sendRapAll();
 }
 // coins + what everything you own (and have on sale) is worth
+// (only things that can be traded count: that is what the Inventory shows)
 function invValue(key){
   const a = db.accounts[key]; if (!a) return 0;
   let v = a.coins || 0;
-  for (const id of a.skins) if (id !== 'sky') v += rapOf('s:' + id);
-  for (const k of a.tanks) if (REF.CLASSES[k]) v += rapOf('t:' + k);
+  for (const id of a.skins) if (REF.canTradeSkin(id)) v += rapOf('s:' + id);
+  for (const k of a.tanks) if (tradeableTank(k)) v += rapOf('t:' + k);
   for (const r of rooms) if (r.plaza) for (const L of r.listings.values()) if (L.seller === key) v += rapOf(itemKey(L.k, L.item));
   return v;
 }
-const listingView = r => [...r.listings.values()].map(L => ({id:L.id, x:L.x, y:L.y, k:L.k, item:L.item, price:L.price, seller:L.sellerName, sk:L.seller}));
+const purseOf = t => t.trader ? t.trader.st.coins : t.client && db.accounts[t.client.acct] ? db.accounts[t.client.acct].coins || 0 : 0;
+// what someone in the Plaza is worth (worked out once a second)
+function plazaWorth(t, r){
+  if (t.worthAt === undefined || r.tick - t.worthAt >= 60) { t.worthAt = r.tick; t.worthV = t.trader ? t.trader.worth() : t.client ? invValue(t.client.acct) : 0; }
+  return t.worthV;
+}
+// ---- the trader bots: one crew per Plaza, saved so their coins and stock survive a restart
+let tradersDirty = false, tradersSaved = 0, brain = null, crewSaves = {}, sales = [];
+const botCtx = {
+  REF, rapOf, now, rules:() => db.rules, account:key => db.accounts[key] || null, wealth:key => invValue(key), changed:() => { tradersDirty = true; },
+  listItem:(r, key, k, id, price, x, y) => { const p = partyOf(key), L = p && listItem(r, key, p, k, id, price, x, y); if (L) sendListings(r); return L; },
+  takeBack:(r, L) => { takeBack(r, L); sendListings(r); }, buyItem:(r, key, L) => buyItem(r, key, L), makeBid:(r, L, key, price) => makeBid(r, L, key, price),
+  bidOpen:key => [...bids.values()].some(b => b.seller === key), busy:c => [...bids.values()].some(b => b.seller === c.acct),
+  sendListings:r => sendListings(r), endTrade:(tr, msg) => endTrade(tr, msg), tradePush:tr => tradePush(tr), botAnswer,
+  say:(r, uid, text, to) => { const m = {t:'say', u:uid, m:text}; for (const c of r.members()) c.send(to && c.acct === to ? {t:'say', u:uid, m:text, me:1} : m); },
+  sendRoster:crew => { const m = {t:'traders', list:crew.roster()}; for (const c of crew.room.members()) c.send(m); },
+};
+function loadTraders(s){
+  s = s && typeof s === 'object' ? s : {};
+  brain = new Brain(botCtx, s); crewSaves = s.slots && typeof s.slots === 'object' ? s.slots : {}; sales = Array.isArray(s.sales) ? s.sales.slice(-30) : [];
+}
+function openCrew(r){
+  let slot = 0; while (rooms.some(o => o.crew && o.crew.slot === slot)) slot++;
+  r.crew = new Crew(botCtx, r, slot, brain, crewSaves[slot]);
+}
+function closeCrew(r){ crewSaves[r.crew.slot] = r.crew.save(); tradersDirty = true; r.crew = null; }
+async function saveTraders(force){
+  if (!brain || (!tradersDirty && !force) || (!force && now() - tradersSaved < 120000)) return;
+  if (!tradersDirty) return;
+  tradersDirty = false; tradersSaved = now();
+  for (const r of rooms) if (r.crew) crewSaves[r.crew.slot] = r.crew.save();
+  db.traders = {know:brain.save(), slots:crewSaves, sales};
+  if (!useKv) return saveFile();
+  await kv(['SET', P + 'traders:' + SERVER.id, JSON.stringify(db.traders)]).catch(e => { tradersDirty = true; console.error('Could not save the trader bots:', e.message); });
+}
+setInterval(() => saveTraders(false), 15000);
+const listingView = r => [...r.listings.values()].map(L => ({id:L.id, x:L.x, y:L.y, k:L.k, item:L.item, price:L.price, seller:L.sellerName, sk:L.seller, bot:isBotKey(L.seller) ? 1 : 0}));
 function sendListings(r, only){ const m = {t:'listings', list:listingView(r)}; if (only) only.send(m); else for (const c of r.members()) c.send(m); }
 let listingSeq = 0;
 function pickPlaza(){
@@ -1254,9 +1363,10 @@ function spawnPlaza(c){
   c.send({t:'joined', uid:t.uid, room:room.id, plaza:true, welcome:first ? 'Welcome to the Trading Plaza! Here are 500 coins to start · E = sell an item · walk to items to buy' : 'Trading Plaza · E = sell an item · walk up to items on the ground to buy'});
   c.send({t:'rap', data:rapTable()});
   sendListings(room, c);
+  if (room.crew) c.send({t:'traders', list:room.crew.roster()});
   c.sendAcct();
 }
-function giveItem(a, k, id){ if (k === 's') { if (!a.skins.includes(id)) a.skins.push(id); } else a.tanks.push(id); }
+function giveItem(a, k, id, bot){ if (k === 's') { if (bot || !a.skins.includes(id)) a.skins.push(id); } else a.tanks.push(id); }
 function takeItem(a, k, id){
   const L = k === 's' ? a.skins : a.tanks, i = L.indexOf(id);
   if (i < 0) return false;
@@ -1267,8 +1377,87 @@ function takeItem(a, k, id){
 function returnListings(c){
   const r = c.room; if (!r || !r.plaza) return;
   const a = db.accounts[c.acct]; let n = 0;
-  for (const [id, L] of r.listings) if (L.seller === c.acct) { if (a) giveItem(a, L.k, L.item); r.listings.delete(id); n++; }
+  for (const L of [...r.listings.values()]) if (L.seller === c.acct) { if (a) takeBack(r, L); else r.listings.delete(L.id); n++; }
   if (n) { if (a) markAcct(c.acct, true); sendListings(r); }
+}
+// put something on the ground with a price (moved a little so items don't sit on top of each other)
+function listItem(r, key, a, k, id, price, x0, y0){
+  let x = x0, y = y0;
+  for (let tries = 0; tries < 12 && [...r.listings.values()].some(L => Math.hypot(L.x - x, L.y - y) < 80); tries++) { const an = tries * 2.4; x = x0 + Math.cos(an) * 80 * (1 + tries / 4); y = y0 + Math.sin(an) * 80 * (1 + tries / 4); }
+  const lo = REF.CX - REF.PLAZA_HALF + 40, hi = REF.CX + REF.PLAZA_HALF - 40;
+  x = Math.max(lo, Math.min(hi, x)); y = Math.max(lo, Math.min(hi, y));
+  if (!takeItem(a, k, id)) return null;
+  const L = {id:++listingSeq, seller:key, sellerName:a.name, k, item:id, price, x:Math.round(x), y:Math.round(y)};
+  if (!isBotKey(key)) (a.onSale = a.onSale || []).push({k, id, sv:SERVER.id, at:now()});
+  r.listings.set(L.id, L);
+  markAcct(key, true);
+  return L;
+}
+function offSale(a, L){ if (!a || !a.onSale) return; const i = a.onSale.findIndex(x => x.k === L.k && x.id === L.item); if (i >= 0) a.onSale.splice(i, 1); }
+function takeBack(r, L){
+  if (!r.listings.delete(L.id)) return;
+  const a = partyOf(L.seller); if (!a) return;
+  giveItem(a, L.k, L.item, isBotKey(L.seller)); offSale(a, L); markAcct(L.seller, true);
+}
+// after a crash the ground is empty but the account still remembers what was on it: hand it back at the next login
+function recoverOnSale(key){
+  const a = db.accounts[key]; if (!a || !a.onSale || !a.onSale.length) return;
+  const back = a.onSale.filter(x => x.sv === SERVER.id || now() - (+x.at || 0) > 30 * 60000); if (!back.length) return;
+  for (const x of back) giveItem(a, x.k, x.id);
+  a.onSale = a.onSale.filter(x => !back.includes(x)); markAcct(key, true);
+}
+const itemLabel = (k, id) => k === 's' ? (REF.SKIN_BY_ID[id] || {name:'?'}).name : (REF.CLASSES[id] || {name:'?'}).name;
+// buy something off the ground (players and trader bots). price = an agreed lower price
+function buyItem(r, key, L, price){
+  const no = msg => ({ok:false, msg}), a = partyOf(key), seller = partyOf(L.seller), bot = isBotKey(key), sBot = isBotKey(L.seller);
+  if (r.listings.get(L.id) !== L) return no('That item is gone (someone bought it, or it was taken back).');
+  if (!a || !seller) return no('The seller left.');
+  if (L.seller === key) return no("That's your own item.");
+  if (price === undefined || price > L.price) price = L.price;
+  if ((a.coins || 0) < price) return no(`You need ${(price - (a.coins || 0)).toLocaleString()} more coins.`);
+  if (!bot && L.k === 's' && a.skins.includes(L.item)) return no('You already own that skin.');
+  a.coins -= price; addCoins(seller, price);
+  r.listings.delete(L.id); offSale(seller, L); giveItem(a, L.k, L.item, bot);
+  markAcct(key, true); markAcct(L.seller, true);
+  const name = itemLabel(L.k, L.item), ik = itemKey(L.k, L.item), n = price.toLocaleString();
+  if (!bot || !sBot) recordSale(ik, price);   // two bots trading with each other never moves the real prices
+  if (!bot && !sBot) brain.sale(ik, price, L.seller, key, now());
+  sales.push({b:a.name, s:seller.name, k:L.k, item:L.item, p:price, at:now()}); if (sales.length > 30) sales.shift();
+  console.log(`Plaza: ${a.name} bought ${name} from ${seller.name} for ${price} coins`);
+  if (sBot) { const b = botOf(L.seller); if (b) b.sold(ik, price, key, !bot); }
+  else if (bot) brain.demand(ik, -0.02);
+  for (const o of clients) {
+    if (o.acct === L.seller) { o.sendAcct(); o.send({t:'feed', m:`🪙 ${a.name} bought your ${name} for ${n} coins!`, c:'#ffd166'}); }
+    else if (o.acct === key) o.sendAcct();
+    else if (o.room === r && !(bot && sBot)) o.send({t:'feed', m:`🪙 ${a.name} bought ${name} for ${n} coins`, c:'#cfd8e3'});
+  }
+  sendListings(r);
+  return {ok:true, msg:`You bought ${name} for ${n} coins!`};
+}
+// ---- offers under the asking price: the seller gets a pop-up and can say yes or no
+const bids = new Map();
+let bidSeq = 0;
+function makeBid(r, L, key, price){
+  const s = [...clients].find(o => o.acct === L.seller && o.room === r), a = partyOf(key);
+  if (!s || s.trade || !a || [...bids.values()].some(b => b.seller === L.seller)) return false;
+  const b = {id:++bidSeq, r, L, key, price, seller:L.seller, ask:L.price};
+  bids.set(b.id, b);
+  setTimeout(() => { if (bids.delete(b.id)) { s.send({t:'bidEnd', id:b.id}); tellBidder(b, false, `${L.sellerName} didn't answer your offer.`); } }, 25000);
+  s.send({t:'bid', id:b.id, from:a.name, bot:isBotKey(key) ? 1 : 0, k:L.k, item:L.item, price, ask:L.price});
+  return true;
+}
+function tellBidder(b, ok, msg){
+  if (isBotKey(b.key)) { const t = botOf(b.key); if (t) t.say(ok ? 'Yes! Thank you! 🤝' : 'No? Fair enough.'); return; }
+  for (const o of clients) if (o.acct === b.key) o.send({t:'plazaMsg', ok, msg});
+}
+function dropBids(key){ for (const b of [...bids.values()]) if (b.seller === key || b.key === key) { bids.delete(b.id); for (const o of clients) if (o.acct === b.seller) o.send({t:'bidEnd', id:b.id}); if (b.seller === key) tellBidder(b, false, 'The seller left.'); } }
+function answerBid(c, m){
+  const b = bids.get(+m.id); if (!b || b.seller !== c.acct) return c.send({t:'plazaMsg', ok:false, msg:'That offer ran out.'});
+  bids.delete(b.id);
+  if (!m.ok) return tellBidder(b, false, `${b.L.sellerName} said no to your offer.`);
+  const r = b.r.listings.get(b.L.id) === b.L ? buyItem(b.r, b.key, b.L, b.price) : {ok:false, msg:'That item is gone.'};
+  if (!r.ok) { c.send({t:'plazaMsg', ok:false, msg:'The deal fell through: they can\'t buy it any more.'}); return tellBidder(b, false, r.msg); }
+  tellBidder(b, true, r.msg);
 }
 function handlePlaza(c, a, m){
   const r = c.room, t = c.tank, reply = (ok, text) => c.send({t:'plazaMsg', ok, msg:text});
@@ -1276,46 +1465,40 @@ function handlePlaza(c, a, m){
   if (m.t === 'sell') {
     const k = m.k === 't' ? 't' : 's', id = String(m.item || ''), price = Math.floor(+m.price);
     if (!(price >= 1 && price <= 1e9)) return reply(false, 'Pick a price between 1 and 1,000,000,000 coins.');
-    if (k === 's' ? (id === 'sky' || !a.skins.includes(id)) : (!a.tanks.includes(id) || !tradeableTank(id))) return reply(false, "You can't sell that.");
+    if (k === 's' ? (!REF.canTradeSkin(id) || !a.skins.includes(id)) : (!a.tanks.includes(id) || !tradeableTank(id))) return reply(false, "You can't sell that.");
     if ([...r.listings.values()].filter(L => L.seller === c.acct).length >= MAX_LISTINGS) return reply(false, `You can have ${MAX_LISTINGS} items on sale at once.`);
-    // put it on the ground where you stand (nudged so items don't sit on top of each other)
-    let x = t.x, y = t.y;
-    for (let tries = 0; tries < 12 && [...r.listings.values()].some(L => Math.hypot(L.x - x, L.y - y) < 80); tries++) { const an = tries * 2.4; x = t.x + Math.cos(an) * 80 * (1 + tries / 4); y = t.y + Math.sin(an) * 80 * (1 + tries / 4); }
-    const lo = REF.CX - REF.PLAZA_HALF + 40, hi = REF.CX + REF.PLAZA_HALF - 40;
-    x = Math.max(lo, Math.min(hi, x)); y = Math.max(lo, Math.min(hi, y));
-    takeItem(a, k, id);
-    const L = {id:++listingSeq, seller:c.acct, sellerName:a.name, k, item:id, price, x:Math.round(x), y:Math.round(y)};
-    r.listings.set(L.id, L);
-    markAcct(c.acct, true); c.sendAcct();
-    sendListings(r);
+    if (!listItem(r, c.acct, a, k, id, price, t.x, t.y)) return reply(false, "You can't sell that.");
+    c.sendAcct(); sendListings(r);
     return reply(true, 'Your item is on the ground for ' + price.toLocaleString() + ' coins. Walk up to it to take it back.');
   }
   const L = r.listings.get(+m.id);
   if (!L) return reply(false, 'That item is gone (someone bought it, or it was taken back).');
   if (m.t === 'unlist') {
     if (L.seller !== c.acct) return;
-    r.listings.delete(L.id); giveItem(a, L.k, L.item);
-    markAcct(c.acct, true); c.sendAcct(); sendListings(r);
+    takeBack(r, L); c.sendAcct(); sendListings(r);
     return reply(true, 'Item taken back.');
   }
   if (m.t === 'buy') {
-    if (L.seller === c.acct) return reply(false, "That's your own item.");
     if (Math.hypot(t.x - L.x, t.y - L.y) > BUY_RANGE) return reply(false, 'Walk closer to the item.');
-    const seller = db.accounts[L.seller];
-    if (!seller) return reply(false, 'The seller left.');
-    if ((a.coins || 0) < L.price) return reply(false, `You need ${(L.price - (a.coins || 0)).toLocaleString()} more coins.`);
+    const res = buyItem(r, c.acct, L);
+    return reply(res.ok, res.msg);
+  }
+  if (m.t === 'bidMake') {   // offer less than the asking price
+    const price = Math.floor(+m.price);
+    if (L.seller === c.acct || !(price >= 1)) return;
+    if (price >= L.price) return reply(false, `They only ask ${L.price.toLocaleString()}. Just buy it!`);
+    if ((a.coins || 0) < price) return reply(false, "You don't have that many coins.");
     if (L.k === 's' && a.skins.includes(L.item)) return reply(false, 'You already own that skin.');
-    a.coins -= L.price; seller.coins = (seller.coins || 0) + L.price;
-    giveItem(a, L.k, L.item); r.listings.delete(L.id);
-    markAcct(c.acct, true); markAcct(L.seller, true);
-    const name = L.k === 's' ? (REF.SKIN_BY_ID[L.item] || {}).name : (REF.CLASSES[L.item] || {}).name;
-    recordSale(itemKey(L.k, L.item), L.price);
-    console.log(`Plaza: ${a.name} bought ${name} from ${seller.name} for ${L.price} coins`);
-    c.sendAcct();
-    for (const o of clients) if (o.acct === L.seller) { o.sendAcct(); o.send({t:'feed', m:`🪙 ${a.name} bought your ${name} for ${L.price.toLocaleString()} coins!`, c:'#ffd166'}); }
-    for (const o of r.members()) if (o !== c && o.acct !== L.seller) o.send({t:'feed', m:`🪙 ${a.name} bought ${name} for ${L.price.toLocaleString()} coins`, c:'#cfd8e3'});
-    sendListings(r);
-    return reply(true, `You bought ${name} for ${L.price.toLocaleString()} coins!`);
+    if (now() - (c.bidAt || 0) < 1500) return reply(false, 'Give them a second to think.');
+    c.bidAt = now();
+    if (isBotKey(L.seller)) {
+      const b = botOf(L.seller); if (!b) return reply(false, 'The seller left.');
+      const ans = b.bid(c.acct, L, price);
+      if (!ans.ok) return c.send({t:'plazaMsg', ok:false, msg:ans.msg, counter:ans.counter || 0, id:L.id});
+      const res = buyItem(r, c.acct, L, price);
+      return reply(res.ok, res.msg);
+    }
+    return makeBid(r, L, c.acct, price) ? c.send({t:'plazaMsg', ok:true, wait:1, msg:`Offer sent to ${L.sellerName}. Waiting for an answer…`}) : reply(false, `${L.sellerName} is busy right now. Try again in a moment.`);
   }
 }
 // stat caps past 7, bought with coins
@@ -1479,9 +1662,17 @@ function handle(c, m){
     case 'view':   // scroll zoom: how much you see (checked against your tank when sending updates)
       c.viewZ = num(m.z, 0.3, 12) || 1;
       return;
-    case 'sell': case 'buy': case 'unlist':
+    case 'sell': case 'buy': case 'unlist': case 'bidMake':
       return handlePlaza(c, a, m);
-    case 'tradePlayers': case 'tradeAsk': case 'tradeAnswer': case 'tradeOffer': case 'tradeLock': case 'tradeConfirm': case 'tradeCancel':
+    case 'bidAnswer':
+      return answerBid(c, m);
+    case 'market': {   // the price list: what sold lately and how every item is doing
+      const st = {};
+      for (const k in db.rap) { const r = db.rap[k]; if (r && r.rap > 0) st[k] = [r.rap, r.last || 0, r.n || 0]; }
+      const trend = {}; for (const k in brain.know) { const v = Math.round(brain.trend(k) * 100); if (v) trend[k] = v; }
+      return c.send({t:'market', st, trend, sales:sales.slice().reverse()});
+    }
+    case 'tradeBot': case 'tradeHaggle': case 'tradeAccept': case 'tradePlayers': case 'tradeAsk': case 'tradeAnswer': case 'tradeOffer': case 'tradeLock': case 'tradeConfirm': case 'tradeCancel':
       return handleTrade(c, a, m);
     // ---- admin
     case 'dropStats': {
@@ -1787,6 +1978,7 @@ function warnRestart(){
 async function shutdown(){
   if (stopping) return; stopping = true;
   for (const c of clients) if (c.tank && c.tank.alive && c.acct) saveRun(c, true);   // a restart is never your fault: everyone keeps their full level
+  for (const c of clients) if (c.room && c.room.plaza && c.acct) returnListings(c);   // and everything still for sale goes back to its owner
   const t = setTimeout(() => process.exit(0), 8000);
   if (useKv) { const me = serverInfo(); me.seen = 0; me.players = 0; me.arenas = []; await kv(['HSET', P + 'servers', SERVER.id, JSON.stringify(me)]).catch(() => {}); }
   await flushAll();

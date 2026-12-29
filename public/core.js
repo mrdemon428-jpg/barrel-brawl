@@ -62,6 +62,9 @@ const RULE_DEFS = [
   {sec:'BOSSES (made in the Bosses tab)'},
   {key:'maxBosses',   label:'Max bosses alive at once (each arena)', min:0, max:5, step:1, def:1},
   {key:'bossGap',     label:'Seconds between boss spawns',    min:30,   max:1800, step:10, def:240},
+  {sec:'TRADING PLAZA BOTS'},
+  {key:'tradeBots',   label:'Trader bots walking around the Plaza', min:0, max:10, step:1, def:8},
+  {key:'botCoins',    label:'How rich the trader bots are (1 = normal, 500 to 9,000 coins each)', min:0.1, max:50, step:0.1, def:1},
   {sec:'ITEM VALUES (gems · shown in everyone\'s Inventory)'},
   {key:'vCommon',    label:'Common skin value',    min:0, max:100000, step:5,  def:25},
   {key:'vRare',      label:'Rare skin value',      min:0, max:100000, step:5,  def:75},
@@ -281,6 +284,8 @@ let noBots = false;   // private arenas: players only
 let PLAZA = false;
 const PLAZA_HALF = 1700;
 function setPlaza(on){ PLAZA = !!on; }
+// where the trader bots have their stalls: a ring around the middle
+const STALLS = Array.from({length:10}, (_, i) => { const a = -Math.PI / 2 + (i * 3 % 10 + 0.5) * Math.PI / 5; return {x:Math.round(CX + Math.cos(a) * 1180), y:Math.round(CY + Math.sin(a) * 960)}; });
 const plazaBounds = () => PLAZA ? [CX - PLAZA_HALF, CX + PLAZA_HALF] : [0, WORLD];
 // ======================================================================
 //  MAZE MODE: a huge map full of walls. Blue team (left half) vs red team (right half), an open zone in the middle.
@@ -1813,6 +1818,7 @@ const RARITY = {
   legendary:{name:'LEGENDARY', color:'#ffb42e', refund:100, rank:3},
   mythic:   {name:'MYTHIC',    color:'#ff4f7a', refund:250, rank:4},
   special:  {name:'SPECIAL',   color:'#3ddc6f', refund:250, rank:5},   // never in crates: admin gifts, quests and trades only
+  admin:    {name:'ADMIN',     color:'#ff3b3b', refund:0,   rank:6},   // only the admin can hand it out, and it can't be traded or sold
 };
 const SKINS = [
   {id:'sky',       name:'Sky',           rarity:'common',    base:'#2ea8e6'},
@@ -1821,25 +1827,55 @@ const SKINS = [
   {id:'lilac',     name:'Lilac',         rarity:'common',    base:'#b58cf5'},
   {id:'bubblegum', name:'Bubblegum',     rarity:'common',    base:'#ff7eb6'},
   {id:'slate',     name:'Slate',         rarity:'common',    base:'#7d8a99'},
+  {id:'coral',     name:'Coral',         rarity:'common',    base:'#ff6f61'},
+  {id:'lime',      name:'Lime',          rarity:'common',    base:'#a6e22e'},
+  {id:'midnight',  name:'Midnight',      rarity:'common',    base:'#2b3a67'},
   {id:'stripes',   name:'Ocean Stripes', rarity:'rare',      base:'#2a8fd6', art:['stripes', '#2a8fd6', '#8fd3fa']},
   {id:'dots',      name:'Lemon Dots',    rarity:'rare',      base:'#f5c518', art:['dots', '#f5c518', '#fff6c2']},
   {id:'camo',      name:'Jungle Camo',   rarity:'rare',      base:'#6c8f4a', art:['camo']},
   {id:'cherry',    name:'Cherry Swirl',  rarity:'rare',      base:'#e8455d', art:['swirl', '#e8455d', '#ffc1cc']},
   {id:'checker',   name:'Racer',         rarity:'rare',      base:'#55595f', art:['checker'], outline:'#2b2f36'},
+  {id:'tiger',     name:'Tiger',         rarity:'rare',      base:'#ff9a2e', art:['tiger'], outline:'#7a3d08'},
+  {id:'zebra',     name:'Zebra',         rarity:'rare',      base:'#f4f4f4', art:['zebra'], outline:'#26282c'},
+  {id:'watermelon',name:'Watermelon',    rarity:'rare',      base:'#ff5a6e', art:['watermelon'], outline:'#1f7a35'},
+  {id:'honeycomb', name:'Honeycomb',     rarity:'rare',      base:'#ffc02e', art:['honeycomb'], outline:'#8a5a05'},
+  {id:'basketball',name:'Basketball',    rarity:'rare',      base:'#f08030', art:['basketball'], outline:'#3a1c08'},
+  {id:'ladybug',   name:'Ladybug',       rarity:'rare',      base:'#e8303a', art:['ladybug'], outline:'#33090c'},
   {id:'galaxy',    name:'Galaxy',        rarity:'epic',      base:'#5b3fc4', art:['galaxy'], outline:'#1d1240'},
   {id:'lava',      name:'Lava',          rarity:'epic',      base:'#ff6a2a', art:['lava'], outline:'#6e1410'},
   {id:'frost',     name:'Frost',         rarity:'epic',      base:'#6cc8f5', art:['frost'], outline:'#3a86b5'},
   {id:'toxic',     name:'Toxic',         rarity:'epic',      base:'#6ad13a', art:['toxic'], outline:'#2f7015'},
+  {id:'donut',     name:'Donut',         rarity:'epic',      base:'#ff8ac6', art:['donut'], outline:'#8a5228'},
+  {id:'pizza',     name:'Pizza',         rarity:'epic',      base:'#ffcf5a', art:['pizza'], outline:'#9a5418'},
+  {id:'cookie',    name:'Gingerbread',   rarity:'epic',      base:'#c98a4b', art:['cookie'], outline:'#6b401b', upright:true},
+  {id:'slime',     name:'Slime',         rarity:'epic',      base:'#62e06a', art:['slime'], outline:'#1f7a2c', upright:true},
+  {id:'circuit',   name:'Circuit',       rarity:'epic',      base:'#0f5b46', art:['circuit'], outline:'#062b21'},
+  {id:'ocean',     name:'Deep Sea',      rarity:'epic',      base:'#1c7fc4', art:['ocean'], outline:'#0a3a63', upright:true},
+  {id:'storm',     name:'Thunderstorm',  rarity:'epic',      base:'#4a5573', art:['storm'], outline:'#1c2233', upright:true},
+  {id:'casino',    name:'Casino Chip',   rarity:'epic',      base:'#d02b3f', art:['casino'], outline:'#5e0c18'},
   {id:'rainbow',   name:'Rainbow',       rarity:'legendary', base:'#ff6a8a', art:['rainbow'], outline:'#4a4e55'},
   {id:'gold',      name:'Golden',        rarity:'legendary', base:'#e8b830', art:['gold'], outline:'#8a5f08'},
   {id:'neon',      name:'Neon',          rarity:'legendary', base:'#22e0ff', art:['neon'], outline:'#22e0ff'},
+  {id:'matrix',    name:'Hacker',        rarity:'legendary', base:'#0b2b14', art:['matrix'], outline:'#22ff66', upright:true},
+  {id:'diamond',   name:'Diamond',       rarity:'legendary', base:'#9fe8ff', art:['diamond'], outline:'#2f86ad'},
+  {id:'dragoneye', name:'Dragon Eye',    rarity:'legendary', base:'#ff9a1f', art:['dragoneye'], outline:'#4a0f05'},
+  {id:'aurora',    name:'Aurora',        rarity:'legendary', base:'#1a9c8a', art:['aurora'], outline:'#0b2147', upright:true},
+  {id:'plasma',    name:'Plasma Ball',   rarity:'legendary', base:'#7a2cff', art:['plasma'], outline:'#2b0a66'},
+  {id:'phoenix',   name:'Phoenix',       rarity:'legendary', base:'#ff5a1f', art:['phoenix'], outline:'#7a1405', aura:'fire'},
   {id:'void',      name:'Void',          rarity:'mythic',    base:'#9b4dff', art:['void'], outline:'#6a1fd6'},
   {id:'prism',     name:'Prism',         rarity:'mythic',    base:'#ff4fd8', art:['prism'], outline:'#4a4e55'},
+  {id:'blackhole', name:'Black Hole',    rarity:'mythic',    base:'#1a0f2e', art:['blackhole'], outline:'#ff9a3d', aura:'disk'},
+  {id:'supernova', name:'Supernova',     rarity:'mythic',    base:'#ffb347', art:['supernova'], outline:'#ff3d7f', aura:'rays'},
+  {id:'glitch',    name:'Glitch',        rarity:'mythic',    base:'#20e3d2', art:['glitch'], outline:'#ff2e63', upright:true},
+  {id:'hologram',  name:'Hologram',      rarity:'mythic',    base:'#6fe7ff', art:['hologram'], outline:'#b9f6ff', upright:true, aura:'ring'},
+  {id:'newyear',   name:'New Year 2027', rarity:'special',   base:'#14204a', art:['newyear'], outline:'#ffd85a', upright:true},
+  {id:'admin',     name:'Admin',         rarity:'admin',     base:'#b3131f', art:['admin'], outline:'#ffcf3a', upright:true, aura:'admin', noTrade:true},
   {id:'reindeer',  name:'Reindeer',      rarity:'special',   base:'#d8432f', art:['reindeer'], outline:'#7d1d12', upright:true},
 ];
 const SKIN_BY_ID = {};
 // what things are worth (Inventory): skins by rarity (World Rules), tanks = their Lab value or shop price
 const RARITY_RULE = {common:'vCommon', rare:'vRare', epic:'vEpic', legendary:'vLegendary', mythic:'vMythic', special:'vMythic'};
+const canTradeSkin = id => { const s = SKIN_BY_ID[id]; return !!s && id !== 'sky' && !s.noTrade; };
 const skinValue = id => { const s = SKIN_BY_ID[id]; return !s || id === 'sky' ? 0 : RULES[RARITY_RULE[s.rarity]] || 0; };
 // tank value: the Lab value if set, else the shop price, else worked out from how rare its drop is (1% drop = 5,000 gems)
 const tankValue = k => { const c = CLASSES[k]; if (!c) return 0; if (c.value) return c.value; if (c.shop) return c.shop.price; if (c.drop) return Math.min(1e6, Math.round(5000 / c.drop.chance / 5) * 5); return c.locked ? 0 : 100 + (c.tier || 1) * 10; };
@@ -2087,7 +2123,7 @@ function coreApi(){
     update, moveStep, initWorld, resetWorld, newTank, placeTank, setClass, refreshTank, addStat, freePoints, availableUpgrades, canUseClass,
     lvlScore, levelFor, viewRange, applyRules, cleanRules, setCustom, cleanCustom, publicCustom, rollCrate, pointsAt, effLvl,
     BOSSES, makeBoss, makeHunter, sourceName, compileFood, capCost, capOf, maxZoomOut, STAT_CAP_MAX, ZOOM_IN_MAX, setPlaza, get plaza(){ return PLAZA; }, botQueueLen:() => botQueue.length, PLAZA_HALF, CX, CY, setMaze, setMazeHumans, get maze(){ return MAZE; }, baseAt, baseRect, MAZE_TEAM, TEAM_COL, TEAM_NAME, looksSniper, inWall,
-    skinValue, tankValue, get CUSTOM(){ return CUSTOM; }, hasFlame, energyMax, flameEnergy, PARENT, raygunEntry, castBeam, SOLIDS, inSolid,
+    skinValue, tankValue, canTradeSkin, STALLS, get CUSTOM(){ return CUSTOM; }, hasFlame, energyMax, flameEnergy, PARENT, raygunEntry, castBeam, SOLIDS, inSolid,
   };
 }
 

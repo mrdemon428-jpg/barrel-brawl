@@ -231,6 +231,36 @@
   .trActs button{margin:0;font-size:18px}
   .trActs button.gold{background:#f5b342}
   .trActs button:disabled{opacity:.55;cursor:default}
+  .tBot{display:flex;align-items:center;gap:12px;margin-top:6px;text-align:left}
+  .tBot canvas{flex:none;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.35),transparent 70%)}
+  .tSay{position:relative;flex:1;background:#fff;color:#2c3440;text-shadow:none;border:3px solid var(--ol);border-radius:14px;padding:10px 14px;font-size:16px;font-weight:800;min-height:24px}
+  .tSay::before{content:'';position:absolute;left:-11px;top:50%;margin-top:-8px;border:8px solid transparent;border-right-color:var(--ol);border-left:0}
+  .trPanel .tHag{width:auto;margin:0;font-size:15px;padding:8px 12px;background:#9b5cff;flex:none}
+  .tHag small{display:block;font-size:10px;opacity:.85}
+  .tWish{margin-top:8px;font-size:13px;color:#fff;text-align:left;background:rgba(155,92,255,.35);border-radius:8px;padding:5px 10px;text-shadow:none}
+  .tSum{float:right;background:rgba(0,0,0,.35);border-radius:10px;padding:1px 9px;font-size:14px;color:#ffe08a}
+  .tPile{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px;margin-top:8px;max-height:min(250px,32vh);overflow:auto;padding:2px}
+  .tCard{position:relative;background:rgba(255,255,255,.07);border:2px solid transparent;box-shadow:inset 0 3px 0 var(--rc);border-radius:9px;padding:7px 3px 4px;text-align:center;font-weight:800;user-select:none}
+  .tCard.click{cursor:pointer}.tCard.click:hover{background:rgba(255,255,255,.16)}
+  .tCard.on{border-color:#ffd85a;background:rgba(255,216,90,.24)}
+  .tNm{font-size:11px;line-height:1.1}.tPr{font-size:11px;color:#ffe08a;margin-top:2px}
+  .tStar{position:absolute;top:3px;left:5px;color:#ffd85a;font-size:15px}.tNum{position:absolute;top:4px;right:4px;background:#ffb347;color:#2c3440;border-radius:6px;font-size:10px;padding:0 4px}
+  .tMeter{position:relative;height:22px;margin-top:12px;border-radius:11px;border:3px solid var(--ol);background:linear-gradient(90deg,#e8505a 0%,#f0b23e 36%,#6fd36a 48%,#3fbf6a 100%);font-size:13px;font-weight:900;color:#fff;text-align:center;line-height:22px}
+  .tMeter i{position:absolute;top:-6px;width:8px;height:34px;margin-left:-4px;background:#fff;border:2px solid var(--ol);border-radius:5px;box-sizing:border-box}
+  .tMeter span{position:relative;text-shadow:0 1px 2px #000,0 0 4px #000}
+  @media (max-width:640px){ .trCols{grid-template-columns:1fr} .tPile{max-height:170px} .tBot{flex-wrap:wrap;gap:8px} .tBot canvas{width:52px!important;height:52px!important} .tSay{font-size:14px;padding:8px 11px;min-width:0;flex:1 1 70%;box-sizing:border-box;max-width:calc(100% - 62px)} .trPanel .tHag{width:100%;padding:5px} .tHag small{display:inline;margin-left:6px} .pzBid{flex-wrap:wrap} .mkTabs button{font-size:11px} }
+  .mkRow{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.06);border-left:4px solid var(--rc,#ffb347);border-radius:9px;padding:5px 10px;margin-top:6px;text-align:left}
+  .mkRow canvas{flex:none}.mkRow .g{flex:1;min-width:0}.mkRow b{display:block;font-size:15px}.mkRow small{font-size:12px;opacity:.8;display:block}
+  .mkRow .p{font-size:16px;font-weight:900;color:#ffe08a;white-space:nowrap;text-align:right}
+  .mkRow button{width:auto;margin:0;font-size:14px;padding:6px 11px;flex:none}
+  .up{color:#7dff8a}.dn{color:#ff8f8f}
+  .mkTabs{display:flex;gap:6px;margin-top:8px}.mkTabs button{margin:0;font-size:14px;padding:7px 4px;background:#55595f}.mkTabs button.on{background:#c9a35a}
+  .pzBid{display:flex;gap:8px;align-items:center;margin-top:10px;font-weight:900;font-size:14px}
+  .pzBid input{width:120px;font-size:17px;padding:5px 8px;border:3px solid var(--ol);border-radius:6px;font-family:inherit;font-weight:900}
+  .pzBid button{width:auto;margin:0;font-size:15px;padding:7px 12px;background:#9b5cff}
+  .tradeToast.bidToast{top:auto;bottom:130px;border-color:#ffd166}
+  #tradePanel{background:rgba(32,38,48,.86);z-index:82}
+  .bidToast .bi{display:flex;align-items:center;justify-content:center;gap:12px}
   .tradeToast{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:50;background:rgba(44,52,64,.96);border:4px solid var(--ol);border-radius:12px;padding:12px 16px;color:#fff;font-weight:900;font-size:18px;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.35);width:min(420px,92vw);box-sizing:border-box}
   .ttBtns{display:flex;gap:10px}
   .ttBtns button{margin-top:10px;font-size:16px;padding:8px}
@@ -564,7 +594,7 @@
       </div>
     </div>
     <button id="shopBtn" class="shopBtn"><span class="shine"></span><span class="gemIco"></span> SKINS SHOP <small>Open crates · unlock skins</small></button>
-    <button id="plazaBtn" class="shopBtn plazaBtn"><span class="shine"></span>🏪 TRADING PLAZA <small>No fighting · sell items on the ground · buy with coins · up to 100 players</small></button>
+    <button id="plazaBtn" class="shopBtn plazaBtn"><span class="shine"></span>🏪 TRADING PLAZA <small>No fighting · deal with smart trader bots · buy and sell with coins · up to 100 players</small></button>
     <button id="mazeBtn" class="shopBtn mazeBtn"><span class="shine"></span>🧱 MAZE · 20 v 20 <small>Blue vs Red in a huge maze · bots fill empty seats · your levels come with you</small></button>
     <button id="invBtn" class="shopBtn invBtn"><span class="shine"></span>🎒 INVENTORY <small id="invNote">Your skins, tanks and gems · total value</small></button>
     <button id="tankShopBtn" class="shopBtn tankShopBtn"><span class="shine"></span>🛒 TANK SHOP <small>Buy special tanks with gems · see the tanks you own</small></button>
@@ -573,7 +603,7 @@
     <button id="questsBtn" class="srvBtn questsBtn" type="button">🏆 QUESTS <small id="questsNote">Finish quests for gems, coins, tanks and skins</small></button>
     <button id="setBtn" class="srvBtn setsBtn" type="button">⚙ SETTINGS <small>Graphics, FPS, sound and music</small></button>
     <button id="capsBtn" class="srvBtn capsBtn" type="button">💪 STAT CAPS <small id="capsNote">Push stats past 7 with coins</small></button>
-    <button id="tradeBtn" class="srvBtn trBtn" type="button">🤝 TRADE <small id="tradeNote">Swap gems, skins and tanks with players on this server</small></button>
+    <button id="tradeBtn" class="srvBtn trBtn" type="button">🤝 TRADE <small id="tradeNote">Swap coins, gems, skins and tanks with players on this server</small></button>
     <label class="chk"><input id="sandboxChk" type="checkbox"> Sandbox mode (offline practice vs bots, press <b>&nbsp;K&nbsp;</b> to level up, no gems)</label>
     <div id="onlineNote" class="acct"></div>
     <div id="runBox" class="runBox hidden"><b>Saved run:</b> <span id="runInfo"></span></div>
@@ -629,14 +659,13 @@
 <div id="invPanel" class="overlay hidden">
   <div class="panel srvPanel invPanel">
     <h2>INVENTORY</h2>
-    <div class="sub">Everything you own · what it's worth · what you can trade</div>
+    <div class="sub">Tanks that can't be traded are in Tank Shop → My Tanks</div>
     <div class="invHero">
       <div class="invTotal"><span class="shine"></span><span class="l">TOTAL VALUE (COINS)</span><b><span>🪙</span><span id="invTotal">0</span></b><small id="invTotalSub"></small></div>
       <div id="invStats" class="invStats"></div>
     </div>
     <div class="invBar">
       <div class="tabs"><button id="invTabAll" class="tab on" type="button">ALL</button><button id="invTabSkins" class="tab" type="button">SKINS</button><button id="invTabTanks" class="tab" type="button">TANKS</button></div>
-      <label><input id="invTradeOnly" type="checkbox"> Tradeable only</label>
       <select id="invSort"><option value="value">Sort: value</option><option value="rarity">Sort: rarity</option><option value="name">Sort: name</option></select>
     </div>
     <div id="invGrid" class="invGrid"></div>
@@ -682,14 +711,15 @@
 
 <div id="tradePanel" class="overlay hidden">
   <div class="panel srvPanel trPanel">
-    <h2>TRADE</h2>
-    <div class="sub">Swap gems, skins and tanks · with players on this server</div>
+    <h2 id="trTitle">TRADE</h2>
+    <div id="trSub" class="sub">Swap coins, gems, skins and tanks · with players on this server</div>
     <div id="trMsg" class="frMsg"></div>
     <div id="trBody"></div>
     <div class="btns"><button id="trClose" class="alt">BACK</button></div>
   </div>
 </div>
 <div id="tradeToast" class="tradeToast hidden"><div id="ttText"></div><div class="ttBtns"><button id="ttYes" type="button">ACCEPT</button><button id="ttNo" class="alt" type="button">DECLINE</button></div></div>
+<div id="bidToast" class="tradeToast bidToast hidden"><div id="bidBody" class="bi"></div><div class="ttBtns"><button id="bidYes" type="button">SELL IT</button><button id="bidNo" class="alt" type="button">NO THANKS</button></div></div>
 <button id="admBtn" class="admBtn hidden" type="button" title="Admin panel (gifts)">🛠️</button>
 <div id="admPanel" class="admPanel hidden">
   <div id="admHead" class="admHead"><span>🛠️ Admin gifts</span><button id="admClose" type="button">✕</button></div>
@@ -955,6 +985,8 @@ function drawTankShape(g, x, y, r, ang, cn, color, kick, lw, flash, alpha, hi, s
   g.translate(x, y); g.rotate(ang);
   if (alpha !== undefined) g.globalAlpha *= alpha;
   g.lineWidth = lw; g.lineJoin = 'round';
+  const aura = skin && skin.aura;
+  if (aura && AURA[aura]) { g.save(); g.rotate(-ang); AURA[aura](g, r, performance.now() / 1000); g.restore(); }
   if (c.acc && c.acc.length) drawAccessories(g, c.acc, r, 'under', lw);
   g.lineWidth = lw;
   for (let i = 0; i < c.barrels.length; i++) {
@@ -973,6 +1005,7 @@ function drawTankShape(g, x, y, r, ang, cn, color, kick, lw, flash, alpha, hi, s
     g.fillStyle = col; g.fill(); g.strokeStyle = dark(col); g.stroke();
   }
   if (c.acc && c.acc.length) drawAccessories(g, c.acc, r, 'top', lw);
+  if (aura && WORN[aura]) { g.save(); g.rotate(-ang); WORN[aura](g, r, performance.now() / 1000); g.restore(); }
   if (flash > 0) { g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fillStyle = `rgba(255,255,255,${flash * 0.5})`; g.fill(); }
   g.restore();
 }
@@ -1149,6 +1182,60 @@ const SK = {
     for (const s of [-1, 1]) { fillCircle(g, s * r * 0.16, -r * 0.06, r * 0.085, '#20160f'); fillCircle(g, s * r * 0.16 + r * 0.025, -r * 0.09, r * 0.03, '#fff'); }
     fillCircle(g, 0, r * 0.27, r * 0.14, '#ff2b2b'); fillCircle(g, -r * 0.045, r * 0.225, r * 0.04, 'rgba(255,255,255,.8)');
   },
+  // ---- the big skin update (no shadowBlur in here: it is slow when lots of tanks are on screen)
+  tiger:(g, r) => { const gr = g.createRadialGradient(0, 0, 0, 0, 0, r); gr.addColorStop(0, '#ffc061'); gr.addColorStop(1, '#f58a1c'); g.fillStyle = gr; g.fillRect(-r, -r, 2 * r, 2 * r);
+    g.fillStyle = '#2a1a10'; for (const s of [-1, 1]) for (let i = 0; i < 5; i++) { const x = (-0.72 + i * 0.36) * r, w = r * 0.1; g.beginPath(); g.moveTo(x - w, s * r); g.quadraticCurveTo(x - w * 0.4, s * r * 0.6, x + w * 1.6, s * r * (0.2 + (i % 2) * 0.14)); g.quadraticCurveTo(x + w * 1.4, s * r * 0.65, x + w, s * r); g.fill(); } },
+  zebra:(g, r) => { g.fillStyle = '#26282c'; for (let i = -3; i <= 3; i++) { const x = i * r * 0.34; g.beginPath(); g.moveTo(x - r * 0.1, -r); g.bezierCurveTo(x + r * 0.22, -r * 0.4, x - r * 0.3, r * 0.3, x + r * 0.02, r); g.lineTo(x + r * 0.16, r); g.bezierCurveTo(x - r * 0.1, r * 0.3, x + r * 0.38, -r * 0.4, x + r * 0.06, -r); g.fill(); } },
+  watermelon:(g, r) => { fillCircle(g, 0, 0, r, '#2f9e4a'); g.strokeStyle = '#1d6e30'; g.lineWidth = r * 0.12; for (let k = 0; k < 12; k++) { const a = k * TAU / 12; g.beginPath(); g.moveTo(Math.cos(a) * r * 0.8, Math.sin(a) * r * 0.8); g.lineTo(Math.cos(a) * r, Math.sin(a) * r); g.stroke(); }
+    fillCircle(g, 0, 0, r * 0.82, '#e9ffd9'); fillCircle(g, 0, 0, r * 0.74, '#ff5468'); fillCircle(g, 0, 0, r * 0.4, '#ff7485'); g.fillStyle = '#2b1510'; for (let k = 0; k < 9; k++) { const a = k * 2.4, d = r * (0.2 + (k % 3) * 0.17); g.beginPath(); g.ellipse(Math.cos(a) * d, Math.sin(a) * d, r * 0.07, r * 0.04, a, 0, TAU); g.fill(); } },
+  honeycomb:(g, r, t) => { g.fillStyle = '#b06a08'; g.fillRect(-r, -r, 2 * r, 2 * r); const s = r * 0.3, w = s * 1.732; for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) { const x = i * w + (j & 1 ? w / 2 : 0), y = j * s * 1.5, p = 0.5 + 0.5 * Math.sin(t * 1.6 + i * 1.7 + j * 2.3); polyAt(g, x, y, 6, s * 0.88, Math.PI / 6); g.fillStyle = 'hsl(' + (40 + p * 6) + ',100%,' + (54 + p * 14) + '%)'; g.fill(); } },
+  basketball:(g, r) => { const gr = g.createRadialGradient(-r * 0.3, -r * 0.3, 0, 0, 0, r); gr.addColorStop(0, '#ffa659'); gr.addColorStop(1, '#d9661a'); g.fillStyle = gr; g.fillRect(-r, -r, 2 * r, 2 * r); g.strokeStyle = '#3a1c08'; g.lineWidth = r * 0.09; g.beginPath(); g.moveTo(-r, 0); g.lineTo(r, 0); g.moveTo(0, -r); g.lineTo(0, r); g.moveTo(-r * 0.72, -r); g.quadraticCurveTo(-r * 0.05, 0, -r * 0.72, r); g.moveTo(r * 0.72, -r); g.quadraticCurveTo(r * 0.05, 0, r * 0.72, r); g.stroke(); },
+  ladybug:(g, r) => { g.fillStyle = '#e8303a'; g.fillRect(-r, -r, 2 * r, 2 * r); g.fillStyle = '#1d1618'; g.fillRect(r * 0.5, -r, r, 2 * r); g.fillRect(-r, -r * 0.04, r * 1.6, r * 0.08); for (const [x, y, s] of [[-.55, .36, .17], [-.1, .56, .15], [.18, .24, .13], [-.55, -.36, .17], [-.1, -.56, .15], [.18, -.24, .13]]) fillCircle(g, x * r, y * r, s * r, '#1d1618'); for (const s of [-1, 1]) fillCircle(g, r * 0.7, s * r * 0.36, r * 0.12, '#fff'); },
+  donut:(g, r, t) => { fillCircle(g, 0, 0, r, '#d99a55'); g.beginPath(); for (let k = 0; k <= 40; k++) { const a = k / 40 * TAU, d = r * (0.84 + 0.05 * Math.sin(a * 7)); k ? g.lineTo(Math.cos(a) * d, Math.sin(a) * d) : g.moveTo(d, 0); } g.fillStyle = '#ff8ac6'; g.fill(); g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = r * 0.07; g.lineCap = 'round'; g.beginPath(); g.arc(0, 0, r * 0.66, 3.6, 4.6); g.stroke();
+    const C2 = ['#fff27a', '#7ae0ff', '#ffffff', '#9dff8a', '#c08aff']; g.lineWidth = r * 0.08; for (let k = 0; k < 15; k++) { const a = k * 2.399 + 0.2, d = r * (0.42 + (k * 0.37 % 1) * 0.32); g.strokeStyle = C2[k % 5]; g.beginPath(); g.moveTo(Math.cos(a) * d, Math.sin(a) * d); g.lineTo(Math.cos(a) * d + Math.cos(k * 1.7) * r * 0.1, Math.sin(a) * d + Math.sin(k * 1.7) * r * 0.1); g.stroke(); } fillCircle(g, 0, 0, r * 0.27, '#8a5228'); fillCircle(g, 0, 0, r * 0.21, '#4b2c14'); },
+  pizza:(g, r) => { fillCircle(g, 0, 0, r, '#d58a3a'); fillCircle(g, 0, 0, r * 0.84, '#d8341f'); fillCircle(g, 0, 0, r * 0.79, '#ffd25e'); for (const [x, y] of [[.38, .1], [-.1, .45], [-.45, -.05], [0, -.42], [.42, -.4], [-.42, .46]]) { fillCircle(g, x * r, y * r, r * 0.17, '#b8261a'); fillCircle(g, x * r, y * r, r * 0.13, '#dd4a35'); } g.fillStyle = '#3f8f35'; for (let k = 0; k < 7; k++) { const a = k * 2.5 + 0.7, d = r * (0.2 + k * 0.08); g.beginPath(); g.ellipse(Math.cos(a) * d, Math.sin(a) * d, r * 0.08, r * 0.035, a * 2, 0, TAU); g.fill(); } g.strokeStyle = 'rgba(140,70,20,.6)'; g.lineWidth = r * 0.035; g.beginPath(); for (let k = 0; k < 4; k++) { const a = k * Math.PI / 4; g.moveTo(-Math.cos(a) * r, -Math.sin(a) * r); g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.stroke(); },
+  cookie:(g, r) => { const gr = g.createRadialGradient(0, -r * 0.2, 0, 0, 0, r); gr.addColorStop(0, '#dda160'); gr.addColorStop(1, '#b8783a'); g.fillStyle = gr; g.fillRect(-r, -r, 2 * r, 2 * r); g.strokeStyle = '#fff'; g.lineWidth = r * 0.08; g.lineCap = g.lineJoin = 'round'; g.beginPath(); for (let k = 0; k <= 48; k++) { const a = k / 48 * TAU, d = r * (0.8 + 0.055 * Math.sin(a * 12)); k ? g.lineTo(Math.cos(a) * d, Math.sin(a) * d) : g.moveTo(d, 0); } g.stroke();
+    for (const s of [-1, 1]) { fillCircle(g, s * r * 0.27, -r * 0.16, r * 0.1, '#3a2010'); fillCircle(g, s * r * 0.45, r * 0.12, r * 0.09, 'rgba(255,110,120,.65)'); } g.beginPath(); g.arc(0, r * 0.08, r * 0.28, 0.35, Math.PI - 0.35); g.stroke(); fillCircle(g, 0, r * 0.02, r * 0.07, '#e2434b'); },
+  slime:(g, r, t) => { const gr = g.createLinearGradient(0, -r, 0, r); gr.addColorStop(0, '#a6ff9a'); gr.addColorStop(1, '#2fae44'); g.fillStyle = gr; g.fillRect(-r, -r, 2 * r, 2 * r); g.fillStyle = 'rgba(255,255,255,.28)'; g.beginPath(); g.moveTo(-r, -r); for (let k = 0; k <= 12; k++) g.lineTo(-r + k * r / 6, -r * 0.52 + Math.sin(k * 1.3 + t * 2) * r * 0.13); g.lineTo(r, -r); g.fill();
+    for (let i = 0; i < 5; i++) { const p = (t * 0.25 + i * 0.21) % 1; fillCircle(g, Math.sin(i * 5) * r * 0.7, r * (1 - p * 1.6), r * 0.06, 'rgba(230,255,220,' + 0.7 * (1 - p) + ')'); } const b = Math.sin(t * 0.9) > 0.97 ? 0.15 : 1; for (const s of [-1, 1]) { g.fillStyle = '#143d1b'; g.beginPath(); g.ellipse(s * r * 0.28, -r * 0.05, r * 0.11, r * 0.16 * b, 0, 0, TAU); g.fill(); if (b === 1) fillCircle(g, s * r * 0.28 + r * 0.03, -r * 0.11, r * 0.045, '#fff'); } g.strokeStyle = '#143d1b'; g.lineWidth = r * 0.07; g.lineCap = 'round'; g.beginPath(); g.arc(0, r * 0.14, r * 0.2, 0.3, Math.PI - 0.3); g.stroke(); },
+  circuit:(g, r, t) => { g.fillStyle = '#0f5b46'; g.fillRect(-r, -r, 2 * r, 2 * r); const L = [[[-1, -.5], [-.4, -.5], [-.4, 0], [0, 0]], [[1, -.3], [.5, -.3], [.3, -.1], [0, -.1]], [[-.6, 1], [-.6, .4], [-.2, .4], [-.2, 0]], [[.2, 1], [.2, .5], [.6, .2], [1, .2]], [[.1, -1], [.1, -.5], [-.1, -.3], [-.1, 0]]]; g.lineJoin = 'round'; g.strokeStyle = '#2fc48d'; g.lineWidth = r * 0.06; g.beginPath(); for (const p of L) p.forEach(([x, y], i) => i ? g.lineTo(x * r, y * r) : g.moveTo(x * r, y * r)); g.stroke();
+    L.forEach((p, i) => { const q = ((t * 0.7 + i * 0.23) % 1) * 3, k = Math.floor(q), f = q - k, a = p[k], b = p[k + 1]; fillCircle(g, (a[0] + (b[0] - a[0]) * f) * r, (a[1] + (b[1] - a[1]) * f) * r, r * 0.075, '#eaff7a'); }); g.fillStyle = '#10231d'; g.fillRect(-r * 0.26, -r * 0.26, r * 0.52, r * 0.52); g.strokeStyle = '#c9d6d0'; g.lineWidth = r * 0.04; g.strokeRect(-r * 0.26, -r * 0.26, r * 0.52, r * 0.52); fillCircle(g, 0, 0, r * 0.09, Math.sin(t * 5) > 0 ? '#ff5a5a' : '#7a2020'); },
+  ocean:(g, r, t) => { const gr = g.createLinearGradient(0, -r, 0, r); gr.addColorStop(0, '#5fd4ff'); gr.addColorStop(0.5, '#1c7fc4'); gr.addColorStop(1, '#0a2f66'); g.fillStyle = gr; g.fillRect(-r, -r, 2 * r, 2 * r); for (let j = 0; j < 3; j++) { g.fillStyle = 'rgba(255,255,255,' + (0.2 - j * 0.05) + ')'; g.beginPath(); g.moveTo(-r, -r); for (let k = 0; k <= 14; k++) g.lineTo(-r + k * r / 7, r * (-0.62 + j * 0.2) + Math.sin(k * 0.9 + t * (2 - j * 0.5) + j) * r * 0.07); g.lineTo(r, -r); g.fill(); }
+    for (let i = 0; i < 3; i++) { const d = i % 2 ? -1 : 1, x = ((t * (0.25 + i * 0.07) + i * 0.4) % 1.4 - 0.7) * 2 * r * d, y = r * (0.02 + i * 0.27) + Math.sin(t * 3 + i) * r * 0.04; g.fillStyle = ['#ffb02e', '#ff6f91', '#ffe45e'][i]; g.beginPath(); g.ellipse(x, y, r * 0.15, r * 0.09, 0, 0, TAU); g.fill(); g.beginPath(); g.moveTo(x - d * r * 0.12, y); g.lineTo(x - d * r * 0.26, y - r * 0.09); g.lineTo(x - d * r * 0.26, y + r * 0.09); g.fill(); fillCircle(g, x + d * r * 0.07, y - r * 0.02, r * 0.025, '#102030'); } },
+  storm:(g, r, t) => { const fl = (t % 2.6) < 0.14 || ((t % 2.6) > 0.22 && (t % 2.6) < 0.3); g.fillStyle = fl ? '#a9b6dc' : '#3d4763'; g.fillRect(-r, -r, 2 * r, 2 * r); g.strokeStyle = 'rgba(170,205,255,.6)'; g.lineWidth = r * 0.035; g.beginPath(); for (let i = 0; i < 12; i++) { const x = ((i * 0.37 % 1) * 2 - 1) * r, y = ((t * 1.6 + i * 0.29) % 1) * 1.5 * r - r * 0.2; g.moveTo(x, y); g.lineTo(x - r * 0.06, y + r * 0.2); } g.stroke();
+    for (const [x, y, s] of [[-.5, -.42, .34], [0, -.56, .42], [.5, -.42, .34], [-.2, -.3, .3], [.25, -.3, .3]]) fillCircle(g, x * r, y * r, s * r, fl ? '#e8edfb' : '#8e9bbd'); if (fl || (t % 2.6) < 0.5) { g.fillStyle = '#ffe45e'; g.globalAlpha *= fl ? 1 : 0.55; g.beginPath(); g.moveTo(r * 0.12, -r * 0.2); g.lineTo(-r * 0.2, r * 0.3); g.lineTo(0, r * 0.3); g.lineTo(-r * 0.12, r * 0.82); g.lineTo(r * 0.3, r * 0.14); g.lineTo(r * 0.07, r * 0.14); g.lineTo(r * 0.3, -r * 0.2); g.fill(); } },
+  casino:(g, r, t) => { fillCircle(g, 0, 0, r, '#d02b3f'); g.fillStyle = '#fff'; for (let k = 0; k < 8; k++) { g.beginPath(); g.arc(0, 0, r, k * TAU / 8 - 0.16, k * TAU / 8 + 0.16); g.arc(0, 0, r * 0.72, k * TAU / 8 + 0.16, k * TAU / 8 - 0.16, true); g.fill(); } fillCircle(g, 0, 0, r * 0.64, '#fff'); fillCircle(g, 0, 0, r * 0.57, '#9c1a2b'); g.rotate(t * 0.8); g.fillStyle = '#ffd85a'; g.beginPath(); for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5 - Math.PI / 2, d = r * (k % 2 ? 0.17 : 0.42); k ? g.lineTo(Math.cos(a) * d, Math.sin(a) * d) : g.moveTo(Math.cos(a) * d, Math.sin(a) * d); } g.fill(); },
+  matrix:(g, r, t) => { g.fillStyle = '#04140a'; g.fillRect(-r, -r, 2 * r, 2 * r); const s = r * 0.24; g.font = 'bold ' + s + 'px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; for (let i = -4; i <= 4; i++) { const q = i + 4, sp = 0.5 + (q * 0.37 % 0.5), hd = Math.floor(((t * sp + q * 0.618) % 1) * 12); for (let j = 0; j < 9; j++) { const d = (hd - j + 12) % 12; if (d > 6) continue; g.fillStyle = d ? 'rgba(60,255,120,' + (1 - d / 7) + ')' : '#e8ffee'; g.fillText('01<>$#7E'[(i * 5 + j * 3 + Math.floor(t * 4 + i)) & 7], i * s, -r + (j + 0.5) * s); } } },
+  diamond:(g, r, t) => { const C2 = ['#e9fbff', '#b9ecff', '#8adfff', '#c9f4ff', '#74cff5', '#a9e8ff', '#dcf8ff', '#8fdcfb']; for (let k = 0; k < 8; k++) { const a = k * TAU / 8, b = a + TAU / 8, m = (a + b) / 2; g.fillStyle = C2[k]; g.beginPath(); g.moveTo(Math.cos(a) * r * 0.5, Math.sin(a) * r * 0.5); g.lineTo(Math.cos(m) * r * 1.1, Math.sin(m) * r * 1.1); g.lineTo(Math.cos(b) * r * 0.5, Math.sin(b) * r * 0.5); g.fill(); g.fillStyle = C2[(k + 3) % 8]; g.beginPath(); g.moveTo(Math.cos(a) * r * 0.5, Math.sin(a) * r * 0.5); g.lineTo(Math.cos(a - 0.4) * r * 1.1, Math.sin(a - 0.4) * r * 1.1); g.lineTo(Math.cos(a + 0.4) * r * 1.1, Math.sin(a + 0.4) * r * 1.1); g.fill(); } polyAt(g, 0, 0, 8, r * 0.5, 0); g.fillStyle = '#f3fdff'; g.fill(); g.strokeStyle = 'rgba(60,150,195,.55)'; g.lineWidth = r * 0.035; g.stroke();
+    for (let k = 0; k < 3; k++) { const p = Math.max(0, Math.sin(t * 2.2 + k * 2.1)), x = Math.cos(k * 2.4 + 0.5) * r * 0.5, y = Math.sin(k * 2.4 + 0.5) * r * 0.5, s = r * 0.32 * p; g.fillStyle = '#fff'; g.beginPath(); g.moveTo(x, y - s); g.lineTo(x + s * 0.16, y - s * 0.16); g.lineTo(x + s, y); g.lineTo(x + s * 0.16, y + s * 0.16); g.lineTo(x, y + s); g.lineTo(x - s * 0.16, y + s * 0.16); g.lineTo(x - s, y); g.lineTo(x - s * 0.16, y - s * 0.16); g.fill(); } },
+  dragoneye:(g, r, t) => { const gr = g.createRadialGradient(0, 0, 0, 0, 0, r); gr.addColorStop(0, '#fff07a'); gr.addColorStop(0.45, '#ff9a1f'); gr.addColorStop(0.85, '#b3200f'); gr.addColorStop(1, '#3d0803'); g.fillStyle = gr; g.fillRect(-r, -r, 2 * r, 2 * r); g.strokeStyle = 'rgba(120,20,5,.5)'; g.lineWidth = r * 0.03; g.beginPath(); for (let k = 0; k < 28; k++) { const a = k * TAU / 28; g.moveTo(Math.cos(a) * r * 0.3, Math.sin(a) * r * 0.3); g.lineTo(Math.cos(a + 0.06) * r * 0.86, Math.sin(a + 0.06) * r * 0.86); } g.stroke(); const w = r * (0.15 + 0.07 * Math.sin(t * 1.3)); g.fillStyle = '#120302'; g.beginPath(); g.moveTo(-r * 0.8, 0); g.quadraticCurveTo(0, -w * 2, r * 0.8, 0); g.quadraticCurveTo(0, w * 2, -r * 0.8, 0); g.fill(); g.fillStyle = 'rgba(255,255,255,.8)'; g.beginPath(); g.ellipse(r * 0.24, -r * 0.3, r * 0.13, r * 0.08, 0.5, 0, TAU); g.fill(); },
+  aurora:(g, r, t) => { const bg = g.createLinearGradient(0, -r, 0, r); bg.addColorStop(0, '#071233'); bg.addColorStop(1, '#12406b'); g.fillStyle = bg; g.fillRect(-r, -r, 2 * r, 2 * r); for (let i = 0; i < 9; i++) fillCircle(g, ((i * 0.39 % 1) * 2 - 1) * r, ((i * 0.61 % 1) * 1.4 - 1) * r, r * 0.028, 'rgba(255,255,255,' + (0.4 + 0.5 * Math.abs(Math.sin(t * 2 + i))) + ')');
+    [['80,255,170', -0.35], ['90,200,255', -0.1], ['200,110,255', 0.12]].forEach(([c, y], j) => { const gr = g.createLinearGradient(0, (y - 0.45) * r, 0, (y + 0.4) * r); gr.addColorStop(0, 'rgba(' + c + ',0)'); gr.addColorStop(0.7, 'rgba(' + c + ',.75)'); gr.addColorStop(1, 'rgba(' + c + ',0)'); g.fillStyle = gr; g.beginPath(); for (let k = 0; k <= 12; k++) g.lineTo(-r + k * r / 6, y * r - r * 0.45 + Math.sin(k * 0.7 + t * 1.2 + j * 2) * r * 0.16); for (let k = 12; k >= 0; k--) g.lineTo(-r + k * r / 6, y * r + r * 0.35 + Math.sin(k * 0.7 + t * 1.2 + j * 2) * r * 0.16); g.fill(); }); g.fillStyle = '#06152b'; g.beginPath(); g.moveTo(-r, r); for (const [x, y] of [[-1, .6], [-.7, .42], [-.4, .7], [-.05, .36], [.3, .66], [.65, .46], [1, .64], [1, 1]]) g.lineTo(x * r, y * r); g.fill(); },
+  plasma:(g, r, t) => { const gr = g.createRadialGradient(0, 0, 0, 0, 0, r); gr.addColorStop(0, '#ff9df5'); gr.addColorStop(0.25, '#a03bff'); gr.addColorStop(1, '#1a0540'); g.fillStyle = gr; g.fillRect(-r, -r, 2 * r, 2 * r); g.lineJoin = 'round'; for (let k = 0; k < 6; k++) { const a = k * TAU / 6 + Math.sin(t * 0.8 + k * 1.9) * 0.6; for (const [w, c] of [[0.11, 'rgba(200,90,255,.5)'], [0.045, '#ffe3ff']]) { g.strokeStyle = c; g.lineWidth = r * w; g.beginPath(); g.moveTo(0, 0); for (let j = 1; j <= 6; j++) { const d = j / 6 * r, o = Math.sin(t * 9 + j * 2.7 + k * 4) * r * 0.1; g.lineTo(Math.cos(a) * d - Math.sin(a) * o, Math.sin(a) * d + Math.cos(a) * o); } g.stroke(); } } fillCircle(g, 0, 0, r * 0.2, '#fff'); },
+  phoenix:(g, r, t) => { const gr = g.createRadialGradient(0, 0, 0, 0, 0, r); gr.addColorStop(0, '#fff6b0'); gr.addColorStop(0.4, '#ffb02e'); gr.addColorStop(1, '#d92b12'); g.fillStyle = gr; g.fillRect(-r, -r, 2 * r, 2 * r); for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const f = Math.sin(t * 4 + i) * 0.06; g.fillStyle = ['#ffe27a', '#ff9a2a', '#f0541e', '#b81c10'][i]; g.beginPath(); g.moveTo(r * (0.45 - i * 0.22), s * r * 0.08); g.quadraticCurveTo(r * (0.1 - i * 0.25), s * r * (0.95 + f), -r * (0.35 + i * 0.2), s * r * (0.8 - i * 0.05 + f)); g.quadraticCurveTo(-r * (0.1 + i * 0.12), s * r * 0.4, r * (0.1 - i * 0.22), s * r * 0.06); g.fill(); } fillCircle(g, r * 0.42, 0, r * 0.22, '#ffdf6b'); g.fillStyle = '#7a1405'; g.beginPath(); g.moveTo(r * 0.6, -r * 0.08); g.lineTo(r * 0.88, 0); g.lineTo(r * 0.6, r * 0.08); g.fill(); for (const s of [-1, 1]) fillCircle(g, r * 0.46, s * r * 0.09, r * 0.045, '#3a0a04'); },
+  blackhole:(g, r, t) => { const A0 = g.globalAlpha; g.fillStyle = '#0a0414'; g.fillRect(-r, -r, 2 * r, 2 * r); g.lineCap = 'round'; for (let k = 0; k < 22; k++) { const d = r * (0.42 + (k * 0.618 % 1) * 0.56), a = k * 2.4 + t * 2.2 * r / d * 0.6; g.strokeStyle = ['#ff9a3d', '#ffd98a', '#ff5a3d', '#b46bff'][k & 3]; g.globalAlpha = A0 * (Math.min(1, 1.3 - d / r) * 0.9); g.lineWidth = r * 0.045; g.beginPath(); g.arc(0, 0, d, a, a + 0.75); g.stroke(); } g.globalAlpha = A0 * (1); fillCircle(g, 0, 0, r * 0.4, '#ffcf8a'); fillCircle(g, 0, 0, r * 0.36, '#000'); },
+  supernova:(g, r, t) => { const p = 0.5 + 0.5 * Math.sin(t * 3), gr = g.createRadialGradient(0, 0, 0, 0, 0, r); gr.addColorStop(0, '#fff'); gr.addColorStop(0.2 + p * 0.1, '#ffe98a'); gr.addColorStop(0.55, '#ff5f6d'); gr.addColorStop(0.8, '#7b2ff7'); gr.addColorStop(1, '#170536'); g.fillStyle = gr; g.fillRect(-r, -r, 2 * r, 2 * r); g.save(); g.rotate(t * 0.5); g.fillStyle = 'rgba(255,255,255,.55)'; for (let k = 0; k < 8; k++) { g.rotate(TAU / 8); g.beginPath(); g.moveTo(0, -r * 0.05); g.lineTo(r * (k % 2 ? 0.95 : 0.6), 0); g.lineTo(0, r * 0.05); g.fill(); } g.restore(); for (let k = 0; k < 3; k++) { const q = (t * 0.5 + k / 3) % 1; g.strokeStyle = 'rgba(255,220,170,' + 0.7 * (1 - q) + ')'; g.lineWidth = r * 0.05; g.beginPath(); g.arc(0, 0, q * r, 0, TAU); g.stroke(); } },
+  glitch:(g, r, t) => { const A0 = g.globalAlpha; g.fillStyle = '#101018'; g.fillRect(-r, -r, 2 * r, 2 * r); const f = Math.floor(t * 9), j = ((f * 7919) % 13 - 6) / 6 * r * 0.12; const face = (dx, c) => { g.fillStyle = c; for (const s of [-1, 1]) g.fillRect(s * r * 0.32 - r * 0.12 + dx, -r * 0.34, r * 0.24, r * 0.24); g.fillRect(-r * 0.4 + dx, r * 0.16, r * 0.8, r * 0.13); g.fillRect(-r * 0.4 + dx, r * 0.03, r * 0.13, r * 0.2); g.fillRect(r * 0.27 + dx, r * 0.03, r * 0.13, r * 0.2); }; g.globalCompositeOperation = 'lighter'; face(-r * 0.07 + j, '#ff2e63'); face(r * 0.07 + j, '#20e3d2'); g.globalCompositeOperation = 'source-over';
+    for (let k = 0; k < 5; k++) { const y = (((f * 31 + k * 57) % 100) / 50 - 1) * r; g.fillStyle = ['#ff2e63', '#20e3d2', '#f8ff3a'][(f + k) % 3]; g.globalAlpha = A0 * (0.65); g.fillRect(-r + ((f * 17 + k * 41) % 60) / 60 * r, y, r * (0.4 + k * 0.12), r * 0.06); } g.globalAlpha = A0 * (0.18); g.fillStyle = '#fff'; for (let y = -r; y < r; y += r * 0.12) g.fillRect(-r, y, 2 * r, r * 0.04); g.globalAlpha = A0 * (1); },
+  hologram:(g, r, t) => { g.fillStyle = '#0b2a3d'; g.fillRect(-r, -r, 2 * r, 2 * r); const w = Math.cos(t * 1.4); g.strokeStyle = '#7ff0ff'; g.lineWidth = r * 0.05; g.beginPath(); for (let k = 0; k < 5; k++) { const a = Math.abs(Math.cos(t * 1.4 + k * Math.PI / 5)) * r * 0.8; g.moveTo(a, 0); g.ellipse(0, 0, a, r * 0.8, 0, 0, TAU); } for (const y of [-0.45, 0, 0.45]) { const q = Math.sqrt(0.64 - y * y) * r; g.moveTo(q, y * r); g.ellipse(0, y * r, q, r * 0.1, 0, 0, TAU); } g.stroke(); void w; const y = ((t * 0.6) % 1.3 - 0.15) * 2 * r - r, gr = g.createLinearGradient(0, y - r * 0.3, 0, y); gr.addColorStop(0, 'rgba(160,250,255,0)'); gr.addColorStop(1, 'rgba(200,255,255,.7)'); g.fillStyle = gr; g.fillRect(-r, y - r * 0.3, 2 * r, r * 0.3); g.fillStyle = 'rgba(180,250,255,.14)'; for (let q = -r; q < r; q += r * 0.14) g.fillRect(-r, q, 2 * r, r * 0.05); },
+  newyear:(g, r, t) => { const A0 = g.globalAlpha; const bg = g.createLinearGradient(0, -r, 0, r); bg.addColorStop(0, '#0a1030'); bg.addColorStop(1, '#2b2f78'); g.fillStyle = bg; g.fillRect(-r, -r, 2 * r, 2 * r); for (let k = 0; k < 3; k++) { const q = (t * 0.55 + k / 3) % 1, n = Math.floor(t * 0.55 + k / 3), x = Math.sin(n * 5.3 + k * 2) * r * 0.5, y = -r * 0.4 + Math.cos(n * 3.7 + k) * r * 0.25; g.fillStyle = ['#ffd85a', '#ff6f91', '#7dffb0', '#7fd4ff'][(n + k) & 3]; g.globalAlpha = A0 * (1 - q); for (let i = 0; i < 10; i++) { const a = i * TAU / 10, d = r * 0.55 * Math.sqrt(q); g.beginPath(); g.arc(x + Math.cos(a) * d, y + Math.sin(a) * d + q * q * r * 0.12, r * 0.05, 0, TAU); g.fill(); } } g.globalAlpha = A0 * (1); g.font = '900 ' + r * 0.68 + 'px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = r * 0.14; g.strokeStyle = '#0a1030'; g.strokeText('2027', 0, r * 0.26, r * 1.66); g.fillStyle = '#ffd85a'; g.fillText('2027', 0, r * 0.26, r * 1.66); },
+  // only the admin can give this one away
+  admin:(g, r, t) => { const gr = g.createRadialGradient(0, 0, 0, 0, 0, r); gr.addColorStop(0, '#ff4a3d'); gr.addColorStop(0.6, '#b3131f'); gr.addColorStop(1, '#2a0409'); g.fillStyle = gr; g.fillRect(-r, -r, 2 * r, 2 * r); g.save(); g.rotate(t * 0.5); g.fillStyle = 'rgba(255,207,58,.22)'; for (let k = 0; k < 8; k++) { g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, r, k * TAU / 8, k * TAU / 8 + 0.36); g.fill(); } g.restore();
+    g.strokeStyle = '#ffcf3a'; g.lineWidth = r * 0.07; g.beginPath(); g.arc(0, 0, r * 0.8, 0, TAU); g.stroke(); g.fillStyle = '#fff3c0'; for (let k = 0; k < 3; k++) { const a = t * 2 + k * TAU / 3; g.beginPath(); g.arc(Math.cos(a) * r * 0.8, Math.sin(a) * r * 0.8, r * 0.075, 0, TAU); g.fill(); }
+    const s = r * 0.6, sh = () => { g.beginPath(); g.moveTo(0, -s); g.quadraticCurveTo(s * 0.5, -s * 0.72, s * 0.86, -s * 0.72); g.quadraticCurveTo(s * 0.9, s * 0.45, 0, s); g.quadraticCurveTo(-s * 0.9, s * 0.45, -s * 0.86, -s * 0.72); g.quadraticCurveTo(-s * 0.5, -s * 0.72, 0, -s); g.closePath(); }; const gg = g.createLinearGradient(-s, -s, s, s); gg.addColorStop(0, '#fff3b0'); gg.addColorStop(0.5, '#ffcf3a'); gg.addColorStop(1, '#b97a08'); sh(); g.fillStyle = gg; g.fill(); g.strokeStyle = '#4a0509'; g.lineWidth = r * 0.06; g.stroke(); g.beginPath(); g.fillStyle = '#8a0f18'; for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5 - Math.PI / 2, d = s * (k % 2 ? 0.24 : 0.58); k ? g.lineTo(Math.cos(a) * d, Math.sin(a) * d) : g.moveTo(Math.cos(a) * d, Math.sin(a) * d); } g.fill();
+    const q = ((t * 0.7) % 2.2 - 0.6) * 2 * s; g.save(); sh(); g.clip(); g.rotate(0.5); g.fillStyle = 'rgba(255,255,255,.6)'; g.fillRect(q - s * 0.12, -s * 2, s * 0.24, s * 4); g.restore(); },
+};
+function polyAt(g, x, y, n, R, rot){ g.beginPath(); for (let k = 0; k < n; k++) { const a = rot + k * TAU / n; k ? g.lineTo(x + Math.cos(a) * R, y + Math.sin(a) * R) : g.moveTo(x + Math.cos(a) * R, y + Math.sin(a) * R); } g.closePath(); }
+// extra effects around the tank (behind it) for the very best skins, and things worn on top
+const AURA = {
+  fire:(g, r, t) => { const A0 = g.globalAlpha; for (let k = 0; k < 11; k++) { const q = (t * 1.3 + k * 0.173) % 1, a = k * TAU / 11 + Math.sin(t + k) * 0.2, d = r * (0.95 + q * 0.6); g.globalAlpha = A0 * (0.75 * (1 - q)); g.fillStyle = q < 0.35 ? '#ffe27a' : q < 0.7 ? '#ff9a2a' : '#e0401a'; g.beginPath(); g.arc(Math.cos(a) * d, Math.sin(a) * d - q * r * 0.25, r * 0.24 * (1 - q * 0.6), 0, TAU); g.fill(); } },
+  disk:(g, r, t) => { g.rotate(-0.35); for (const [d, w, c] of [[1.75, 0.1, 'rgba(255,110,60,.55)'], [1.55, 0.13, 'rgba(255,170,80,.75)'], [1.36, 0.1, 'rgba(255,230,170,.8)']]) { g.strokeStyle = c; g.lineWidth = r * w; g.beginPath(); g.ellipse(0, 0, r * d, r * d * 0.42, 0, 0, TAU); g.stroke(); } for (let k = 0; k < 6; k++) { const a = t * (1.6 + k * 0.13) + k * 1.1; fillCircle(g, Math.cos(a) * r * 1.6, Math.sin(a) * r * 0.67, r * 0.06, '#fff2d0'); } },
+  rays:(g, r, t) => { g.rotate(t * 0.35); const p = 0.5 + 0.5 * Math.sin(t * 3); for (let k = 0; k < 12; k++) { g.rotate(TAU / 12); g.fillStyle = k % 2 ? 'rgba(255,95,109,.55)' : 'rgba(255,215,120,.7)'; g.beginPath(); g.moveTo(r * 0.9, -r * 0.15); g.lineTo(r * (k % 2 ? 1.4 + p * 0.15 : 1.68 - p * 0.15), 0); g.lineTo(r * 0.9, r * 0.15); g.fill(); } },
+  ring:(g, r, t) => { g.strokeStyle = 'rgba(127,240,255,.75)'; g.lineWidth = r * 0.06; for (const s of [1, -1]) { g.save(); g.rotate(s * 0.6); g.beginPath(); g.ellipse(0, 0, r * 1.55, r * 0.5, 0, 0, TAU); g.stroke(); const a = t * 2 * s; fillCircle(g, Math.cos(a) * r * 1.55, Math.sin(a) * r * 0.5, r * 0.1, '#e8ffff'); g.restore(); } },
+  admin:(g, r, t) => { const p = 0.5 + 0.5 * Math.sin(t * 2.4), gr = g.createRadialGradient(0, 0, r * 0.8, 0, 0, r * 1.85); gr.addColorStop(0, 'rgba(255,190,50,' + (0.6 + p * 0.25) + ')'); gr.addColorStop(1, 'rgba(255,60,40,0)'); g.fillStyle = gr; g.beginPath(); g.arc(0, 0, r * 1.85, 0, TAU); g.fill(); g.save(); g.rotate(-t * 0.6); g.fillStyle = '#ffcf3a'; g.strokeStyle = '#7a4a05'; g.lineWidth = r * 0.05; for (let k = 0; k < 8; k++) { g.rotate(TAU / 8); g.beginPath(); g.moveTo(r * 1.02, -r * 0.17); g.lineTo(r * (k % 2 ? 1.28 : 1.45), 0); g.lineTo(r * 1.02, r * 0.17); g.fill(); g.stroke(); } g.restore(); for (let k = 0; k < 4; k++) { const a = t * 1.7 + k * TAU / 4; fillCircle(g, Math.cos(a) * r * 1.62, Math.sin(a) * r * 1.62, r * 0.09, '#fff3c0'); } },
+};
+const WORN = {
+  admin:(g, r, t) => { g.translate(0, -r * 1.02 + Math.sin(t * 2.2) * r * 0.05); const w = r * 0.72, h = r * 0.62; g.beginPath(); g.moveTo(-w, 0); g.lineTo(-w * 1.1, -h * 0.85); g.lineTo(-w * 0.52, -h * 0.4); g.lineTo(0, -h * 1.15); g.lineTo(w * 0.52, -h * 0.4); g.lineTo(w * 1.1, -h * 0.85); g.lineTo(w, 0); g.quadraticCurveTo(0, h * 0.28, -w, 0); g.closePath(); const gr = g.createLinearGradient(0, -h, 0, h * 0.2); gr.addColorStop(0, '#fff3a8'); gr.addColorStop(1, '#f0a818'); g.fillStyle = gr; g.fill(); g.lineJoin = 'round'; g.lineWidth = r * 0.09; g.strokeStyle = '#6b3b04'; g.stroke(); for (const [x, y, c] of [[-1.1, -.85, '#ff4a5a'], [0, -1.15, '#4ad0ff'], [1.1, -.85, '#ff4a5a']]) fillCircle(g, x * w, y * h, r * 0.11, c); fillCircle(g, 0, -h * 0.2, r * 0.1, '#ff2f45'); },
 };
 // give each skin from core.js its painter
 for (const s of SKINS) if (s.art && SK[s.art[0]]) s.paint = s.art.length > 1 ? SK[s.art[0]](s.art[1], s.art[2]) : SK[s.art[0]];
@@ -1673,10 +1760,12 @@ function draw(){
     if (!vis(t.x, t.y, t.r * 3)) continue;
     if (t.hp < t.maxHp - 0.01) hpBar(g, t.x, t.y + t.r + 12, t.r * 2.2, t.hp / t.maxHp);
     if (t === player) drawEnergy(g, t);
+    if (PLAZA) { drawPlazaTag(g, t); continue; }
     if (t !== player) txt(g, t.name, t.x, t.y - t.r - 26, 20, '#ffffff');
     if (t !== player) txt(g, 'Lvl ' + t.level + ' ' + CLASSES[t.cls].name, t.x, t.y - t.r - 8, 12, '#ffffff');
   }
 
+  if (PLAZA) for (const t of tanks) if (vis(t.x, t.y, 260)) drawSay(g, t);
   g.globalAlpha = 1;
 
   if (hol) { g.setTransform(DPR, 0, 0, DPR, 0, 0); drawSnow(g); }
@@ -2047,6 +2136,7 @@ function onTouch(e){
       const h = hudHit(x, y);
       if (h) { h.act(); continue; }
       if (!player || !player.alive) continue;
+      if (PLAZA) { const L = listingAt(x, y); if (L) { openListing(L); continue; } const o = tankAt(x, y); if (o) { tradeWith(o); continue; } }
       const st = {id:t.identifier, sx:x, sy:y, x, y};
       if (x < W * 0.5 && !touch.move) touch.move = st;
       else if (!touch.aim) touch.aim = st;
@@ -2115,7 +2205,7 @@ cv.addEventListener('mousedown', e => {
   if (e.button !== 0) return;
   const h = hudHit(e.clientX, e.clientY);
   if (h) { h.act(); mouse.onHud = true; return; }
-  if (PLAZA && player && player.alive) { const L = listingAt(e.clientX, e.clientY); if (L) { openListing(L); return; } }
+  if (PLAZA && player && player.alive) { const L = listingAt(e.clientX, e.clientY); if (L) { openListing(L); return; } const o = tankAt(e.clientX, e.clientY); if (o) { tradeWith(o); return; } }
   mouse.onHud = false;
   mouse.down = true;
 });
@@ -2145,6 +2235,7 @@ window.addEventListener('keydown', e => {
   if (!player || !player.alive) return;
   if (e.code === 'KeyR' && !e.repeat) { leaveToMenu(); return; }
   if (PLAZA && e.code === 'KeyE' && !e.repeat) { keys[e.code] = false; plazaE(); return; }
+  if (PLAZA && (e.code === 'KeyT' || e.code === 'KeyM') && !e.repeat) { keys[e.code] = false; if (e.code === 'KeyT') plazaT(); else openMarket(); return; }
   if (e.code === 'KeyE' && !e.repeat) { autoFire = !autoFire; addFeed('Auto Fire: ' + (autoFire ? 'ON' : 'OFF'), '#b7adff'); }
   if ((e.code === 'KeyC' || e.code === 'KeyQ') && !e.repeat) { autoSpin = !autoSpin; addFeed('Auto Spin: ' + (autoSpin ? 'ON' : 'OFF'), '#b7adff'); }
   if (e.code === 'KeyK' && sandbox && localMode) { player.score = Math.max(player.score, lvlScore(player.level + 1)); refreshTank(player); }
@@ -2406,7 +2497,7 @@ function onNet(m){
     case 'hopok': if (SRV.hopWait) { const go = SRV.hopWait; SRV.hopWait = null; go(); } break;
     case 'joined':
       NET.room = m.room;
-      setPlaza(!!m.plaza); NET.plaza = !!m.plaza; NET.listings = []; NET.zoomSent = 1;
+      setPlaza(!!m.plaza); NET.plaza = !!m.plaza; NET.listings = []; NET.traders = []; NET.says.clear(); PZ.guide = 0; NET.zoomSent = 1;
       setMaze(m.maze || 0); NET.team = m.team || 0;
       if (m.plaza) { autoFire = false; }
       if (m.priv) addFeed(`🔒 Private arena (${m.priv}'s) · friends only`, '#d9b8ff');
@@ -2425,7 +2516,12 @@ function onNet(m){
     case 'buyTank': tsMsg(m.msg, m.ok); break;
     case 'buyCap': capsMsg(m.msg, m.ok); break;
     case 'rap': RAP = m.data || {}; renderInventory(); renderPlazaPop(); break;
-    case 'listings': NET.listings = m.list || []; renderPlazaPop(); break;
+    case 'listings': NET.listings = m.list || []; if (PZ.mode !== 'buy' || !NET.listings.some(L => L.id === PZ.listing && L.price === PZ.shown)) renderPlazaPop(); break;
+    case 'traders': NET.traders = m.list || []; if (PZ.mode === 'market' && PZ.tab === 'bots') renderPlazaPop(); break;
+    case 'say': NET.says.set(m.u, {m:m.m, me:!!m.me, t:performance.now() / 1000}); break;
+    case 'market': NET.market = m; renderPlazaPop(); break;
+    case 'bid': showBid(m); break;
+    case 'bidEnd': if (PZ.bid && PZ.bid.id === m.id) hideBid(); break;
     case 'plazaMsg': onPlazaMsg(m); break;
     case 'unlock': showUnlock(m); break;
     case 'crateRoll': queueRoll(m); break;
@@ -2434,7 +2530,7 @@ function onNet(m){
     case 'tradePlayers': TR.players = m.list; renderTrade(); break;
     case 'tradeInvite': showTradeInvite(m); break;
     case 'trade': onTrade(m); break;
-    case 'tradeMsg': trMsg(m.msg, m.ok); break;
+    case 'tradeMsg': trMsg(m.msg, m.ok); if (playing && trEl.classList.contains('hidden')) addFeed(m.msg, m.ok ? '#8ff08a' : '#ffb3b3'); break;
     case 'tradeEnd': onTradeEnd(m); break;
     case 'kicked':
       if (localMode) endLocal();
@@ -2508,7 +2604,7 @@ function onSnap(m){
     let o = NET.boardObj.get(a[0]);
     if (!o) NET.boardObj.set(a[0], o = {uid:a[0], type:'tank'});
     keep.add(a[0]);
-    o.name = a[1]; o.level = a[2]; o.score = a[3]; o.cls = CLASSES[a[4]] ? a[4] : 'default'; o.isBot = !!a[6]; o.x = a[7]; o.y = a[8]; o.alive = true;
+    o.name = a[1]; o.level = a[2]; o.score = a[3]; o.cls = CLASSES[a[4]] ? a[4] : 'default'; o.isBot = a[6] === 1; o.trader = a[6] === 2; o.coins = a[13] || 0; o.x = a[7]; o.y = a[8]; o.alive = true;
     tankLook(o, a[5]);
     o.boss = !!a[9]; o.value = a[11] || 0; o.team = a[12] || 0;
     if (o.team && MAZE) { o.color = TEAM_COL[o.team]; o.skin = null; }
@@ -2683,7 +2779,7 @@ function netBuild(dt){
     e.beams = c[9] || null;
     if (newSnap && e.beams && e.beams.some(b => b[4] > 0.85)) SFX.far(e.x, e.y, 'beam');
     const bo = NET.boardObj.get(uid);
-    if (bo) { e.mteam = bo.team || 0; e.name = bo.name; e.level = bo.level; e.score = bo.score; e.color = bo.color; e.skin = bo.skin; e.isBot = bo.isBot; e.boss = bo.boss; }
+    if (bo) { e.mteam = bo.team || 0; e.name = bo.name; e.level = bo.level; e.score = bo.score; e.color = bo.color; e.skin = bo.skin; e.isBot = bo.isBot; e.boss = bo.boss; e.trader = bo.trader; e.coins = bo.coins; }
     else { e.name = e.name || ''; e.level = e.level || 1; e.color = e.color || COL.enemy; }
     e.alive = true;
     T.push(e);
@@ -3078,7 +3174,7 @@ function startGame(test, fresh, room){
   cv.focus();
 }
 function endNetGame(){
-  setPlaza(false); NET.plaza = false; NET.listings = []; plazaPop.classList.add('hidden');
+  setPlaza(false); NET.plaza = false; NET.listings = []; NET.traders = []; NET.says.clear(); hideBid(); plazaPop.classList.add('hidden');
   playing = false; NET.joined = false; player = null; deathInfo = null; NET.pending = []; NET.ghosts = []; NET.twins.clear();
   deathEl.classList.add('hidden');
 }
@@ -3150,7 +3246,7 @@ function renderSkins(){
       a.skin === s.id ? el('span', {class:'eq'}, 'EQUIPPED') : null,
       cv2, el('div', {class:'sn'}, owned ? s.name : '???'), el('div', {class:'sr'}, R.name));
     card.addEventListener('click', () => {
-      if (!owned) { shopMsg(s.rarity === 'special' ? 'Locked. Special skins are not in crates: get them from gifts, quests or trades.' : `Locked. ${R.name.toLowerCase()} skins come from crates.`); return; }
+      if (!owned) { shopMsg(s.rarity === 'admin' ? 'Locked. Only the admin can give this one away.' : s.rarity === 'special' ? 'Locked. Special skins are not in crates: get them from gifts, quests or trades.' : `Locked. ${R.name.toLowerCase()} skins come from crates.`); return; }
       equipSkin(s.id); shopMsg(`Equipped ${s.name}!`);
     });
     grid.append(card);
@@ -3945,12 +4041,12 @@ $('tsTabDrops').addEventListener('click', () => { tsTab = 'drops'; renderTankSho
 // ======================================================================
 const invEl = $('invPanel');
 let invTab = 'all';
-const RAR_ORDER = {common:0, rare:1, epic:2, legendary:3, mythic:4, special:5};
+const RAR_ORDER = {common:0, rare:1, epic:2, legendary:3, mythic:4, special:5, admin:6};
 function inventoryItems(){
   const a = ACCT || {skins:[], tanks:[]}, out = [];
-  for (const id of a.skins || []) { const s = SKIN_BY_ID[id]; if (s) out.push({kind:'skin', id, n:1, name:s.name, rar:s.rarity, value:id === 'sky' ? 0 : rapOf('s', id), trade:id !== 'sky', skin:s, eq:a.skin === id}); }
+  for (const id of a.skins || []) { const s = SKIN_BY_ID[id]; if (s) out.push({kind:'skin', id, n:1, name:s.name, rar:s.rarity, value:canTradeSkin(id) ? rapOf('s', id) : 0, trade:canTradeSkin(id), skin:s, eq:a.skin === id}); }
   for (const k of new Set(a.tanks || [])) {
-    const c = CLASSES[k]; if (!c) continue;
+    const c = CLASSES[k]; if (!c || !c.trade) continue;   // tanks that can't be traded stay out of here (they are in Tank Shop > My Tanks)
     const n = a.tanks.filter(x => x === k).length;
     out.push({kind:'tank', id:k, n, name:c.name, rar:null, value:rapOf('t', k) * n, trade:!!c.trade});
   }
@@ -3962,19 +4058,18 @@ function renderInventory(){
   if (invEl.classList.contains('hidden')) return;
   const items = inventoryItems(), cn = coins() || 0;
   const sum = l => l.reduce((n, x) => n + x.value, 0), count = l => l.reduce((n, x) => n + x.n, 0);
-  const skins = items.filter(x => x.kind === 'skin'), tks = items.filter(x => x.kind === 'tank'), tr = items.filter(x => x.trade);
+  const skins = items.filter(x => x.kind === 'skin'), tks = items.filter(x => x.kind === 'tank'), best = items.slice().sort((x, y) => y.value - x.value)[0];
   $('invTotal').textContent = (cn + sum(items)).toLocaleString();
   $('invTotalSub').textContent = `${count(items)} item${count(items) === 1 ? '' : 's'} + ${cn.toLocaleString()} coins · ${gemBalance.toLocaleString()} gems`;
   const st = (label, val, note) => el('div', {class:'invStat'}, el('span', null, label), el('b', null, '🪙 ' + val.toLocaleString(), note ? el('i', null, note) : null));
   const S = $('invStats'); S.textContent = '';
-  S.append(st('COINS', cn), st('SKINS', sum(skins), `${count(skins)} owned`), st('TANKS', sum(tks), `${count(tks)} owned`), st('TRADEABLE WORTH', cn + sum(tr), `${count(tr)} items`));
+  S.append(st('COINS', cn), st('SKINS', sum(skins), `${count(skins)} owned`), st('TANKS', sum(tks), `${count(tks)} owned`), st('BEST ITEM', best ? best.value : 0, best ? best.name : 'none'));
   for (const [id, t] of [['invTabAll', 'all'], ['invTabSkins', 'skins'], ['invTabTanks', 'tanks']]) $(id).classList.toggle('on', invTab === t);
   let list = items.filter(x => invTab === 'all' || (invTab === 'skins' ? x.kind === 'skin' : x.kind === 'tank'));
-  if ($('invTradeOnly').checked) list = list.filter(x => x.trade);
   const so = $('invSort').value;
   list.sort(so === 'name' ? (p, q) => p.name.localeCompare(q.name) : so === 'rarity' ? (p, q) => (RAR_ORDER[q.rar] ?? 5) - (RAR_ORDER[p.rar] ?? 5) || q.value - p.value : (p, q) => q.value - p.value || p.name.localeCompare(q.name));
   const G = $('invGrid'); G.textContent = '';
-  if (!list.length) G.append(el('div', {class:'invEmpty'}, $('invTradeOnly').checked ? 'Nothing tradeable here yet.' : invTab === 'tanks' ? 'No special tanks yet. Buy them in the 🛒 Tank Shop or get them as drops from bosses and special food.' : 'Nothing here yet. Open crates in the Skins Shop!'));
+  if (!list.length) G.append(el('div', {class:'invEmpty'}, invTab === 'tanks' ? 'No tanks you can trade yet. Buy them in the 🛒 Tank Shop or get them as drops from bosses and special food.' : 'Nothing here yet. Open crates in the Skins Shop!'));
   for (const x of list) {
     const rc = x.kind === 'skin' ? RARITY[x.rar].color : '#ffb347';
     let pic;
@@ -3985,15 +4080,15 @@ function renderInventory(){
       x.eq ? el('span', {class:'eqb'}, 'EQUIPPED') : null, x.n > 1 ? el('span', {class:'eqb cnt'}, '×' + x.n) : null, pic,
       el('div', {class:'nm'}, x.name), el('div', {class:'kd'}, x.kind === 'skin' ? RARITY[x.rar].name + ' SKIN' : 'TANK'),
       el('div', {class:'val'}, '🪙 ' + x.value.toLocaleString()),
-      el('div', {class:'rapl'}, each ? `RAP ${each.toLocaleString()} each` : x.id === 'sky' ? 'free starter skin' : 'RAP (recent Plaza price)'),
-      x.trade ? el('span', {class:'tag tr'}, 'TRADEABLE') : el('span', {class:'tag no'}, x.id === 'sky' ? 'STARTER' : 'NOT TRADEABLE'));
+      el('div', {class:'rapl'}, each ? `RAP ${each.toLocaleString()} each` : x.id === 'sky' ? 'free starter skin' : x.rar === 'admin' ? 'gift from the admin' : 'RAP (recent Plaza price)'),
+      x.trade ? el('span', {class:'tag tr'}, 'TRADEABLE') : el('span', {class:'tag no'}, x.id === 'sky' ? 'STARTER' : 'YOURS FOREVER'));
     if (x.kind === 'skin') card.addEventListener('click', () => { equipSkin(x.id); renderInventory(); });
     G.append(card);
   }
 }
 function updateInvNote(){
   if (!ACCT) return;
-  const n = (ACCT.skins || []).length + (ACCT.tanks || []).filter(k => CLASSES[k]).length;
+  const n = (ACCT.skins || []).length + (ACCT.tanks || []).filter(k => CLASSES[k] && CLASSES[k].trade).length;
   $('invNote').textContent = `Total value: 🪙 ${invTotal().toLocaleString()} coins · ${n} items`;
 }
 function openInventory(){ if (!account) return; hideMenuPanels(); invEl.classList.remove('hidden'); renderInventory(); }
@@ -4003,7 +4098,6 @@ $('invClose').addEventListener('click', closeInventory);
 $('invTabAll').addEventListener('click', () => { invTab = 'all'; renderInventory(); });
 $('invTabSkins').addEventListener('click', () => { invTab = 'skins'; renderInventory(); });
 $('invTabTanks').addEventListener('click', () => { invTab = 'tanks'; renderInventory(); });
-$('invTradeOnly').addEventListener('change', renderInventory);
 $('invSort').addEventListener('change', renderInventory);
 
 // a tank dropped for you
@@ -4468,8 +4562,9 @@ function openTrade(){
   renderTrade();
 }
 async function closeTrade(){
-  if (TR.cur) { if (!(await askConfirm('Cancel this trade?', {ok:'CANCEL TRADE', cancel:'KEEP TRADING', danger:true}))) return; send({t:'tradeCancel'}); }
-  trEl.classList.add('hidden'); if (!playing) showMenu();
+  if (TR.cur && TR.cur.bot) send({t:'tradeCancel'});
+  else if (TR.cur) { if (!(await askConfirm('Cancel this trade?', {ok:'CANCEL TRADE', cancel:'KEEP TRADING', danger:true}))) return; send({t:'tradeCancel'}); }
+  trEl.classList.add('hidden'); if (!playing) showMenu(); else cv.focus();
 }
 function askTrade(name){ name = cleanName(name); if (name) { send({t:'tradeAsk', name}); trMsg('Sending…', true); } }
 function showTradeInvite(m){
@@ -4490,58 +4585,60 @@ function answerTrade(ok){
 $('ttYes').addEventListener('click', () => answerTrade(true));
 $('ttNo').addEventListener('click', () => answerTrade(false));
 function updateTradeNote(){
-  $('tradeNote').textContent = TR.invite ? `@${TR.invite.from} wants to trade with you!` : 'Swap gems, skins and tanks with players on this server';
+  $('tradeNote').textContent = TR.invite ? `@${TR.invite.from} wants to trade with you!` : 'Swap coins, gems, skins and tanks with players on this server';
   $('tradeBtn').classList.toggle('ping', !!TR.invite);
 }
 function onTrade(m){
   TR.cur = m;
-  TR.draft = JSON.parse(JSON.stringify(m.me.offer));
+  TR.draft = JSON.parse(JSON.stringify(m.me.offer)); TR.want = m.bot ? JSON.parse(JSON.stringify(m.bot.want)) : null;
   TR.readyAt = m.confirmIn >= 0 ? performance.now() + m.confirmIn : 0;
-  if (trEl.classList.contains('hidden')) { hideMenuPanels(); trEl.classList.remove('hidden'); trMsg(''); }
+  if (trEl.classList.contains('hidden')) { hideMenuPanels(); plazaPop.classList.add('hidden'); for (const k in keys) keys[k] = false; trEl.classList.remove('hidden'); trMsg(''); }
   renderTrade();
   clearTimeout(TR.tick);
   if (TR.readyAt) TR.tick = setTimeout(renderTrade, Math.max(0, TR.readyAt - performance.now()) + 30);
 }
 function onTradeEnd(m){
+  const inPlaza = PLAZA && playing;
   TR.cur = null; TR.draft = null;
   trMsg(m.msg, m.done);
-  if (m.done) addFeed('🤝 ' + m.msg, '#8ff08a');
+  if (m.done) { addFeed('🤝 ' + m.msg, '#8ff08a'); SFX.quest(); } else if (inPlaza) addFeed(m.msg, '#ffb3b3');
+  if (inPlaza) { trEl.classList.add('hidden'); cv.focus(); return; }
   send({t:'tradePlayers'});
   renderTrade();
 }
-function sendOffer(){ if (TR.cur && TR.draft) send(Object.assign({t:'tradeOffer'}, TR.draft)); }
-const skinDot = sk => el('i', {class:'sw', style:`background:${sk.base}`});
-function offerChips(offer, editable){
-  const box = el('div', {class:'trItems'});
-  const mine = editable && ACCT;
-  // skins
-  const skins = mine ? ACCT.skins.filter(id => id !== 'sky' && SKIN_BY_ID[id]) : offer.skins;
-  for (const id of skins) {
-    const sk = SKIN_BY_ID[id]; if (!sk) continue;
-    const on = offer.skins.includes(id);
-    box.append(el('span', {class:'trItem' + (on ? ' on' : '') + (editable ? '' : ' ro'), title:RARITY[sk.rarity].name + ' skin',
-      onclick:editable ? () => { const L = TR.draft.skins, i = L.indexOf(id); if (i >= 0) L.splice(i, 1); else L.push(id); sendOffer(); } : null},
-      skinDot(sk), sk.name, el('span', {class:'rar', style:`color:${RARITY[sk.rarity].color}`}, RARITY[sk.rarity].name)));
-  }
-  // tanks
-  const tks = mine ? ownedTanks().filter(k => CLASSES[k] && CLASSES[k].trade) : offer.tanks, seen = {};
-  for (const k of tks) {
-    seen[k] = (seen[k] || 0) + 1;
-    const on = offer.tanks.filter(x => x === k).length >= seen[k];
-    box.append(el('span', {class:'trItem' + (on ? ' on' : '') + (editable ? '' : ' ro'), title:'Tank',
-      onclick:editable ? () => { const L = TR.draft.tanks, i = L.indexOf(k); if (i >= 0) L.splice(i, 1); else L.push(k); sendOffer(); } : null},
-      tankIconCanvas(k, 30), CLASSES[k] ? CLASSES[k].name : k));
-  }
-  if (!box.children.length) box.append(el('span', {class:'trNone'}, mine ? 'No skins or tradeable tanks to offer' : 'No items'));
-  return box;
+// ---- the trade window. With a trader bot: it answers every change, shows what it pays, and you can haggle.
+const keyName = k => itemName(k[0], k.slice(2));
+const myTradeKeys = () => ACCT ? ACCT.skins.filter(canTradeSkin).map(id => 's:' + id).concat(ownedTanks().filter(k => CLASSES[k] && CLASSES[k].trade).map(k => 't:' + k)) : [];
+const offerKeys = o => (o.skins || []).map(id => 's:' + id).concat((o.tanks || []).map(k => 't:' + k));
+const offerWorth = o => (o.coins || 0) + (o.gems || 0) + offerKeys(o).reduce((n, k) => n + rapOf(k[0], k.slice(2)), 0);
+function tradeCard(k, o){
+  const sk = k[0] === 's' && SKIN_BY_ID[k.slice(2)], rc = sk ? RARITY[sk.rarity].color : '#ffb347';
+  return el('div', {class:'tCard' + (o.on ? ' on' : '') + (o.act ? ' click' : ''), style:'--rc:' + rc, title:sk ? RARITY[sk.rarity].name + ' skin' : 'Tank', onclick:o.act || null},
+    o.star ? el('span', {class:'tStar', title:'On their wish list: they pay extra'}, '★') : null, o.n > 1 ? el('span', {class:'tNum'}, '×' + o.n) : null,
+    itemPic(k[0], k.slice(2), 54), el('div', {class:'tNm'}, keyName(k)), el('div', {class:'tPr'}, o.price || COIN + ' ' + rapOf(k[0], k.slice(2)).toLocaleString()));
 }
+// keep typing where you were when the window is drawn again
+function keepFocus(box, fn){
+  const a = document.activeElement, f = a && box.contains(a) && a.dataset.f, v = f ? a.value : '', top = [...box.querySelectorAll('.tPile')].map(e => e.scrollTop);
+  fn();
+  box.querySelectorAll('.tPile').forEach((e, i) => { e.scrollTop = top[i] || 0; });
+  const b = f && box.querySelector('[data-f="' + f + '"]'); if (b && !b.disabled) { b.value = v; b.focus(); }
+}
+function sendOffer(){ if (TR.cur && TR.draft) send(Object.assign({t:'tradeOffer'}, TR.draft, TR.cur.bot ? {want:TR.want} : {})); }
+function flip(list, id){ const i = list.indexOf(id); if (i >= 0) list.splice(i, 1); else list.push(id); }
 function renderTrade(){
   if (trEl.classList.contains('hidden')) return;
+  keepFocus($('trBody'), renderTradeNow);
+}
+function renderTradeNow(){
   const B = $('trBody'); B.textContent = '';
   const tr = TR.cur;
-  $('trClose').textContent = tr ? 'CANCEL TRADE' : 'BACK';
+  $('trTitle').textContent = tr && tr.bot ? '🤖 ' + tr.bot.name.toUpperCase() : 'TRADE';
+  $('trSub').textContent = tr && tr.bot ? tr.bot.style + ' · has 🪙 ' + tr.bot.coins.toLocaleString() + (tr.bot.gems ? ' and ' + tr.bot.gems.toLocaleString() + ' gems' : '') : 'Swap coins, gems, skins and tanks · with players on this server';
+  $('trClose').textContent = tr ? (tr.bot ? 'LEAVE' : 'CANCEL TRADE') : 'BACK';
   if (!tr) {
     const inp = el('input', {type:'text', maxLength:17, placeholder:"Player's username", autocomplete:'off', spellcheck:false});
+    inp.dataset.f = 'who';
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') askTrade(inp.value); });
     B.append(el('div', {class:'frAdd'}, inp, el('button', {onclick:() => askTrade(inp.value)}, 'ASK')));
     if (TR.invite) B.append(el('div', {class:'srv here'}, el('div', {class:'srvTop'},
@@ -4550,7 +4647,7 @@ function renderTrade(){
     B.append(el('div', {class:'frSec'}, 'PLAYERS ON THIS SERVER'));
     const list = el('div', {class:'srvList'});
     if (!TR.players) list.append(el('div', {class:'srv'}, 'Loading…'));
-    else if (!TR.players.length) list.append(el('div', {class:'srv'}, 'Nobody else is on this server right now. You can only trade with players on the same server (switch in 🌍 SERVERS).'));
+    else if (!TR.players.length) list.append(el('div', {class:'srv'}, 'Nobody else is on this server right now. Go to the 🏪 Trading Plaza to trade with the trader bots any time!'));
     else for (const p of TR.players) list.append(el('div', {class:'srv fr'}, el('div', {class:'srvTop'},
       el('div', null, el('div', {class:'who'}, '@' + p.name), el('div', {class:'st'}, el('span', {class:'dot ' + (p.playing ? 'on' : 'idle')}), p.busy ? 'trading with someone' : p.playing ? 'playing' : 'in the menu')),
       el('div', {class:'srvGrow'}), el('button', {disabled:p.busy, onclick:() => askTrade(p.name)}, 'TRADE'))));
@@ -4559,23 +4656,55 @@ function renderTrade(){
     B.append(el('button', {class:'alt small', onclick:() => send({t:'tradePlayers'})}, 'REFRESH'));
     return;
   }
-  const me = tr.me, them = tr.them, both = me.lock && them.lock;
-  const draft = TR.draft;
+  const me = tr.me, them = tr.them, bot = tr.bot, both = me.lock && them.lock, draft = TR.draft, free = bot || !me.lock, myCoins = coins() || 0;
+  const num = (f, val, max, set, off) => { const i = el('input', {type:'number', min:0, max, step:1, value:val, disabled:!!off}); i.dataset.f = f; i.addEventListener('change', () => { set(clamp(Math.floor(+i.value || 0), 0, max)); i.blur(); sendOffer(); }); i.addEventListener('keydown', e => { if (e.key === 'Enter') i.blur(); }); return i; };
+  if (bot) B.append(el('div', {class:'tBot'}, itemPic('s', bot.skin, 74), el('div', {class:'tSay'}, bot.thinking ? 'Hmm, let me think…' : bot.say),
+    el('button', {class:'tHag', disabled:bot.thinking, title:'Ask for a better price', onclick:() => send({t:'tradeHaggle'})}, '😏 HAGGLE', el('small', null, bot.final ? 'final price' : 'ask for better'))));
+  if (bot && bot.wants.length) B.append(el('div', {class:'tWish'}, '★ Looking for (pays extra): ', el('b', null, bot.wants.map(keyName).join(' · '))));
   // what I give
-  const gemIn = el('input', {type:'number', min:0, max:gemBalance, step:1, value:draft.gems, disabled:me.lock});
-  gemIn.addEventListener('change', () => { draft.gems = clamp(Math.floor(+gemIn.value || 0), 0, gemBalance); sendOffer(); });
-  const myCol = el('div', {class:'trCol' + (me.lock ? ' locked' : '')},
-    el('h3', null, 'YOU GIVE ', me.ok ? el('span', {class:'tag tr'}, '✓ CONFIRMED') : me.lock ? el('span', {class:'tag tr'}, '🔒 LOCKED') : null),
-    el('div', {class:'trGem'}, el('span', {class:'gemIco'}), gemIn, el('small', null, `of ${gemBalance.toLocaleString()}`)),
-    el('div', {class:'trHint'}, me.lock ? 'Unlock to change your offer' : 'Click items to add or remove them'));
-  const mine = me.lock ? offerChips(me.offer, false) : offerChips(draft, true);
-  myCol.append(mine);
-  // what they give
-  const theirCol = el('div', {class:'trCol' + (them.lock ? ' locked' : '')},
-    el('h3', null, `@${them.name} GIVES `, them.ok ? el('span', {class:'tag tr'}, '✓ CONFIRMED') : them.lock ? el('span', {class:'tag tr'}, '🔒 LOCKED') : null),
-    el('div', {class:'trGem'}, el('span', {class:'gemIco'}), el('b', null, (them.offer.gems || 0).toLocaleString() + ' gems')),
-    offerChips(them.offer, false));
-  B.append(el('div', {class:'trCols'}, myCol, theirCol));
+  const mine = free ? draft : me.offer, mk = offerKeys(mine), counts = {}, all = {};
+  for (const k of myTradeKeys()) all[k] = (all[k] || 0) + 1;
+  for (const k of mk) counts[k] = (counts[k] || 0) + 1;
+  const myPile = el('div', {class:'tPile'}), wants = bot ? bot.wants : [];
+  const order = Object.keys(all).sort((a, b) => wants.includes(b) - wants.includes(a) || rapOf(b[0], b.slice(2)) - rapOf(a[0], a.slice(2)));
+  for (const k of free ? order : Object.keys(counts)) {
+    const c = counts[k] || 0, list = k[0] === 's' ? draft.skins : draft.tanks, id = k.slice(2), pay = bot && bot.pays[k];
+    myPile.append(tradeCard(k, {on:c > 0, n:all[k] > 1 ? (c ? c + '/' + all[k] : all[k]) : c, star:wants.includes(k), price:bot ? (pay ? 'pays ' + COIN + ' ' + pay.toLocaleString() : 'not wanted') : null,
+      act:free ? () => { if (all[k] > 1) { if (c < all[k]) list.push(id); else draft.tanks = draft.tanks.filter(x => x !== id); } else flip(list, id); sendOffer(); } : null}));
+  }
+  if (!myPile.children.length) myPile.append(el('span', {class:'trNone'}, free ? 'You have no skins or tanks that can be traded yet. Coins and gems work too!' : 'No items'));
+  const col1 = el('div', {class:'trCol' + (me.lock && !bot ? ' locked' : '')}, el('h3', null, 'YOU GIVE', el('span', {class:'tSum'}, COIN + ' ' + offerWorth(mine).toLocaleString()), !bot && me.ok ? el('span', {class:'tag tr'}, '✓ CONFIRMED') : !bot && me.lock ? el('span', {class:'tag tr'}, '🔒 LOCKED') : null),
+    el('div', {class:'trGem'}, el('span', null, COIN), num('coins', mine.coins || 0, myCoins, v => { draft.coins = v; }, !free), el('small', null, 'of ' + myCoins.toLocaleString())),
+    el('div', {class:'trGem'}, el('span', {class:'gemIco'}), num('gems', mine.gems, gemBalance, v => { draft.gems = v; }, !free), el('small', null, 'of ' + gemBalance.toLocaleString() + (bot ? ' · worth ' + bot.gemBuy + ' each here' : ''))), myPile);
+  // what I get
+  const th = them.offer, pile2 = el('div', {class:'tPile'}), tc = {};
+  for (const k of offerKeys(th)) tc[k] = (tc[k] || 0) + 1;
+  if (bot) {
+    const w = TR.want, wk = offerKeys(w), wc = {}; for (const k of wk) wc[k] = (wc[k] || 0) + 1;
+    for (const s of bot.stock.slice().sort((a, b) => b.p - a.p)) {
+      const id = s.key.slice(2), own = s.key[0] === 's' && ACCT.skins.includes(id), c = wc[s.key] || 0, auto = bot.auto.includes(s.key);
+      pile2.append(tradeCard(s.key, {on:c > 0 || auto, n:s.n > 1 ? s.n : 0, price:own ? 'you own it' : auto ? 'added for you' : COIN + ' ' + s.p.toLocaleString(),
+        act:own ? null : () => { const L = s.key[0] === 's' ? w.skins : w.tanks; if (s.key[0] === 't' && c && c < s.n) L.push(id); else if (c) { const i = L.indexOf(id); while (L.includes(id)) L.splice(L.indexOf(id), 1); void i; } else L.push(id); sendOffer(); }}));
+    }
+    if (!bot.stock.length) pile2.append(el('span', {class:'trNone'}, 'Sold out! Back with new things soon.'));
+  } else { for (const k in tc) pile2.append(tradeCard(k, {on:true, n:tc[k]})); if (!pile2.children.length) pile2.append(el('span', {class:'trNone'}, 'No items yet')); }
+  const col2 = el('div', {class:'trCol' + (them.lock ? ' locked' : '')}, el('h3', null, 'YOU GET', el('span', {class:'tSum'}, COIN + ' ' + offerWorth(th).toLocaleString()), !bot && them.ok ? el('span', {class:'tag tr'}, '✓ CONFIRMED') : them.lock ? el('span', {class:'tag tr'}, bot ? '✓ AGREES' : '🔒 LOCKED') : null),
+    el('div', {class:'trGem'}, el('span', null, COIN), el('b', null, (th.coins || 0).toLocaleString() + ' coins'), bot ? el('small', null, 'they work this out') : null),
+    el('div', {class:'trGem'}, el('span', {class:'gemIco'}), bot ? num('wgems', TR.want.gems || 0, bot.gems, v => { TR.want.gems = v; }, !bot.gems) : el('b', null, (th.gems || 0).toLocaleString() + ' gems'), bot && bot.gems ? el('small', null, 'costs ' + bot.gemSell + ' each') : null), pile2);
+  B.append(el('div', {class:'trCols'}, col1, col2));
+  // is it a good deal? (by recent sale prices)
+  const g = offerWorth(mine), t2 = offerWorth(th);
+  if (g || t2) {
+    const pc = Math.round(t2 / Math.max(1, g + t2) * 100), r = t2 / Math.max(1, g), say = !g ? 'You give nothing' : !t2 ? (bot ? 'Nothing for you yet' : '⚠ You get NOTHING back') : r > 1.25 ? 'Great for you' : r >= 0.88 ? 'Fair trade' : r >= 0.65 ? 'A bit low for you' : '⚠ Bad deal for you';
+    B.append(el('div', {class:'tMeter'}, el('i', {style:'left:' + clamp(pc, 3, 97) + '%'}), el('span', null, say)));
+  }
+  if (bot) {
+    const need = bot.need, can = need && myCoins >= (draft.coins || 0) + need, any = mk.length || draft.coins || draft.gems || offerKeys(th).length || th.coins || th.gems;
+    B.append(el('div', {class:'trActs'},
+      need ? el('button', {disabled:!can || bot.thinking, onclick:() => { draft.coins = (draft.coins || 0) + need; sendOffer(); }}, can ? 'ADD ' + COIN + ' ' + need.toLocaleString() : 'YOU NEED ' + COIN + ' ' + ((draft.coins || 0) + need).toLocaleString()) : null,
+      el('button', {class:'gold', disabled:!bot.good || bot.thinking || !any, onclick:() => send({t:'tradeAccept', rev:tr.rev})}, bot.good && any ? '🤝 ACCEPT DEAL' : 'NO DEAL YET')));
+    return;
+  }
   const wait = both ? Math.max(0, Math.ceil((TR.readyAt - performance.now()) / 1000)) : 0;
   if (both && wait > 0) { clearTimeout(TR.tick); TR.tick = setTimeout(renderTrade, 400); }
   B.append(el('div', {class:'trActs'},
@@ -4874,9 +5003,9 @@ $('capsClose').addEventListener('click', closeCaps);
 // ======================================================================
 //  TRADING PLAZA  (client side: items on the ground, E to sell / buy)
 // ======================================================================
-NET.listings = [];
+NET.listings = []; NET.traders = []; NET.says = new Map(); NET.market = null;
 const plazaPop = $('plazaPop');
-const PZ = {mode:null, listing:null, pick:null};
+const PZ = {mode:null, listing:null, pick:null, tab:'sale', guide:0, bid:null, bidT:0, shown:0};
 function plazaMsg(t, ok){ const m = $('pzMsg'); m.textContent = t || ''; m.className = 'frMsg ' + (ok ? 'ok' : 'err'); }
 function nearestListing(range){
   if (!player || !player.alive) return null;
@@ -4903,7 +5032,7 @@ function closePlazaPop(){ plazaPop.classList.add('hidden'); PZ.mode = null; cv.f
 function sellables(){
   const out = [];
   if (!ACCT) return out;
-  for (const id of ACCT.skins) if (id !== 'sky' && SKIN_BY_ID[id]) out.push({k:'s', id});
+  for (const id of ACCT.skins) if (canTradeSkin(id)) out.push({k:'s', id});
   for (const k of new Set(ACCT.tanks || [])) if (CLASSES[k] && CLASSES[k].trade) out.push({k:'t', id:k, n:ACCT.tanks.filter(x => x === k).length});
   return out.sort((a, b) => rapOf(b.k, b.id) - rapOf(a.k, a.id));
 }
@@ -4913,6 +5042,7 @@ function openSell(){
 function openListing(L){ PZ.mode = 'buy'; PZ.listing = L.id; plazaPop.classList.remove('hidden'); plazaMsg(''); renderPlazaPop(); }
 function renderPlazaPop(){
   if (plazaPop.classList.contains('hidden')) return;
+  if (PZ.mode === 'market') return renderMarket();
   const B = $('pzBody'); B.textContent = '';
   const c = coins();
   $('pzCoins').textContent = c === null ? '—' : c.toLocaleString();
@@ -4947,13 +5077,14 @@ function renderPlazaPop(){
   }
   const L = NET.listings.find(x => x.id === PZ.listing);
   if (!L) { $('pzTitle').textContent = 'ITEM'; B.append(el('div', {class:'invEmpty'}, 'This item is gone (sold or taken back).')); return; }
-  const mine = account && L.sk === account.key, rap = rapOf(L.k, L.item);
+  const mine = account && L.sk === account.key, rap = rapOf(L.k, L.item); PZ.shown = L.price;
   $('pzTitle').textContent = mine ? 'YOUR ITEM' : 'BUY ITEM';
   const deal = L.price < rap ? `${Math.round((1 - L.price / rap) * 100)}% under RAP` : L.price > rap ? `${Math.round((L.price / rap - 1) * 100)}% over RAP` : 'same as RAP';
   B.append(el('div', {class:'pzItem'}, itemPic(L.k, L.item, 120),
-    el('div', null, el('div', {class:'pzName'}, itemName(L.k, L.item)), el('div', {class:'pzRap'}, `${L.k === 's' ? 'Skin' : 'Tank'} · sold by @${L.seller}`),
+    el('div', null, el('div', {class:'pzName'}, itemName(L.k, L.item)), el('div', {class:'pzRap'}, `${L.k === 's' ? RARITY[SKIN_BY_ID[L.item].rarity].name + ' skin' : 'Tank'} · sold by ${L.bot ? '🤖 ' : '@'}${L.seller}`),
       el('div', {class:'pzBig'}, COIN + ' ' + L.price.toLocaleString()),
-      el('div', {class:'pzRap'}, `RAP ${COIN} ${rap.toLocaleString()} · ${rap ? deal : ''}`))));
+      el('div', {class:'pzRap'}, `RAP ${COIN} ${rap.toLocaleString()} · ${rap ? deal : ''}`),
+      mine ? null : bidRow(L, c))));
   B.append(el('div', {class:'trActs'}, el('button', {class:'alt', onclick:closePlazaPop}, 'CLOSE'),
     mine ? el('button', {class:'red', onclick:() => send({t:'unlist', id:L.id})}, 'TAKE IT BACK')
          : el('button', {class:'gold', disabled:c === null || c < L.price, onclick:() => send({t:'buy', id:L.id})}, c !== null && c < L.price ? 'NOT ENOUGH COINS' : `BUY FOR ${COIN} ${L.price.toLocaleString()}`)));
@@ -4962,7 +5093,8 @@ function onPlazaMsg(m){
   if (!plazaPop.classList.contains('hidden')) {
     plazaMsg(m.msg, m.ok);
     if (m.ok && PZ.mode === 'sell') setTimeout(closePlazaPop, 900);
-    if (m.ok && PZ.mode === 'buy') setTimeout(closePlazaPop, 1200);
+    if (m.ok && PZ.mode === 'buy' && !m.wait) setTimeout(closePlazaPop, 1200);
+    if (m.counter && $('bidIn')) $('bidIn').value = m.counter;
   } else addFeed(m.msg, m.ok ? '#8ff08a' : '#ff8f8f');
 }
 $('pzClose').addEventListener('click', closePlazaPop);
@@ -4980,6 +5112,7 @@ function drawPlazaFloor(g){
   txt(g, '🏪 TRADING PLAZA', CX, lo + 70, 54, 'rgba(255,255,255,.75)');
 }
 function drawListings(g, vis){
+  drawStalls(g, vis);
   const near = nearestListing(150);
   for (const L of NET.listings) {
     if (!vis(L.x, L.y, 120)) continue;
@@ -4998,7 +5131,7 @@ function drawListings(g, vis){
     rrect(g, L.x - w / 2, L.y - 70, w, 26, 13); g.fillStyle = 'rgba(44,52,64,.92)'; g.fill(); g.strokeStyle = '#ffd166'; g.lineWidth = 2.5; g.stroke();
     txt(g, label, L.x, L.y - 56.5, 17, '#ffe08a');
     txt(g, itemName(L.k, L.item), L.x, L.y + 52, 14, '#ffffff');
-    txt(g, '@' + L.seller, L.x, L.y + 69, 11, 'rgba(255,255,255,.75)');
+    if (!L.bot) txt(g, '@' + L.seller, L.x, L.y + 69, 11, 'rgba(255,255,255,.75)');
     if (isNear) txt(g, account && L.sk === account.key ? 'E: take back' : 'E: buy', L.x, L.y - 88, 15, '#ffffff');
   }
 }
@@ -5011,14 +5144,121 @@ function drawPlazaHud(g){
   const w = g.measureText(label).width + 36;
   rrect(g, W / 2 - w / 2, by + 18, w, 34, 17); g.fillStyle = 'rgba(44,52,64,.88)'; g.fill(); g.strokeStyle = '#ffd166'; g.lineWidth = 3; g.stroke();
   txt(g, label, W / 2, by + 35.5, 20, '#ffe08a');
-  const near = nearestListing(150);
-  const hint = near ? (account && near.sk === account.key ? 'Press E to take your item back' : 'Press E (or click it) to buy') : 'Press E to sell an item here  ·  walk to items to buy  ·  R to leave';
+  const near = nearestListing(150), who = near ? null : nearestTank(230);
+  const hint = near ? (account && near.sk === account.key ? (IS_TOUCH ? 'Tap your item to take it back' : 'Press E to take your item back') : IS_TOUCH ? 'Tap the item to buy or make an offer' : 'Press E (or click it) to buy or make an offer') : who ? (IS_TOUCH ? 'Tap ' : 'Press T (or click) to trade with ') + who.name + (IS_TOUCH ? ' to trade' : '') : IS_TOUCH ? 'Walk up to a trader and tap them to trade' : 'Walk up to a trader and press T  ·  E = sell an item here  ·  M = market  ·  R to leave';
+  drawGuide(g);
+  // buttons for mouse and phones
+  const btn = (label, i, act) => { const w2 = 124, h2 = 38, x = 16, y = H / 2 - 66 + i * 46; rrect(g, x, y, w2, h2, 12); g.fillStyle = 'rgba(44,52,64,.88)'; g.fill(); g.strokeStyle = '#ffd166'; g.lineWidth = 3; g.stroke(); txt(g, label, x + w2 / 2, y + h2 / 2 + 1, 15, '#fff'); hudRects.push({x, y, w:w2, h:h2, act}); };
+  const kk = k => IS_TOUCH ? '' : ` (${k})`; btn('🤝 TRADE' + kk('T'), 0, plazaT); btn('🏪 SELL' + kk('E'), 1, openSell); btn('📊 MARKET' + kk('M'), 2, openMarket);
   g.font = `bold 15px ${FONT}`;
   const hw = g.measureText(hint).width + 30;
   rrect(g, W / 2 - hw / 2, H - 146, hw, 26, 13); g.fillStyle = 'rgba(201,163,90,.9)'; g.fill();
   txt(g, hint, W / 2, H - 132.5, 15, '#fff');
   void bw;
 }
+// ---- everyone's coins above their tank, what the traders say, their stalls
+const isTrader = t => !!t.trader;
+function drawPlazaTag(g, t){
+  const me = t === player, c = me ? coins() || 0 : t.coins || 0, y = t.y - t.r - (t.skin && t.skin.aura === 'admin' ? 30 : 10);
+  const label = COIN + ' ' + (c >= 1e6 ? shortNum(c) : c.toLocaleString());
+  g.font = `bold 14px ${FONT}`;
+  const w = g.measureText(label).width + 18;
+  rrect(g, t.x - w / 2, y - 20, w, 21, 10.5); g.fillStyle = 'rgba(44,52,64,.9)'; g.fill(); g.strokeStyle = me ? '#8ff08a' : '#ffd166'; g.lineWidth = 2; g.stroke();
+  txt(g, label, t.x, y - 9, 14, '#ffe08a');
+  if (!me) txt(g, (isTrader(t) ? '🤖 ' : '') + t.name, t.x, y - 34, 18, isTrader(t) ? '#ffe9b8' : '#ffffff');
+}
+function wrapText(g, s, max){ const out = []; let line = ''; for (const w of s.split(' ')) { const n = line ? line + ' ' + w : w; if (line && g.measureText(n).width > max) { out.push(line); line = w; } else line = n; } if (line) out.push(line); return out; }
+function drawSay(g, t){
+  const s = NET.says.get(t.uid); if (!s) return;
+  const age = performance.now() / 1000 - s.t, dur = 2.4 + s.m.length * 0.05 + (s.me ? 3 : 0);
+  if (age > dur) { NET.says.delete(t.uid); return; }
+  g.font = `bold 14px ${FONT}`;
+  const L = s.lines || (s.lines = wrapText(g, s.m, 210)), w = Math.max(...L.map(x => g.measureText(x).width)) + 24, h = L.length * 18 + 14, pop = Math.min(1, age * 7), x = t.x - w / 2, y = t.y - t.r - 66 - h;
+  g.save(); g.globalAlpha = Math.min(1, (dur - age) * 3); g.translate(t.x, y + h + 8); g.scale(pop, pop); g.translate(-t.x, -y - h - 8);
+  g.beginPath(); g.moveTo(t.x - 8, y + h - 2); g.lineTo(t.x, y + h + 10); g.lineTo(t.x + 8, y + h - 2); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 3; g.strokeStyle = s.me ? '#ffb42e' : COL.ol; g.stroke();
+  rrect(g, x, y, w, h, 12); g.fillStyle = s.me ? '#fff6d8' : '#fff'; g.fill(); g.stroke(); g.fillRect(t.x - 6.5, y + h - 4, 13, 6);
+  g.fillStyle = '#2c3440'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `bold 14px ${FONT}`;
+  L.forEach((l, i) => g.fillText(l, t.x, y + 16 + i * 18));
+  g.restore();
+}
+const STALL_COL = ['#e2434b', '#3f8fd8', '#3fae4f', '#ff9f43', '#9b5cff', '#ff6fa8', '#5f7a3a', '#2ab5a5', '#d0a02b', '#8a6a4a'];
+function drawStalls(g, vis){
+  for (const b of NET.traders) {
+    const s = STALLS[b.stall]; if (!s || !vis(s.x, s.y, 320)) continue;
+    const c = STALL_COL[b.stall % 10], x = s.x - 200, w = 400;
+    rrect(g, x, s.y - 62, w, 214, 16); g.fillStyle = c; g.globalAlpha = 0.28; g.fill(); g.globalAlpha = 1; g.strokeStyle = c; g.lineWidth = 5; g.stroke();
+    // striped roof with a sign, on two posts
+    const y = s.y - 176, n = 10, sw = w / n;
+    for (const px of [x + 14, x + w - 26]) { rrect(g, px, y + 30, 12, 130, 5); g.fillStyle = '#8a5f38'; g.fill(); g.strokeStyle = COL.ol; g.lineWidth = 3; g.stroke(); }
+    for (let i = 0; i < n; i++) { g.beginPath(); g.moveTo(x + i * sw, y); g.lineTo(x + (i + 1) * sw, y); g.lineTo(x + (i + 1) * sw, y + 40); g.arc(x + (i + 0.5) * sw, y + 40, sw / 2, 0, Math.PI); g.closePath(); g.fillStyle = i % 2 ? '#fff' : c; g.fill(); g.lineWidth = 3; g.strokeStyle = COL.ol; g.stroke(); }
+    rrect(g, s.x - 118, y - 26, 236, 34, 9); g.fillStyle = '#5a3d22'; g.fill(); g.strokeStyle = COL.ol; g.lineWidth = 4; g.stroke();
+    txt(g, b.name, s.x, y - 8.5, 19, '#ffe9b8');
+    if (b.away) txt(g, 'Out getting new stock…', s.x, s.y + 40, 18, '#ffffff');
+  }
+}
+const nearestTank = range => { let best = null, bd = range; for (const t of tanks) { if (t === player || !t.name) continue; const d = Math.hypot(t.x - player.x, t.y - player.y); if (d < bd) { bd = d; best = t; } } return best; };
+function tankAt(sx, sy){ const wx = cam.x + (sx - W / 2) / cam.zoom, wy = cam.y + (sy - H / 2) / cam.zoom; return tanks.find(t => t !== player && t.name && Math.hypot(t.x - wx, t.y - wy) < t.r + 14) || null; }
+function tradeWith(t){
+  if (!t) return;
+  if (isTrader(t)) { const b = NET.traders.find(x => x.uid === t.uid); if (b) talkTo(b.key); return; }
+  send({t:'tradeAsk', name:t.name}); addFeed(`🤝 Asking ${t.name} to trade…`, '#cfd8e3');
+}
+function talkTo(key, want){ closePlazaPop(); send({t:'tradeBot', key, want:want || []}); }
+function plazaT(){ const t = nearestTank(420); if (t) tradeWith(t); else { PZ.tab = 'bots'; openMarket(); } }
+// an arrow to the thing you picked in the market list
+function drawGuide(g){
+  if (!PZ.guide) return;
+  const L = typeof PZ.guide === 'number' ? NET.listings.find(x => x.id === PZ.guide) : NET.board && NET.board.find(b => b.uid === (NET.traders.find(x => x.key === PZ.guide) || {}).uid);
+  if (!L) { PZ.guide = 0; return; }
+  const dx = L.x - player.x, dy = L.y - player.y, d = Math.hypot(dx, dy);
+  if (d < 130) { PZ.guide = 0; return; }
+  const a = Math.atan2(dy, dx), r = 110 + Math.sin(gameTime * 6) * 8;
+  g.save(); g.translate(W / 2 + Math.cos(a) * r, H / 2 + Math.sin(a) * r); g.rotate(a); g.beginPath(); g.moveTo(26, 0); g.lineTo(-14, -20); g.lineTo(-4, 0); g.lineTo(-14, 20); g.closePath(); g.fillStyle = '#ffd166'; g.fill(); g.lineWidth = 4; g.strokeStyle = COL.ol; g.stroke(); g.restore();
+}
+// ---- market list: what is for sale, what everything is worth, and who the traders are
+function openMarket(){ PZ.mode = 'market'; plazaPop.classList.remove('hidden'); plazaMsg(''); send({t:'market'}); renderPlazaPop(); }
+function renderMarket(){
+  const B = $('pzBody'), top = plazaPop.scrollTop; B.textContent = '';
+  $('pzTitle').textContent = '📊 MARKET'; $('pzCoins').textContent = (coins() || 0).toLocaleString();
+  B.append(el('div', {class:'mkTabs'}, ...[['sale', `FOR SALE (${NET.listings.length})`], ['prices', 'PRICES'], ['bots', 'TRADERS'], ['sold', 'JUST SOLD']].map(([id, t]) => el('button', {type:'button', class:PZ.tab === id ? 'on' : '', onclick:() => { PZ.tab = id; if (id !== 'sale') send({t:'market'}); renderMarket(); }}, t))));
+  const col = (k, id) => k === 's' ? RARITY[(SKIN_BY_ID[id] || {rarity:'common'}).rarity].color : '#ffb347', none = t => B.append(el('div', {class:'invEmpty'}, t));
+  if (PZ.tab === 'sale') {
+    const L = NET.listings.slice().sort((a, b) => a.price / Math.max(1, rapOf(a.k, a.item)) - b.price / Math.max(1, rapOf(b.k, b.item)));
+    if (!L.length) none('Nothing on the ground right now. Press E to sell something!');
+    for (const x of L) {
+      const rap = rapOf(x.k, x.item), d = rap ? Math.round((x.price / rap - 1) * 100) : 0, own = x.k === 's' && ACCT.skins.includes(x.item);
+      B.append(el('div', {class:'mkRow', style:'--rc:' + col(x.k, x.item)}, itemPic(x.k, x.item, 46), el('div', {class:'g'}, el('b', null, itemName(x.k, x.item)), el('small', null, (x.bot ? '🤖 ' : '@') + x.seller + (own ? ' · you own this' : ''))),
+        el('div', {class:'p'}, COIN + ' ' + x.price.toLocaleString(), el('small', {class:d <= 0 ? 'up' : 'dn'}, d === 0 ? 'normal price' : d < 0 ? -d + '% under' : d + '% over')), el('button', {onclick:() => { PZ.guide = x.id; closePlazaPop(); }}, 'SHOW ME')));
+    }
+  } else if (PZ.tab === 'prices') {
+    const m = NET.market || {st:{}, trend:{}}, ks = SKINS.filter(s => canTradeSkin(s.id)).map(s => 's:' + s.id).concat(Object.keys(CLASSES).filter(k => k[0] !== '_' && CLASSES[k].trade && !CLASSES[k].allow).map(k => 't:' + k)).sort((a, b) => rapOf(b[0], b.slice(2)) - rapOf(a[0], a.slice(2)));
+    B.append(el('div', {class:'pzHint'}, 'What things sell for lately. The arrow is what the traders think: ▲ wanted, ▼ too many around.'));
+    for (const k of ks) { const st = m.st[k], t = m.trend[k] || 0; B.append(el('div', {class:'mkRow', style:'--rc:' + col(k[0], k.slice(2))}, itemPic(k[0], k.slice(2), 40), el('div', {class:'g'}, el('b', null, keyName(k)), el('small', null, st ? `last sold for ${st[1].toLocaleString()} · ${st[2]} sale${st[2] === 1 ? '' : 's'}` : 'not sold yet')), t ? el('span', {class:t > 0 ? 'up' : 'dn'}, (t > 0 ? '▲ ' : '▼ ') + Math.abs(t) + '%') : null, el('div', {class:'p'}, COIN + ' ' + rapOf(k[0], k.slice(2)).toLocaleString()))); }
+  } else if (PZ.tab === 'bots') {
+    if (!NET.traders.length) none('No trader bots here right now.');
+    for (const b of NET.traders) { const bo = NET.boardObj.get(b.uid); B.append(el('div', {class:'mkRow', style:'--rc:' + STALL_COL[b.stall % 10]}, itemPic('s', b.skin, 52), el('div', {class:'g'}, el('b', null, '🤖 ' + b.name + ' · ' + b.style), el('small', null, b.blurb), el('small', null, 'Has: ' + ([...new Set(b.stock)].map(keyName).join(', ') || 'nothing left')), el('small', {class:'up'}, '★ Wants: ' + (b.wants.map(keyName).join(', ') || 'anything'))),
+      el('div', {class:'p'}, b.away ? 'away' : COIN + ' ' + (bo ? bo.coins : 0).toLocaleString()), el('button', {disabled:!!b.away, onclick:() => talkTo(b.key)}, 'TRADE'))); }
+  } else {
+    const S = (NET.market && NET.market.sales) || []; if (!S.length) none('Nothing has been sold yet.');
+    for (const s of S) { const min = Math.floor((Date.now() - s.at) / 60000); B.append(el('div', {class:'mkRow', style:'--rc:' + col(s.k, s.item)}, itemPic(s.k, s.item, 40), el('div', {class:'g'}, el('b', null, itemName(s.k, s.item)), el('small', null, `${s.b} bought it from ${s.s} · ${min < 1 ? 'just now' : min < 60 ? min + ' min ago' : Math.floor(min / 60) + ' h ago'}`)), el('div', {class:'p'}, COIN + ' ' + s.p.toLocaleString()))); }
+  }
+  plazaPop.scrollTop = top;
+}
+// ---- offers under the asking price
+function bidRow(L, c){
+  if (c === null || L.price < 2 || (L.k === 's' && ACCT.skins.includes(L.item))) return null;
+  const inp = el('input', {id:'bidIn', type:'number', min:1, max:L.price - 1, step:1, value:Math.max(1, Math.round(L.price * 0.88))});
+  const go = () => { const p = Math.floor(+inp.value); if (p >= 1) send({t:'bidMake', id:L.id, price:p}); };
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+  return el('div', {class:'pzBid'}, 'Offer less:', inp, el('button', {type:'button', onclick:go}, 'MAKE OFFER'), L.bot ? el('button', {type:'button', onclick:() => talkTo(L.sk, [L.k + ':' + L.item])}, 'SWAP') : null);
+}
+function showBid(m){
+  PZ.bid = m; clearTimeout(PZ.bidT); PZ.bidT = setTimeout(hideBid, 25000);
+  $('bidBody').replaceChildren(itemPic(m.k, m.item, 60), el('div', null, `${m.bot ? '🤖 ' : '@'}${m.from} offers ${COIN} ${m.price.toLocaleString()} for your ${itemName(m.k, m.item)}`, el('small', {style:'display:block;opacity:.8;font-size:13px'}, `you asked ${m.ask.toLocaleString()} · RAP ${rapOf(m.k, m.item).toLocaleString()}`)));
+  $('bidToast').classList.remove('hidden');
+}
+function hideBid(){ PZ.bid = null; clearTimeout(PZ.bidT); $('bidToast').classList.add('hidden'); }
+for (const [id, ok] of [['bidYes', true], ['bidNo', false]]) $(id).addEventListener('click', () => { if (PZ.bid) send({t:'bidAnswer', id:PZ.bid.id, ok}); hideBid(); cv.focus(); });
 $('mazeBtn').addEventListener('click', () => {
   if (!account || !NET.open) return;
   $('teamBlueN').textContent = $('teamRedN').textContent = '…';
