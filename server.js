@@ -290,6 +290,19 @@ async function heartbeat(){
   if (!useKv) return;
   try { await kv(['HSET', P + 'servers', SERVER.id, JSON.stringify(serverInfo())]); } catch (e) { console.error('Server list update failed:', e.message); }
 }
+// waking a sleeping server for a player: they stay here until it really answers. A server that was switched off by its host
+// says so straight away and is shown as offline for a while
+const serversOff = new Map();   // server id -> until when
+async function wakeServer(id){
+  const s = (await serverList()).find(x => x.id === id && !x.here && /^https?:\/\//.test(x.url || ''));
+  if (!s) return 'off';
+  try {
+    const r = await fetch(s.url + '/health', {signal:AbortSignal.timeout(6000), redirect:'manual'});
+    if (r.ok && /^ok \d+ online/.test(await r.text())) { serversOff.delete(id); return 'up'; }
+    if (/suspend/i.test(r.headers.get('x-render-routing') || '')) { serversOff.set(id, now() + 600000); return 'off'; }
+  } catch (e) { }
+  return 'waking';
+}
 async function serverList(fresh){
   const me = Object.assign(serverInfo(), {awake:true, here:true});
   if (!useKv) return [me];
@@ -307,7 +320,7 @@ async function serverList(fresh){
     // an old entry for this same server under a previous name: remove it
     if (SERVER.url && s.url === SERVER.url) { kv(['HDEL', P + 'servers', s.id]).catch(() => {}); continue; }
     // a free server sleeps when nobody plays; it stops checking in, so treat it as asleep
-    out.push({id:s.id, name:s.name, region:s.region, flag:s.flag, url:s.url, kind:s.kind || 'cloud', players:s.players || 0, arenas:s.arenas || [], online:s.online || [], awake:now() - (s.seen || 0) < 300000});
+    out.push({off:(serversOff.get(s.id) || 0) > now() ? 1 : 0, id:s.id, name:s.name, region:s.region, flag:s.flag, url:s.url, kind:s.kind || 'cloud', players:s.players || 0, arenas:s.arenas || [], online:s.online || [], awake:now() - (s.seen || 0) < 300000});
   }
   return out;
 }
@@ -589,6 +602,7 @@ const TYPES = {'.html':'text/html; charset=utf-8', '.js':'text/javascript; chars
 const server = http.createServer((req, res) => {
   const url = decodeURIComponent((req.url || '/').split('?')[0]);
   if (url === '/health') { res.writeHead(200, {'Content-Type':'text/plain'}); res.end('ok ' + clients.size + ' online'); return; }
+  if (url === '/wake') { const id = new URLSearchParams(String(req.url).split('?')[1] || '').get('id') || ''; wakeServer(id).catch(() => 'waking').then(st => { res.writeHead(200, {'Content-Type':'text/plain', 'Cache-Control':'no-store'}); res.end(st); }); return; }
   if (url === '/gift-poke') { res.writeHead(204, {'Access-Control-Allow-Origin':'*'}); res.end(); if (req.method === 'POST') onGiftPoke(); return; }
   if (url === '/build') { res.writeHead(200, {'Content-Type':'text/plain', 'Access-Control-Allow-Origin':'*', 'Cache-Control':'no-store'}); res.end(BUILD); return; }
   if (url === '/ping') { res.writeHead(200, {'Content-Type':'text/plain', 'Access-Control-Allow-Origin':'*', 'Cache-Control':'no-store'}); res.end('pong'); return; }

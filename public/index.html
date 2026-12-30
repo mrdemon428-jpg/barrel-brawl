@@ -2450,16 +2450,17 @@ async function refindGame(){
   if (!d) { if (GAME) setGame(''); return; }
   const s = (d.servers || []).find(x => x.id === id);
   if (s && s.awake && s.url && s.url !== (GAME || location.origin)) setGame(s.url, s.id);
-  else if (GAME && (!s || (!s.awake && s.kind === 'home'))) setGame('');
+  else if (GAME && (!s || !s.awake)) setGame('');   // it went to sleep or was switched off: back to this website's own server
 }
 function connect(){
-  netStatus(NET.tries ? 'Connection lost · reconnecting…' : SRV.switching ? `Connecting to ${SRV.switching}… (a sleeping server takes about a minute to wake up)` : 'Connecting to the game server…');
+  netStatus(NET.tries ? 'Connection lost · reconnecting…' : SRV.switching ? `Connecting to ${SRV.switching}… ` : 'Connecting to the game server…');
   let ws;
   try { ws = new WebSocket(gameBase().replace(/^http/, 'ws') + '/ws'); }
   catch (e) { NET.tries++; setTimeout(connect, 2000); return; }
   NET.ws = ws;
+  const slow = setTimeout(() => { if (ws.readyState === 0) ws.close(); }, 12000);   // no answer at all: try again
   ws.onopen = () => {
-    NET.open = true; NET.tries = 0; netStatus('');
+    clearTimeout(slow); NET.open = true; NET.tries = 0; netStatus('');
     const tok = lsGet('bb_token', null);
     if (tok) send({t:'resume', token:tok});
     if (localMode) send({t:'local', on:true});
@@ -2473,8 +2474,8 @@ function connect(){
     if (NET.hop) { NET.hop = false; NET.tries = 0; connect(); return; }   // switching servers
     NET.tries++;
     netStatus('Connection lost · reconnecting…');
-    if ((GAME || (onHomeLink() && NET.srvId)) && NET.tries % 4 === 0 && !SRV.switching) { refindGame().then(() => setTimeout(connect, 500)); return; }
-    if (GAME && NET.tries >= 40) { SRV.switching = null; setGame(''); }   // never came back: play on this website's own server
+    if ((GAME || (onHomeLink() && NET.srvId)) && NET.tries % 2 === 0 && !SRV.switching) { refindGame().then(() => setTimeout(connect, 500)); return; }
+    if (GAME && NET.tries >= 6) { if (SRV.switching) addFeed('Could not reach ' + SRV.switching + ', so you are back here', '#ff8f8f'); SRV.switching = null; setGame(''); }   // never came back: play on this website's own server
     setTimeout(connect, Math.min(6000, 600 * NET.tries));
   };
 }
@@ -3005,7 +3006,7 @@ function renderServers(){
   const sorted = SRV.list.slice().sort((a, b) => (b.here ? 1 : 0) - (a.here ? 1 : 0) || (a.awake ? 0 : 1) - (b.awake ? 0 : 1) || (SRV.ping[a.id] ?? 9999) - (SRV.ping[b.id] ?? 9999));
   for (const s of sorted) {
     const ms = SRV.ping[s.id];
-    const off = !s.awake && s.kind === 'home';   // a home PC server that is switched off
+    const off = !s.awake && (s.kind === 'home' || s.off);   // a home PC that is off, or a server its host switched off
     const pingTxt = off ? '🔴 offline' : !s.awake ? '💤 asleep' : ms === undefined ? '… ms' : ms === null ? '? ms' : ms + ' ms';
     const btn = s.here ? el('button', {class:'alt', disabled:true}, "YOU'RE HERE")
       : off ? el('button', {class:'alt', disabled:true}, 'OFFLINE')
@@ -3045,16 +3046,32 @@ async function openServers(){
   await Promise.all(SRV.list.filter(s => s.awake && srvUrl(s)).map(async s => { SRV.ping[s.id] = await pingUrl(srvUrl(s)); if (SRV.open) renderServers(); }));
 }
 function closeServers(){ SRV.open = false; srvEl.classList.add('hidden'); if (!playing) showMenu(); }
+// a sleeping server: stay connected here while it wakes up, and only go there once it answers
+async function wakeThenHop(s, joinKey){
+  if (!SRV.open) { SRV.open = true; frEl.classList.add('hidden'); menuEl.classList.add('hidden'); srvEl.classList.remove('hidden'); }
+  const me = SRV.waking = {}, still = () => SRV.waking === me && SRV.open && !playing, t0 = performance.now();
+  let st = 'waking';
+  while (still() && st === 'waking' && performance.now() - t0 < 90000) {
+    $('srvList').textContent = `Waking up ${s.name}… this can take about a minute (${Math.round((performance.now() - t0) / 1000)}s). You stay connected here until it is ready.`;
+    st = await fetch('/wake?id=' + encodeURIComponent(s.id), {cache:'no-store'}).then(r => r.ok ? r.text() : 'off').catch(() => 'waking');
+    if (st === 'waking') await new Promise(r => setTimeout(r, 2500));
+  }
+  if (!still()) return;
+  if (st === 'up') { s.awake = true; hopTo(s, joinKey); return; }
+  await loadServers(); if (!still()) return;
+  renderServers();
+  $('srvList').prepend(el('div', {class:'srv'}, st === 'off' ? `🔴 ${s.name} is switched off right now, so you can't join it. You are still connected here.` : `😴 ${s.name} did not wake up. You are still connected here, try again later.`));
+}
 // switch to another server: save this account here first, then arrive there already logged in
 function hopTo(s, joinKey){
   if (!s.url) return;
+  if (!s.awake) { wakeThenHop(s, joinKey); return; }
   const go = () => {
-    if (!s.awake) fetch(s.url + '/health', {mode:'no-cors', cache:'no-store'}).catch(() => {});   // wake it up
     if (joinKey) FR.pendingJoin = joinKey;
     setGame(s.url, s.id); SRV.switching = s.name || s.id;
     if (NET.ws) { NET.hop = true; NET.ws.close(); } else { NET.tries = 0; connect(); }
   };
-  $('srvList').textContent = s.awake ? `Taking you to ${s.name}…` : `Waking up ${s.name}… this can take about a minute.`;
+  $('srvList').textContent = `Taking you to ${s.name}…`;
   if (!account || !NET.open) return go();
   SRV.hopWait = go;
   send({t:'hop'});
