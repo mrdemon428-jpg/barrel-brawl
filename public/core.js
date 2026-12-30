@@ -58,6 +58,7 @@ const RULE_DEFS = [
   {key:'shapeMul',    label:'Shape amount',                   min:0.25, max:2,   step:0.05, def:1},
   {key:'gemMul',      label:'Gems per kill multiplier',       min:0,    max:5,   step:0.25, def:1},
   {key:'alpha',       label:'Alpha Pentagon spawns',          type:'bool', def:true},
+  {key:'chat',        label:'Server chat (players can talk to each other)', type:'bool', def:true},
   {key:'holiday',     label:'Christmas & New Year maps (snow, trees, presents, lights) · off = the normal maps', type:'bool', def:true},
   {sec:'BOSSES (made in the Bosses tab)'},
   {key:'maxBosses',   label:'Max bosses alive at once (each arena)', min:0, max:5, step:1, def:1},
@@ -228,6 +229,7 @@ function compileFood(d){
     amount:Math.round(n(d.amount, 0, 400, 25)), area:['out', 'nest', 'any'].includes(d.area) ? d.area : 'out', custom:true,
     chance:n(d.chance, 0, 100, 100),   // 100 = always topped up; lower = that % chance every 30s to add one
     announce:d.announce === undefined || d.announce === null ? null : !!d.announce,   // null = announce only rare food
+    item:!!d.item, itemChance:n(d.itemChance, 0, 100, 100), value:Math.round(n(d.value, 0, 1e7, 0)),   // goes into your inventory when you break it: keep, sell or open it (value 0 = worked out from what is inside)
     roll:!!d.roll,   // rolling animation of everything it can drop when you break it
     look:compileLook(d, sides)};
 }
@@ -1909,8 +1911,19 @@ function skinValue(id){
 // base prices of the tradeable tanks (coins, the middle of each price range). A value typed in the Lab goes before these
 const TANK_BASE = {c_mwybv742bqpp:95 /* Ares 90-100 */, c_mwyif8tnzg5f:7650 /* supremo 7200-8100 */, c_mwzlfuk9l23g:136 /* hybrid 124-148 */, c_mwzolfxtyzdx:39 /* blaster 33-45 */, c_mwzqfkx5dmfr:6720 /* Emperor 6345-7100 */,
   c_mxaarh3b4j6w:2420 /* super-stream 2140-2700 */, c_mxb9t2qunqbp:1125 /* Astra 950-1300 */, c_mxbeqdcc8icl:10000 /* Ultra-mine 9300-10700 */, c_mxcssio0isz8:3550 /* Mini 3200-3900 */, c_mxzzgm9ul7lt:150 /* snow-shot 100-200 */};
+// Lab food as a thing you own (its id sits in your list of tanks): sell it, trade it, or open it for one roll of what it drops
+const isBox = k => typeof k === 'string' && !!(SHAPE[k] && SHAPE[k].custom);
+// what can be inside, with the real chances (if they add up past 100% they are shrunk to fit)
+function boxItems(id){
+  const L = []; let total = 0;
+  for (const k in CLASSES) { const d = CLASSES[k].drop; if (d && d.from === id && k[0] !== '_') { L.push({cls:k, name:CLASSES[k].name, chance:d.chance}); total += d.chance; } }
+  const f = total > 100 ? 100 / total : 1;
+  for (const it of L) it.chance = Math.round(it.chance * f * 1000) / 1000;
+  return L;
+}
+const boxValue = id => SHAPE[id].value || Math.max(1, Math.round(boxItems(id).reduce((n, it) => n + it.chance / 100 * tankValue(it.cls), 0)));
 // tank value: the Lab value if set, else the shop price, else worked out from how rare its drop is (1% drop = 5,000 gems)
-const tankValue = k => { const c = CLASSES[k]; if (!c) return 0; if (c.value) return c.value; if (TANK_BASE[k]) return TANK_BASE[k]; if (c.shop) return c.shop.price; if (c.drop) return Math.min(1e6, Math.round(5000 / c.drop.chance / 5) * 5); return c.locked ? 0 : 100 + (c.tier || 1) * 10; };
+const tankValue = k => { const c = CLASSES[k]; if (!c) return isBox(k) ? boxValue(k) : 0; if (c.value) return c.value; if (TANK_BASE[k]) return TANK_BASE[k]; if (c.shop) return c.shop.price; if (c.drop) return Math.min(1e6, Math.round(5000 / c.drop.chance / 5) * 5); return c.locked ? 0 : 100 + (c.tier || 1) * 10; };
 for (const s of SKINS) SKIN_BY_ID[s.id] = s;
 const CRATES = [
   {id:'basic',   name:'Basic Crate',     cost:60,  color:'#6fc3ff', odds:{common:70, rare:25, epic:5}},
@@ -2155,7 +2168,7 @@ function coreApi(){
     update, moveStep, initWorld, resetWorld, newTank, placeTank, setClass, refreshTank, addStat, freePoints, availableUpgrades, canUseClass,
     lvlScore, levelFor, viewRange, applyRules, cleanRules, setCustom, cleanCustom, publicCustom, rollCrate, pointsAt, effLvl,
     BOSSES, makeBoss, makeHunter, sourceName, compileFood, capCost, capOf, maxZoomOut, STAT_CAP_MAX, ZOOM_IN_MAX, setPlaza, get plaza(){ return PLAZA; }, botQueueLen:() => botQueue.length, PLAZA_HALF, CX, CY, setMaze, setMazeHumans, get maze(){ return MAZE; }, baseAt, baseRect, MAZE_TEAM, TEAM_COL, TEAM_NAME, looksSniper, inWall,
-    skinValue, tankValue, canTradeSkin, STALLS, BOOTH, boothSlot, cleanBooth, boothBlocked, get CUSTOM(){ return CUSTOM; }, hasFlame, energyMax, flameEnergy, PARENT, raygunEntry, castBeam, SOLIDS, inSolid,
+    skinValue, tankValue, isBox, boxItems, canTradeSkin, STALLS, BOOTH, boothSlot, cleanBooth, boothBlocked, get CUSTOM(){ return CUSTOM; }, hasFlame, energyMax, flameEnergy, PARENT, raygunEntry, castBeam, SOLIDS, inSolid,
   };
 }
 

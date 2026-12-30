@@ -189,6 +189,8 @@
   .invCard canvas{width:92px;height:92px}
   .invCard .ib{border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.18),transparent 70%)}
   .invCard .nm{font-size:15px;font-weight:900;text-align:center;line-height:1.15}
+  .invCard button.boxOpen{background:#3fae4f;margin-top:6px;font-size:13px;padding:7px 12px}
+  .askPanel .askM{white-space:pre-line}
   .invCard .kd{font-size:11px;font-weight:900;letter-spacing:1px;color:var(--rc,#cfd3da)}
   .invCard .val{display:flex;align-items:center;gap:4px;background:rgba(0,0,0,.35);border-radius:10px;padding:2px 9px;font-size:14px;font-weight:900;margin-top:2px}
   .invCard .val .gemIco{width:16px;height:16px}
@@ -339,6 +341,23 @@
   .admSend.all{background:#e8555a}
   .admMsg{font-size:13px;font-weight:700;line-height:1.35;text-shadow:none;min-height:1em}
   .admMsg.ok{color:#8ff08a}.admMsg.err{color:#ff9a9a}
+  .chatBox{position:fixed;left:0;top:0;z-index:0;width:330px;transform-origin:0 0;display:flex;flex-direction:column;gap:6px;pointer-events:none;font-weight:800;font-size:15px;line-height:1.3}
+  .chatBox.top{flex-direction:column-reverse;justify-content:flex-end}
+  .chatLog{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;padding:4px 8px;border-radius:10px;overflow-wrap:anywhere}
+  .chatLog>:first-child{margin-top:auto}.chatBox.top .chatLog{flex:0 1 auto}.chatBox.top .chatLog>:first-child{margin-top:0}
+  .chatLn{color:#fff;text-shadow:0 0 3px #22262d,0 1px 2px #22262d,1px 0 2px #22262d,-1px 0 2px #22262d;padding:1.5px 0;transition:opacity .6s}
+  .chatLn b{color:#8fd8ff}.chatLn.me b{color:#8ff08a}.chatLn.ad b{color:#ffd166}.chatLn.t1 b{color:#6fd0ff}.chatLn.t2 b{color:#ff9a9d}.chatLn.sys{color:#ffd9a0;font-size:13px}.chatLn small{opacity:.75;font-size:11px}
+  .chatBox:not(.open) .chatLn.old{opacity:0}.chatBox.touch:not(.open) .chatLn.old{display:none}
+  .chatBox.open .chatLog{background:rgba(34,38,45,.72);overflow-y:auto;pointer-events:auto}.chatBox.open .chatLn b{cursor:pointer}.chatBox.open .chatLn b:hover{text-decoration:underline}
+  .chatBar{display:flex;gap:6px;pointer-events:auto}
+  .chatBar input{flex:1;min-width:0;margin:0;box-sizing:border-box;height:36px;padding:0 12px;font-size:16px;font-weight:800;text-align:left;color:#fff;background:rgba(56,60,67,.62);border:3px solid rgba(56,60,67,.8);border-radius:18px;outline:none}
+  .chatBar input::placeholder{color:rgba(255,255,255,.75)}.chatBox.open .chatBar input{background:rgba(34,38,45,.95);border-color:#2ea8e6}
+  .chatBar button{width:auto;margin:0;height:36px;padding:0 13px;font-size:15px;border-width:3px;border-radius:18px;display:none}
+  .chatBox.touch .chatBar input{display:none}.chatBox.touch .chatBar button{display:block}.chatBox.touch.open .chatBar input{display:block}
+  .chatPick{pointer-events:auto;background:rgba(34,38,45,.96);border:3px solid #2ea8e6;border-radius:12px;padding:7px;display:flex;flex-wrap:wrap;gap:5px;color:#fff;font-size:14px;align-items:center}
+  .chatPick button{width:auto;margin:0;padding:5px 9px;font-size:12px;border-width:2px}
+  .rollWrap.big{top:50%;left:50%;right:auto;z-index:96;transform:translate(-50%,-50%);transform-origin:50% 50%;box-shadow:0 0 0 200vmax rgba(14,16,22,.95);animation:rollBig .25s ease-out}.rollWrap.big.out{animation:rollBig .35s ease-in reverse forwards}
+  @keyframes rollBig{from{opacity:0}}
   .giftToast{position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:95;max-width:min(560px,92vw);background:#2c3440;border:5px solid #f5b342;border-radius:14px;color:#fff;font-weight:800;padding:10px 16px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.45);animation:giftIn .35s ease-out}
   .giftToast b{display:block;font-size:18px;color:#ffd166;margin-bottom:2px}
   .giftToast small{display:block;font-size:12px;opacity:.8;margin-top:3px}
@@ -387,7 +406,7 @@
   .rollOdds{display:flex;flex-wrap:wrap;justify-content:center;gap:5px;padding:0 10px;font-size:12px}
   .rollOdds span{background:#0004;border-radius:6px;padding:2px 7px;border-bottom:3px solid var(--rc)}
   .rollSkip{pointer-events:auto;position:absolute;right:10px;top:8px;font-size:28px;padding:8px 20px;margin:0;width:auto}
-  .rollSpark{position:fixed;z-index:66;width:9px;height:9px;border-radius:2px;pointer-events:none}
+  .rollSpark{position:fixed;z-index:97;width:9px;height:9px;border-radius:2px;pointer-events:none}
   .dropRow{background:#fff;border:2px solid #c5c9d0;border-radius:6px;padding:6px 8px;margin-top:6px;font-size:14px;color:#383c43}
   @media (max-width:640px){ .trCols{grid-template-columns:1fr} }
   .runBox{margin-top:12px;background:rgba(44,52,64,.85);border:3px solid var(--ol);border-radius:6px;padding:8px 10px;color:#fff;font-size:15px;text-shadow:none}
@@ -683,7 +702,7 @@
       <div id="invStats" class="invStats"></div>
     </div>
     <div class="invBar">
-      <div class="tabs"><button id="invTabAll" class="tab on" type="button">ALL</button><button id="invTabSkins" class="tab" type="button">SKINS</button><button id="invTabTanks" class="tab" type="button">TANKS</button></div>
+      <div class="tabs"><button id="invTabAll" class="tab on" type="button">ALL</button><button id="invTabSkins" class="tab" type="button">SKINS</button><button id="invTabTanks" class="tab" type="button">TANKS</button><button id="invTabFood" class="tab" type="button">FOOD</button></div>
       <select id="invSort"><option value="value">Sort: value</option><option value="rarity">Sort: rarity</option><option value="name">Sort: name</option></select>
     </div>
     <div id="invGrid" class="invGrid"></div>
@@ -736,6 +755,7 @@
     <div class="btns"><button id="trClose" class="alt">BACK</button></div>
   </div>
 </div>
+<div id="chatBox" class="chatBox hidden"><div id="chatLog" class="chatLog"></div><div id="chatPick" class="chatPick hidden"></div><div class="chatBar"><input id="chatIn" type="text" maxlength="120" autocomplete="off" autocapitalize="sentences" enterkeyhint="send" placeholder="Press Enter to chat"><button id="chatBtn" type="button">💬 CHAT</button></div></div>
 <div id="tradeToast" class="tradeToast hidden"><div id="ttText"></div><div class="ttBtns"><button id="ttYes" type="button">ACCEPT</button><button id="ttNo" class="alt" type="button">DECLINE</button></div></div>
 <div id="bidToast" class="tradeToast bidToast hidden"><div id="bidBody" class="bi"></div><div class="ttBtns"><button id="bidYes" type="button">SELL IT</button><button id="bidNo" class="alt" type="button">NO THANKS</button></div></div>
 <button id="admBtn" class="admBtn hidden" type="button" title="Admin panel (gifts)">🛠️</button>
@@ -750,7 +770,7 @@
       <div>⭐ EXP<input id="admExp" type="number" min="0" step="1" placeholder="0"></div>
     </div>
     <div class="admQuick" id="admQuick"></div>
-    <label>Tanks (any tank, even locked ones)</label>
+    <label>Tanks and food (any tank, even locked ones)</label>
     <div class="admRow"><select id="admTank"></select><button id="admTankAdd" type="button">+ Add</button></div>
     <div id="admTanks" class="admChips"></div>
     <label>Skins</label>
@@ -892,7 +912,7 @@ function addFeed(msg, col){ feed.push({msg, col, t:gameTime}); if (feed.length >
 // ======================================================================
 //  RENDERING
 // ======================================================================
-const SET_DEFAULTS = {master:80, sfx:80, music:45, mute:false, quality:'high', effects:true, snow:true, fps:0, showFps:false};
+const SET_DEFAULTS = {master:80, sfx:80, music:45, mute:false, quality:'high', effects:true, snow:true, fps:0, showFps:false, chat:true};
 const SET = Object.assign({}, SET_DEFAULTS, lsGet('bb_settings', {}) || {});
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1;
@@ -1799,7 +1819,7 @@ function draw(){
     if (t !== player) txt(g, 'Lvl ' + t.level + ' ' + CLASSES[t.cls].name, t.x, t.y - t.r - 8, 12, '#ffffff');
   }
 
-  if (PLAZA) for (const t of tanks) if (vis(t.x, t.y, 260)) drawSay(g, t);
+  if (NET.says.size && !localMode) for (const t of tanks) if (vis(t.x, t.y, 260)) drawSay(g, t);
   g.globalAlpha = 1;
 
   if (hol) { g.setTransform(DPR, 0, 0, DPR, 0, 0); drawSnow(g); }
@@ -1815,7 +1835,7 @@ function draw(){
 let hudRects = [];
 const CARD_COLS = ['#8fe8a0', '#f7e27a', '#f59a9a', '#f5bf7a', '#9fb4f5', '#8fe0f0'];
 function drawHUD(g){
-  hudRects = [];
+  hudRects = []; CHAT.floor = H - 16; CHAT.cards = 0;
   // top labels
   let ty = 14;
   if (player && player.alive) {
@@ -2037,7 +2057,7 @@ function drawStats(g){
   if (16 + 250 * Z > bx - 10) Z = 1.3;
   const pw = Math.round(250 * Z), rowH = Math.round((touch.used ? 30 : 20) * Z), gap = Math.round((touch.used ? 6 : 5) * Z), px = 16;
   const right = px + pw, bottom = right <= bx - 8 ? H - 16 : right <= bx + 42 ? by + 16 : by - 8;
-  const py = bottom - STATS.length * (rowH + gap) + gap, br = rowH * 0.4;
+  const py = bottom - STATS.length * (rowH + gap) + gap, br = rowH * 0.4; CHAT.floor = py - 12;
   g.globalAlpha = pts > 0 ? 1 : 0.6;
   STATS.forEach((s, i) => {
     const y = py + i * (rowH + gap), lvl = player.stats[s.key], cap = capOf(player, s.key);
@@ -2065,7 +2085,7 @@ function drawUpgrades(g){
   if (!up.length) return;
   // phones: one row along the top centre (keeps the thumb areas clear); computer: two columns top-left
   const S = touch.used ? 88 : 104, gap = 10, rowW = up.length * (S + gap) - gap;
-  const x0 = touch.used ? W / 2 - rowW / 2 : 14, y0 = touch.used ? 34 : 40;
+  const x0 = touch.used ? W / 2 - rowW / 2 : 14, y0 = touch.used ? 34 : 40; if (!touch.used) CHAT.cards = y0 + Math.ceil(up.length / 2) * (S + gap);
   txt(g, 'Choose an upgrade', touch.used ? W / 2 : x0, 20, 16, '#ffffff', touch.used ? 'center' : 'left');
   up.forEach((u, i) => {
     const col = touch.used ? i : i % 2, row = touch.used ? 0 : Math.floor(i / 2);
@@ -2267,6 +2287,7 @@ window.addEventListener('keydown', e => {
   if (testDrive && localMode && e.code === 'Escape') { if (!$('huntPanel').classList.contains('hidden')) { closeHunt(); return; } endLocal(); deathEl.classList.add('hidden'); openLab(); return; }
   if (testDrive && localMode && e.code === 'KeyB' && !e.repeat) { toggleHunt(); return; }
   if (!player || !player.alive) return;
+  if ((e.code === 'Enter' || e.code === 'NumpadEnter') && chatShown()) { e.preventDefault(); openChat(); return; }
   if (e.code === 'KeyR' && !e.repeat) { leaveToMenu(); return; }
   if (PLAZA && e.code === 'KeyE' && !e.repeat) { keys[e.code] = false; plazaE(); return; }
   if (PLAZA && PZ.placing && (e.code === 'Escape' || e.code === 'KeyB')) { keys[e.code] = false; PZ.placing = false; return; }
@@ -2568,6 +2589,11 @@ function onNet(m){
     case 'quote': PZ.quote = m; if (PZ.mode === 'sell' && PZ.pick && PZ.pick.k + ':' + PZ.pick.id === m.key) renderPlazaPop(); break;
     case 'traders': NET.traders = m.list || []; if (PZ.mode === 'market' && PZ.tab === 'bots') renderPlazaPop(); break;
     case 'say': NET.says.set(m.u, {m:m.m, me:!!m.me, t:performance.now() / 1000}); break;
+    case 'chat': onChat(m); break;
+    case 'chatMsg': chatLine({sys:m.m}); break;
+    case 'chatDel': chatDrop(m.key); break;
+    case 'chatLog': for (const l of CHAT.lines) l.e.remove(); CHAT.lines = []; for (const x of m.list || []) if (!CHAT.muted.has(x.k)) chatLine(x, true); break;
+    case 'boxMsg': if (!invEl.classList.contains('hidden')) invMsg(m.msg); else addFeed(m.msg, '#ffb3b3'); break;
     case 'market': NET.market = m; renderPlazaPop(); break;
     case 'bid': showBid(m); break;
     case 'bidEnd': if (PZ.bid && PZ.bid.id === m.id) hideBid(); break;
@@ -4044,7 +4070,20 @@ function tankIconCanvas(cls, css){
   cv2.style.width = css + 'px'; cv2.style.height = css + 'px';
   const g = cv2.getContext('2d'); g.scale(2, 2);
   if (CLASSES[cls]) drawTankIcon(g, css / 2, css / 2, css * 0.42, {cls, color:myColor(), skin:currentSkin()});
+  else if (isBox(cls)) drawBox(g, cls, css / 2, css / 2, css * 0.36);
   return cv2;
+}
+// food from the Lab as a thing you own (see isBox in core.js)
+const canTradeTank = k => isBox(k) || !!(CLASSES[k] && CLASSES[k].trade);
+const thingKind = (k, id) => k === 's' ? RARITY[(SKIN_BY_ID[id] || {rarity:'common'}).rarity].name + ' SKIN' : isBox(id) ? 'FOOD' : 'TANK';
+const thingCol = (k, id) => k === 's' ? RARITY[(SKIN_BY_ID[id] || {rarity:'common'}).rarity].color : isBox(id) ? '#6fe08a' : '#ffb347';
+function drawBox(g, id, x, y, R, rot){ const f = SHAPE[id]; if (!f) return; g.save(); g.translate(x, y); g.scale(R / 40, R / 40); drawFoodLook(g, f, 40, rot === undefined ? -0.3 : rot, 0, 0); g.restore(); }
+const boxText = id => { const L = boxItems(id).sort((a, b) => b.chance - a.chance), left = Math.max(0, Math.round((100 - L.reduce((n, x) => n + x.chance, 0)) * 1000) / 1000); return L.map(x => `${x.name}: ${x.chance}%`).concat(left ? [`Nothing: ${left}%`] : []); };
+async function openBoxUi(id){
+  const f = isBox(id) && SHAPE[id]; if (!f) return;
+  if (!boxItems(id).length) return void askConfirm('There is nothing inside this one. You can still sell it in the Trading Plaza.', {title:f.name.toUpperCase(), ok:'OK', cancel:'CLOSE'});
+  if (!(await askConfirm(`You get ONE roll and the ${f.name} is gone.\n\n${boxText(id).join('\n')}\n\nNormal price if you sell it: 🪙 ${rapOf('t', id).toLocaleString()}`, {title:`OPEN ${f.name.toUpperCase()}?`, ok:'🎰 OPEN IT'}))) return;
+  send({t:'openBox', id});
 }
 function unlockText(k){
   const c = CLASSES[k];
@@ -4112,6 +4151,7 @@ function inventoryItems(){
   const a = ACCT || {skins:[], tanks:[]}, out = [];
   for (const id of new Set(a.skins || [])) { const s = SKIN_BY_ID[id], n = a.skins.filter(x => x === id).length; if (s) out.push({kind:'skin', id, n, name:s.name, rar:s.rarity, value:canTradeSkin(id) ? rapOf('s', id) * n : 0, trade:canTradeSkin(id), skin:s, eq:a.skin === id}); }
   for (const k of new Set(a.tanks || [])) {
+    if (isBox(k)) { const n = a.tanks.filter(x => x === k).length; out.push({kind:'food', id:k, n, name:SHAPE[k].name, rar:null, value:rapOf('t', k) * n, trade:true}); continue; }
     const c = CLASSES[k]; if (!c || !c.trade) continue;   // tanks that can't be traded stay out of here (they are in Tank Shop > My Tanks)
     const n = a.tanks.filter(x => x === k).length;
     out.push({kind:'tank', id:k, n, name:c.name, rar:null, value:rapOf('t', k) * n, trade:!!c.trade});
@@ -4124,38 +4164,40 @@ function renderInventory(){
   if (invEl.classList.contains('hidden')) return;
   const items = inventoryItems(), cn = coins() || 0;
   const sum = l => l.reduce((n, x) => n + x.value, 0), count = l => l.reduce((n, x) => n + x.n, 0);
-  const skins = items.filter(x => x.kind === 'skin'), tks = items.filter(x => x.kind === 'tank'), best = items.slice().sort((x, y) => y.value - x.value)[0];
+  const skins = items.filter(x => x.kind === 'skin'), tks = items.filter(x => x.kind === 'tank'), fds = items.filter(x => x.kind === 'food'), best = items.slice().sort((x, y) => y.value - x.value)[0];
   $('invTotal').textContent = (cn + sum(items)).toLocaleString();
   $('invTotalSub').textContent = `${count(items)} item${count(items) === 1 ? '' : 's'} + ${cn.toLocaleString()} coins · ${gemBalance.toLocaleString()} gems`;
   const st = (label, val, note) => el('div', {class:'invStat'}, el('span', null, label), el('b', null, '🪙 ' + val.toLocaleString(), note ? el('i', null, note) : null));
   const S = $('invStats'); S.textContent = '';
-  S.append(st('COINS', cn), st('SKINS', sum(skins), `${count(skins)} owned`), st('TANKS', sum(tks), `${count(tks)} owned`), st('BEST ITEM', best ? best.value : 0, best ? best.name : 'none'));
-  for (const [id, t] of [['invTabAll', 'all'], ['invTabSkins', 'skins'], ['invTabTanks', 'tanks']]) $(id).classList.toggle('on', invTab === t);
-  let list = items.filter(x => invTab === 'all' || (invTab === 'skins' ? x.kind === 'skin' : x.kind === 'tank'));
+  S.append(st('COINS', cn), st('SKINS', sum(skins), `${count(skins)} owned`), st('TANKS', sum(tks), `${count(tks)} owned`), st('FOOD', sum(fds), `${count(fds)} owned`), st('BEST ITEM', best ? best.value : 0, best ? best.name : 'none'));
+  for (const [id, t] of [['invTabAll', 'all'], ['invTabSkins', 'skins'], ['invTabTanks', 'tanks'], ['invTabFood', 'food']]) $(id).classList.toggle('on', invTab === t);
+  let list = items.filter(x => invTab === 'all' || x.kind === {skins:'skin', tanks:'tank', food:'food'}[invTab]);
   const so = $('invSort').value;
   list.sort(so === 'name' ? (p, q) => p.name.localeCompare(q.name) : so === 'rarity' ? (p, q) => (RAR_ORDER[q.rar] ?? 5) - (RAR_ORDER[p.rar] ?? 5) || q.value - p.value : (p, q) => q.value - p.value || p.name.localeCompare(q.name));
   const G = $('invGrid'); G.textContent = '';
-  if (!list.length) G.append(el('div', {class:'invEmpty'}, invTab === 'tanks' ? 'No tanks you can trade yet. Buy them in the 🛒 Tank Shop or get them as drops from bosses and special food.' : 'Nothing here yet. Open crates in the Skins Shop!'));
+  if (!list.length) G.append(el('div', {class:'invEmpty'}, invTab === 'food' ? 'No food yet. Some special food goes in here when you destroy it. Then you can open it, or sell it in the Trading Plaza!' : invTab === 'tanks' ? 'No tanks you can trade yet. Buy them in the 🛒 Tank Shop or get them as drops from bosses and special food.' : 'Nothing here yet. Open crates in the Skins Shop!'));
   for (const x of list) {
-    const rc = x.kind === 'skin' ? RARITY[x.rar].color : '#ffb347';
+    const rc = thingCol(x.kind === 'skin' ? 's' : 't', x.id);
     let pic;
     if (x.kind === 'skin') { pic = el('canvas', {width:184, height:184, class:'ib'}); drawSkinPreview(pic, x.skin); }
     else { pic = tankIconCanvas(x.id, 92); pic.classList.add('ib'); }
     const each = x.n > 1 ? x.value / x.n : 0;
-    const card = el('div', {class:'invCard' + (x.kind === 'skin' ? ' click' : ''), style:`--rc:${rc}`, title:x.kind === 'skin' ? 'Click to equip' : howToGet(x.id)},
+    const card = el('div', {class:'invCard' + (x.kind === 'skin' ? ' click' : ''), style:`--rc:${rc}`, title:x.kind === 'skin' ? 'Click to equip' : x.kind === 'food' ? boxText(x.id).join(' · ') : howToGet(x.id)},
       x.eq ? el('span', {class:'eqb'}, 'EQUIPPED') : null, x.n > 1 ? el('span', {class:'eqb cnt'}, '×' + x.n) : null, pic,
-      el('div', {class:'nm'}, x.name), el('div', {class:'kd'}, x.kind === 'skin' ? RARITY[x.rar].name + ' SKIN' : 'TANK'),
+      el('div', {class:'nm'}, x.name), el('div', {class:'kd'}, thingKind(x.kind === 'skin' ? 's' : 't', x.id)),
       el('div', {class:'val'}, x.trade && !x.value ? 'no price yet' : '🪙 ' + x.value.toLocaleString()),
       el('div', {class:'rapl'}, x.trade && !x.value ? 'ask what you want for it' : each ? `${each.toLocaleString()} each` : x.id === 'sky' ? 'free starter skin' : x.rar === 'admin' ? 'gift from the admin' : 'normal price in the Plaza'),
       x.trade ? el('span', {class:'tag tr'}, 'TRADEABLE') : el('span', {class:'tag no'}, x.id === 'sky' ? 'STARTER' : 'YOURS FOREVER'));
     if (x.kind === 'skin' && x.n > 1 && x.trade) card.append(el('button', {type:'button', class:'pzChip', title:'Turn one double into gems', onclick:async e => { e.stopPropagation(); const g = RARITY[x.rar].refund; if (await askConfirm(`Swap ONE ${x.name} for ${g} gems? You keep ${x.n - 1}. (In the Trading Plaza you can sell it for coins instead.)`, {title:'DOUBLE FOR GEMS', ok:`GET ${g} GEMS`})) send({t:'recycle', id:x.id}); }}, `1 → ${RARITY[x.rar].refund} GEMS`));
+    if (x.kind === 'food') card.append(el('button', {type:'button', class:'pzChip boxOpen', onclick:() => openBoxUi(x.id)}, '🎰 OPEN IT'));
     if (x.kind === 'skin') card.addEventListener('click', () => { equipSkin(x.id); renderInventory(); });
     G.append(card);
   }
 }
+function invMsg(t){ onGift({note:'🎒 Inventory', text:t}); }
 function updateInvNote(){
   if (!ACCT) return;
-  const n = (ACCT.skins || []).length + (ACCT.tanks || []).filter(k => CLASSES[k] && CLASSES[k].trade).length;
+  const n = (ACCT.skins || []).length + (ACCT.tanks || []).filter(canTradeTank).length;
   $('invNote').textContent = `Total value: 🪙 ${invTotal().toLocaleString()} coins · ${n} items`;
 }
 function openInventory(){ if (!account) return; hideMenuPanels(); invEl.classList.remove('hidden'); renderInventory(); }
@@ -4165,6 +4207,7 @@ $('invClose').addEventListener('click', closeInventory);
 $('invTabAll').addEventListener('click', () => { invTab = 'all'; renderInventory(); });
 $('invTabSkins').addEventListener('click', () => { invTab = 'skins'; renderInventory(); });
 $('invTabTanks').addEventListener('click', () => { invTab = 'tanks'; renderInventory(); });
+$('invTabFood').addEventListener('click', () => { invTab = 'food'; renderInventory(); });
 $('invSort').addEventListener('change', renderInventory);
 
 // a tank dropped for you
@@ -4180,6 +4223,63 @@ function showUnlock(m){
 }
 $('unlockOk').addEventListener('click', () => $('unlockPop').classList.add('hidden'));
 
+// ======================================================================
+//  SERVER CHAT  (left side of the screen; what you say also pops up above your tank)
+// ======================================================================
+const CHAT = {floor:0, cards:0, lines:[], pick:null, muted:new Set([].concat(lsGet('bb_chatMute', [])).filter(k => typeof k === 'string')), css:'', openAt:0};
+const chatBox = $('chatBox'), chatIn = $('chatIn');
+const chatShown = () => playing && !localMode && NET.joined && NET.open && !!account && !!player && player.alive && RULES.chat !== false && SET.chat !== false;
+const chatOpen = () => chatBox.classList.contains('open');
+function openChat(){ if (!chatShown()) return; for (const k in keys) keys[k] = false; chatBox.classList.add('open'); $('chatBtn').textContent = 'SEND'; chatIn.focus(); $('chatLog').scrollTop = 1e6; }
+function closeChat(){ chatBox.classList.remove('open'); $('chatBtn').textContent = '💬 CHAT'; chatPick(null); if (document.activeElement === chatIn) chatIn.blur(); $('chatLog').scrollTop = 1e6; }
+function sendChat(){ const m = chatIn.value.trim(); chatIn.value = ''; if (m) send({t:'chat', m}); closeChat(); cv.focus(); }
+function chatLine(m, old){
+  const L = $('chatLog'), stick = L.scrollTop + L.clientHeight > L.scrollHeight - 30;
+  const e = m.sys ? el('div', {class:'chatLn sys'}, m.sys) : el('div', {class:'chatLn' + (account && m.k === account.key ? ' me' : m.tm ? ' t' + m.tm : m.ad ? ' ad' : '')},
+    m.w && m.w !== (PLAZA ? 'plaza' : MAZE ? 'maze' : '') ? el('small', null, m.w === 'plaza' ? '🏪 ' : '🧱 ') : null, el('b', {onclick:() => chatPick(m)}, (m.ad ? '👑 ' : '') + m.n), ': ' + m.m);
+  L.append(e); CHAT.lines.push({e, k:m.k || '', at:old ? -1e9 : performance.now()});
+  if (old) e.classList.add('old');
+  while (CHAT.lines.length > 60) CHAT.lines.shift().e.remove();
+  if (stick || !chatOpen()) L.scrollTop = 1e6;
+}
+function onChat(m){
+  if (CHAT.muted.has(m.k)) return;
+  chatLine(m);
+  if (m.u && m.r === NET.room && SET.chat !== false) { if (NET.says.size > 60) NET.says.clear(); NET.says.set(m.u, {m:m.m.replace(/(\S{20})(?=\S)/gu, '$1 '), me:false, t:performance.now() / 1000}); }
+}
+function chatDrop(key){ CHAT.lines = CHAT.lines.filter(l => l.k !== key || (l.e.remove(), false)); }
+// click a name: stop seeing that player (only for you). The admin can stop them chatting for everyone
+function chatPick(m){
+  const B = $('chatPick'); CHAT.pick = m; B.textContent = ''; B.classList.toggle('hidden', !m); if (!m) return;
+  const b = (t, f) => B.append(el('button', {type:'button', onclick:() => { f(); chatPick(null); }}, t));
+  if (account && m.k === account.key) { B.append('That\'s you! Click other names to mute them.'); return; }
+  B.append(el('b', null, m.n));
+  b('🔇 MUTE FOR ME', () => { CHAT.muted.add(m.k); lsSet('bb_chatMute', [...CHAT.muted].slice(-300)); chatDrop(m.k); chatLine({sys:`You muted ${m.n}. Type /unmute to hear everyone again.`}); });
+  if (isAdmin()) { b('⛔ 10 MIN', () => send({t:'chatMute', key:m.k, min:10})); b('⛔ 1 DAY', () => send({t:'chatMute', key:m.k, min:1440})); b('✓ LET THEM CHAT', () => send({t:'chatMute', key:m.k, min:0})); }
+}
+// where it goes: computers = left, just above your stats; phones = under the STATS button, so the keyboard and thumbs don't cover it
+function layoutChat(){
+  const on = chatShown(); if (chatBox.classList.contains('hidden') === on) { chatBox.classList.toggle('hidden', !on); if (!on) closeChat(); }
+  if (!on) return;
+  const now = performance.now(); for (const l of CHAT.lines) if (now - l.at > 14000) l.e.classList.add('old');
+  const h = H / UIS, t = touch.used; let x = 14, y, hh;
+  if (t) { y = 64; hh = PLAZA ? h / 2 - 112 - 8 - y : Math.min(190, h * 0.36); if (chatOpen()) hh = Math.max(hh, 150); }
+  else {
+    const top = PLAZA ? h / 2 + 128 : Math.max(48, CHAT.cards + 8); let floor = CHAT.floor || h - 16, lo = top;
+    if (!PLAZA && floor - top < 130 && CHAT.cards) { x = 14 + 218 + 12; lo = 48; }   // upgrade cards fill the left side: sit next to them
+    hh = Math.max(38, Math.min(PLAZA ? 220 : 250, floor - lo)); y = floor - hh;
+  }
+  const css = `translate(${Math.round(x * UIS)}px,${Math.round(y * UIS)}px) scale(${UIS.toFixed(3)})|${Math.round(hh)}|${t}`;
+  if (css !== CHAT.css) { CHAT.css = css; chatBox.style.transform = css.split('|')[0]; chatBox.style.height = Math.round(hh) + 'px'; chatBox.classList.toggle('top', t); chatBox.classList.toggle('touch', t); chatIn.placeholder = t ? 'Say something…' : 'Press Enter to chat'; $('chatLog').scrollTop = 1e6; }
+}
+setInterval(layoutChat, 120);
+chatIn.addEventListener('focus', () => { if (!chatOpen()) openChat(); });
+chatIn.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== chatIn) closeChat(); }, 60));
+for (const ev of ['keydown', 'keyup']) chatIn.addEventListener(ev, e => { e.stopPropagation(); if (ev === 'keyup') { keys[e.code] = false; return; } if (e.isComposing) return; if (e.key === 'Enter') { e.preventDefault(); if (/^\/unmute\b/i.test(chatIn.value.trim())) { CHAT.muted.clear(); lsSet('bb_chatMute', []); chatIn.value = ''; chatLine({sys:'You can hear everyone again.'}); closeChat(); cv.focus(); } else sendChat(); } if (e.key === 'Escape') { closeChat(); cv.focus(); } });
+$('chatLog').addEventListener('mousedown', e => e.preventDefault()); $('chatPick').addEventListener('mousedown', e => e.preventDefault());   // keep typing while you click a name
+$('chatBtn').addEventListener('mousedown', e => e.preventDefault());
+$('chatBtn').addEventListener('click', () => { if (chatOpen()) sendChat(); else openChat(); });
+
 // ---- Admin gift panel (always on screen for the admin; the server checks it really is the admin)
 const ADM = {tanks:[], skins:[]};
 function admSay(msg, ok){ const e = $('admMsg'); e.textContent = msg || ''; e.className = 'admMsg ' + (ok ? 'ok' : 'err'); }
@@ -4194,7 +4294,7 @@ function admRefresh(){
     box.textContent = '';
     list.forEach((id, i) => box.append(el('span', {class:'admChip'}, label(id), el('b', {title:'Remove', onclick:() => { list.splice(i, 1); admRefresh(); }}, '✕'))));
   };
-  chips($('admTanks'), ADM.tanks, k => (CLASSES[k] ? CLASSES[k].name : k));
+  chips($('admTanks'), ADM.tanks, k => (isBox(k) ? SHAPE[k].name : CLASSES[k] ? CLASSES[k].name : k));
   chips($('admSkins'), ADM.skins, id => (SKIN_BY_ID[id] ? SKIN_BY_ID[id].name : id));
 }
 function admFill(){
@@ -4204,7 +4304,8 @@ function admFill(){
   const keys = Object.keys(CLASSES).filter(k => k[0] !== '_' && CLASSES[k] && CLASSES[k].barrels)
     .sort((a, b) => (CLASSES[a].tier || 0) - (CLASSES[b].tier || 0) || String(CLASSES[a].name).localeCompare(String(CLASSES[b].name)));
   for (const k of keys) ts.append(el('option', {value:k}, `${CLASSES[k].name} · ${CLASSES[k].custom ? 'Lab' : 'Lvl ' + (CLASSES[k].tier || 1)}${CLASSES[k].locked || CLASSES[k].allow ? ' 🔒' : ''}`));
-  if (keep && CLASSES[keep]) ts.value = keep;
+  for (const k of Object.keys(SHAPE).filter(isBox)) ts.append(el('option', {value:k}, `${SHAPE[k].name} · FOOD`));
+  if (keep && (CLASSES[keep] || isBox(keep))) ts.value = keep;
   const ss = $('admSkin'), keepS = ss.value;
   ss.textContent = '';
   const skins = SKINS.filter(s => s.id !== 'sky').slice().sort((a, b) => ((RARITY[b.rarity] || {}).rank || 0) - ((RARITY[a.rarity] || {}).rank || 0) || a.name.localeCompare(b.name));
@@ -4241,7 +4342,7 @@ $('admClose').addEventListener('click', closeAdm);
 $('admMe').addEventListener('click', () => { if (account) $('admTo').value = account.name; admRefresh(); });
 $('admAll').addEventListener('click', () => { $('admTo').value = admIsAll() ? '' : '@everyone'; admRefresh(); });
 $('admTo').addEventListener('input', admRefresh);
-$('admTankAdd').addEventListener('click', () => { const k = $('admTank').value; if (k && CLASSES[k]) { ADM.tanks.push(k); admRefresh(); } });
+$('admTankAdd').addEventListener('click', () => { const k = $('admTank').value; if (k && (CLASSES[k] || isBox(k))) { ADM.tanks.push(k); admRefresh(); } });
 $('admSkinAdd').addEventListener('click', () => { const id = $('admSkin').value; if (id && (canTradeSkin(id) || !ADM.skins.includes(id))) { ADM.skins.push(id); admRefresh(); } });
 $('admSend').addEventListener('click', admSend);
 for (const [label, id, n] of [['+1k coins', 'admCoins', 1000], ['+10k coins', 'admCoins', 10000], ['+100 gems', 'admGems', 100], ['+1k gems', 'admGems', 1000], ['+10k EXP', 'admExp', 10000], ['+1M EXP', 'admExp', 1000000]])
@@ -4591,7 +4692,7 @@ function sparks(card, col){
 async function nextRoll(){
   const m = rollQ.shift(); if (!m) { rolling = null; return; }
   rolling = {skipped:false, skip:() => {}};
-  const box = $('rollBox'); box.classList.remove('hidden', 'out');
+  const box = $('rollBox'); box.classList.remove('hidden', 'out'); box.classList.toggle('big', !!m.big);   // big = you opened it yourself: middle of the screen
   $('rollTitle').textContent = '📦 ' + m.from.toUpperCase();
   $('rollSub').textContent = (m.preview ? 'Preview roll (nothing is given) · ' : '') + 'One roll · each tank has exactly the chance shown';
   $('rollOdds').replaceChildren(...m.items.slice().sort((x, y) => y.chance - x.chance).map(it => { const s = el('span', null, `${it.name} ${it.chance}%`); s.style.setProperty('--rc', rarityCol(it.chance)); return s; }));
@@ -4675,12 +4776,12 @@ function onTradeEnd(m){
 }
 // ---- the trade window. With a trader bot: it answers every change, shows what it pays, and you can haggle.
 const keyName = k => itemName(k[0], k.slice(2));
-const myTradeKeys = () => ACCT ? ACCT.skins.filter(canTradeSkin).map(id => 's:' + id).concat(ownedTanks().filter(k => CLASSES[k] && CLASSES[k].trade).map(k => 't:' + k)) : [];
+const myTradeKeys = () => ACCT ? ACCT.skins.filter(canTradeSkin).map(id => 's:' + id).concat(ownedTanks().filter(canTradeTank).map(k => 't:' + k)) : [];
 const offerKeys = o => (o.skins || []).map(id => 's:' + id).concat((o.tanks || []).map(k => 't:' + k));
 const offerWorth = o => (o.coins || 0) + Math.round((o.gems || 0) * RULES.gemValue) + offerKeys(o).reduce((n, k) => n + rapOf(k[0], k.slice(2)), 0);
 function tradeCard(k, o){
-  const sk = k[0] === 's' && SKIN_BY_ID[k.slice(2)], rc = sk ? RARITY[sk.rarity].color : '#ffb347';
-  return el('div', {class:'tCard' + (o.on ? ' on' : '') + (o.hint ? ' hint' : '') + (o.act ? ' click' : ''), style:'--rc:' + rc, title:sk ? RARITY[sk.rarity].name + ' skin' : 'Tank', onclick:o.act || null},
+  const sk = k[0] === 's' && SKIN_BY_ID[k.slice(2)], rc = thingCol(k[0], k.slice(2));
+  return el('div', {class:'tCard' + (o.on ? ' on' : '') + (o.hint ? ' hint' : '') + (o.act ? ' click' : ''), style:'--rc:' + rc, title:sk ? RARITY[sk.rarity].name + ' skin' : isBox(k.slice(2)) ? 'Food' : 'Tank', onclick:o.act || null},
     o.star ? el('span', {class:'tStar', title:'On their wish list: they pay extra'}, '★') : null, o.n && o.n !== 1 ? el('span', {class:'tNum'}, '×' + o.n) : null,
     o.less ? el('span', {class:'tLess', title:'One less', onclick:e => { e.stopPropagation(); o.less(); }}, '−') : null, o.look && Math.abs(o.look[0]) >= 5 ? el('span', {class:'tLook ' + (o.look[0] > 0 ? 'up' : 'dn'), title:'The traders think this will go ' + (o.look[0] > 0 ? 'up' : 'down') + ': ' + o.look[1]}, (o.look[0] > 0 ? '▲' : '▼') + Math.abs(o.look[0]) + '%') : null,
     itemPic(k[0], k.slice(2), 54), el('div', {class:'tNm'}, keyName(k)), el('div', {class:'tPr'}, o.price || priceTxt(k[0], k.slice(2))));
@@ -4891,6 +4992,10 @@ function renderWorldEditor(kind){
   E.append(el('div', {id:'labStatusLine', class:'status'}));
   E.append(el('div', {id:'dropStatsLine', class:'dropStats'}, NET.open ? 'Loading real drop results…' : ''));
   if (NET.open) send({t:'dropStats', id});
+  if (kind === 'food') {
+    E.append(el('div', {class:'mkTabs'}, ...[['look', '🎨 LOOK & STATS'], ['inv', '🎒 INVENTORY ITEM']].map(([t, n]) => el('button', {type:'button', class:foodEdTab === t ? 'on' : '', onclick:() => { foodEdTab = t; renderWorldEditor(kind); }}, n))));
+    if (foodEdTab === 'inv') { renderFoodInv(E, c, d, id); refreshWStatus(); return; }
+  }
   E.append(el('div', {class:'sec'}, 'LOOK'));
   const col = el('input', {type:'color', value:/^#[0-9a-f]{6}$/i.test(d.color) ? d.color : '#7ee08a'});
   col.addEventListener('input', () => { d.color = col.value; onWEdit(false); });
@@ -4954,6 +5059,28 @@ function renderWorldEditor(kind){
   if (!drops.length) E.append(el('p', {class:'hint'}, `No tanks drop from this ${kind} yet. To add one: Tanks tab → pick a tank → UPGRADE PATH → "Get it by killing: ${d.name}" and type the % chance.`));
   else for (const x of drops) E.append(el('div', {class:'dropRow'}, el('b', null, x.name), ` ${x.chance}% chance per kill`, x.live ? '' : ' (tank not published yet)'));
   refreshWStatus();
+}
+// ---------- food as an inventory item: break it, then sell it or open it
+let foodEdTab = 'look';
+function renderFoodInv(E, c, d, id){
+  const drops = dropsFrom(id), live = isBox(id);
+  E.append(el('div', {class:'sec'}, 'GOES INTO THE INVENTORY'));
+  const cb = el('input', {type:'checkbox', checked:!!d.item});
+  cb.addEventListener('change', () => { d.item = cb.checked; onWEdit(true); });
+  E.append(el('label', {class:'fld chkf'}, el('span', null, '🎒 Whoever destroys it gets it in their inventory'), cb));
+  E.append(el('p', {class:'hint'}, d.item ? 'They still get the XP and gems straight away. Later they can sell or swap it in the Trading Plaza, or open it for one roll of the tanks inside.' : 'Off: it opens straight away when somebody destroys it, like before.'));
+  if (d.item) E.append(numField({key:'itemChance', label:'Chance that it goes into the inventory (%) · otherwise it opens straight away', min:0, max:100, step:1}, () => d.itemChance ?? 100, v => { d.itemChance = v; onWEdit(false); }));
+  E.append(el('div', {class:'sec'}, 'BASE RAP PRICE'));
+  const auto = Math.max(1, Math.round((live ? boxItems(id) : []).reduce((n, x) => n + x.chance / 100 * tankValue(x.cls), 0)));
+  E.append(numField({key:'value', label:'Base price in coins (0 = automatic)', min:0, max:1000000, step:1}, () => d.value ?? 0, v => { d.value = v; onWEdit(false); }));
+  E.append(el('p', {class:'hint'}, live ? `Automatic = ${auto.toLocaleString()} coins: what the tanks inside are worth on average. Sales move the price from there.` : 'Automatic = what the tanks inside are worth on average.'));
+  E.append(el('div', {class:'sec'}, 'WHAT IS INSIDE'));
+  if (!drops.length) E.append(el('p', {class:'hint'}, `Nothing yet, so it can only be sold. To add a tank: Tanks tab → pick a tank → UPGRADE PATH → "Get it by killing: ${d.name}" and type the % chance.`));
+  else for (const x of drops) E.append(el('div', {class:'dropRow'}, el('b', null, x.name), ` ${x.chance}%`, x.live ? '' : ' (tank not published yet)'));
+  E.append(el('div', {class:'sec'}, 'PUT IT IN MY INVENTORY'));
+  const give = n => el('button', {type:'button', class:'grey', disabled:!live || !NET.open, onclick:() => { send({t:'gift', to:account.name, tanks:Array(n).fill(id)}); setTimeout(() => { if (labTab === 'food' && foodEdTab === 'inv' && labWSel.food === id) renderWorldEditor('food'); }, 700); }}, `+ ${n}`);
+  E.append(el('div', {class:'btns'}, give(1), give(5), give(10)));
+  E.append(el('p', {class:'hint'}, live ? `You have ${ownCount('t', id)} right now. To give it to somebody else, use the 🛠️ admin panel (it is in the list with the tanks).` : 'Publish the food first.'));
 }
 // ---------- food look: body shape, outline, and layers (circles, stars, polygons, rings) stacked on top
 const SHAPE_NAMES = {poly:'Polygon', star:'Star', circle:'Circle', ring:'Ring'};
@@ -5098,7 +5225,7 @@ function listingAt(sx, sy){
   const wx = cam.x + (sx - W / 2) / cam.zoom, wy = cam.y + (sy - H / 2) / cam.zoom;
   return NET.listings.find(L => Math.hypot(L.x - wx, L.y - wy) < 46) || null;
 }
-const itemName = (k, id) => k === 's' ? (SKIN_BY_ID[id] || {}).name || id : (CLASSES[id] || {}).name || id;
+const itemName = (k, id) => k === 's' ? (SKIN_BY_ID[id] || {}).name || id : (CLASSES[id] || (isBox(id) && SHAPE[id]) || {}).name || id;
 function itemPic(k, id, css){
   if (k === 't') return tankIconCanvas(id, css);
   const cv2 = el('canvas', {width:css * 2, height:css * 2}); cv2.style.width = css + 'px'; cv2.style.height = css + 'px';
@@ -5132,7 +5259,7 @@ function sellables(){
   const out = [];
   if (!ACCT) return out;
   for (const id of new Set(ACCT.skins)) if (canTradeSkin(id)) out.push({k:'s', id, n:ownCount('s', id)});
-  for (const k of new Set(ACCT.tanks || [])) if (CLASSES[k] && CLASSES[k].trade) out.push({k:'t', id:k, n:ownCount('t', k)});
+  for (const k of new Set(ACCT.tanks || [])) if (canTradeTank(k)) out.push({k:'t', id:k, n:ownCount('t', k)});
   return out.sort((a, b) => rapOf(b.k, b.id) - rapOf(a.k, a.id));
 }
 function openSell(){ PZ.pick = null; openPop('sell'); }
@@ -5152,10 +5279,10 @@ function renderSell(B){
     B.append(el('div', {class:'pzHint'}, 'Tap the thing you want to sell. Next you choose: sell it to a trader right now, or put it on your booth for your own price.'));
     const G = el('div', {class:'pzGrid'});
     for (const it of items) {
-      const rc = it.k === 's' ? RARITY[SKIN_BY_ID[it.id].rarity].color : '#ffb347', l = lookOf(it.k + ':' + it.id)[0];
+      const rc = thingCol(it.k, it.id), l = lookOf(it.k + ':' + it.id)[0];
       G.append(el('div', {class:'invCard click', style:`--rc:${rc}`, onclick:() => pickSell(it)},
         it.n > 1 ? el('span', {class:'eqb cnt'}, '×' + it.n) : null, itemPic(it.k, it.id, 70), el('div', {class:'nm'}, itemName(it.k, it.id)),
-        el('div', {class:'kd'}, it.k === 's' ? RARITY[SKIN_BY_ID[it.id].rarity].name + ' SKIN' : 'TANK'),
+        el('div', {class:'kd'}, thingKind(it.k, it.id)),
         el('div', {class:'val'}, priceTxt(it.k, it.id), Math.abs(l) >= 5 ? el('small', {class:l > 0 ? 'up' : 'dn'}, l > 0 ? ' ▲' : ' ▼') : null)));
     }
     B.append(G);
@@ -5165,6 +5292,7 @@ function renderSell(B){
   $('pzTitle').textContent = '💰 SELL: ' + itemName(it.k, it.id).toUpperCase();
   B.append(el('div', {class:'pzItem'}, itemPic(it.k, it.id, 96),
     el('div', null, el('div', {class:'pzName'}, itemName(it.k, it.id)), el('div', {class:'pzRap'}, `Normal price: ${priceTxt(it.k, it.id)} · you have ${n}`), normal ? outlook(q ? q.look : lookOf(key)) : null)));
+  if (it.k === 't' && isBox(it.id) && boxItems(it.id).length) B.append(el('div', {class:'pzWay'}, el('div', {class:'g'}, el('b', null, '🎰 OR OPEN IT'), el('small', null, 'Inside: ' + boxText(it.id).join(' · '))), el('button', {type:'button', class:'gold', onclick:() => openBoxUi(it.id)}, 'OPEN IT')));
   // way 1: a trader takes it right now
   const b = q && q.best;
   B.append(el('div', {class:'pzWay'}, el('div', {class:'g'}, el('b', null, '⚡ SELL IT RIGHT NOW'), el('small', null, !q ? 'Asking the traders…' : b ? `🤖 ${b.name} pays the most at the moment. You get the coins straight away.` : 'No trader wants this right now. Try your booth!')),
@@ -5186,9 +5314,10 @@ function renderBuy(B){
   const mine = account && L.sk === account.key, normal = rapOf(L.k, L.item), n = ownCount(L.k, L.item), w = priceWords(L.price, normal); PZ.shown = L.price;
   $('pzTitle').textContent = mine ? 'YOUR ITEM' : '🛒 BUY THIS?';
   B.append(el('div', {class:'pzItem'}, itemPic(L.k, L.item, 120),
-    el('div', null, el('div', {class:'pzName'}, itemName(L.k, L.item)), el('div', {class:'pzRap'}, `${L.k === 's' ? RARITY[SKIN_BY_ID[L.item].rarity].name + ' skin' : 'Tank'} · sold by ${L.bot ? '🤖 ' : '@'}${L.seller}${n && !mine ? ' · you already have ' + n : ''}`),
+    el('div', null, el('div', {class:'pzName'}, itemName(L.k, L.item)), el('div', {class:'pzRap'}, `${L.k === 's' ? RARITY[SKIN_BY_ID[L.item].rarity].name + ' skin' : isBox(L.item) ? 'Food' : 'Tank'} · sold by ${L.bot ? '🤖 ' : '@'}${L.seller}${n && !mine ? ' · you already have ' + n : ''}`),
       el('div', {class:'pzBig'}, COIN + ' ' + L.price.toLocaleString()),
       el('div', {class:'pzDeal'}, el('b', null, w[0]), ` ${w[1]}${normal ? ` (normal: ${COIN} ${normal.toLocaleString()})` : ''}`), normal ? outlook(lookOf(L.k + ':' + L.item)) : null)));
+  if (L.k === 't' && isBox(L.item)) B.append(el('div', {class:'pzHint'}, boxItems(L.item).length ? '🎰 Inside: ' + boxText(L.item).join(' · ') : 'There is nothing inside this one.'));
   B.append(el('div', {class:'trActs'}, el('button', {class:'alt', onclick:closePlazaPop}, 'CLOSE'),
     mine ? el('button', {class:'red', onclick:() => send({t:'unlist', id:L.id})}, 'TAKE IT BACK')
          : el('button', {class:'gold', disabled:c === null || c < L.price, onclick:() => send({t:'buy', id:L.id})}, c !== null && c < L.price ? `YOU NEED ${COIN} ${(L.price - c).toLocaleString()} MORE` : `BUY FOR ${COIN} ${L.price.toLocaleString()}`)));
@@ -5218,7 +5347,7 @@ function renderBooth(B){
     el('button', {type:'button', class:'gold', onclick:startPlacing}, b ? 'MOVE IT' : 'PUT IT IN THE PLAZA')));
   B.append(el('div', {class:'bthT', style:'margin-top:14px'}, `ON MY BOOTH (${items.length} of ${BOOTH.slots})`));
   const G = el('div', {class:'pzGrid bthSlots'});
-  for (const L of items) G.append(el('div', {class:'invCard click', style:'--rc:' + (L.k === 's' ? RARITY[SKIN_BY_ID[L.item].rarity].color : '#ffb347'), title:'Take it back', onclick:() => send({t:'unlist', id:L.id})}, itemPic(L.k, L.item, 60), el('div', {class:'nm'}, itemName(L.k, L.item)), el('div', {class:'val'}, COIN + ' ' + L.price.toLocaleString()), el('span', {class:'tag no'}, 'TAKE BACK')));
+  for (const L of items) G.append(el('div', {class:'invCard click', style:'--rc:' + thingCol(L.k, L.item), title:'Take it back', onclick:() => send({t:'unlist', id:L.id})}, itemPic(L.k, L.item, 60), el('div', {class:'nm'}, itemName(L.k, L.item)), el('div', {class:'val'}, COIN + ' ' + L.price.toLocaleString()), el('span', {class:'tag no'}, 'TAKE BACK')));
   if (items.length < BOOTH.slots) G.append(el('div', {class:'invCard click bthAdd', onclick:openSell}, el('b', null, '＋'), el('div', {class:'nm'}, 'Sell something')));
   B.append(G);
 }
@@ -5271,6 +5400,7 @@ function drawListings(g, vis){
     g.lineWidth = isNear ? 6 : 4; g.strokeStyle = isNear ? '#ffd166' : '#c9a35a'; g.stroke();
     if (isNear) { g.beginPath(); g.arc(L.x, L.y, 44 + Math.sin(gameTime * 6) * 3, 0, TAU); g.strokeStyle = 'rgba(255,209,102,.6)'; g.lineWidth = 3; g.stroke(); }
     if (L.k === 's') { const sk = SKIN_BY_ID[L.item]; if (sk) drawTankShape(g, L.x, L.y + bob, 17, -0.7, 'default', sk.base, null, 3, 0, 1, -1, sk); }
+    else if (isBox(L.item)) drawBox(g, L.item, L.x, L.y + bob, 22, gameTime * 0.5);
     else if (CLASSES[L.item]) drawTankShape(g, L.x, L.y + bob, 13, -0.7, L.item, COL.player, null, 2.5, 0, 1, -1, null);
     // price tag
     const label = COIN + ' ' + L.price.toLocaleString();
@@ -5321,7 +5451,7 @@ function drawSay(g, t){
   const age = performance.now() / 1000 - s.t, dur = 2.4 + s.m.length * 0.05 + (s.me ? 3 : 0);
   if (age > dur) { NET.says.delete(t.uid); return; }
   g.font = `bold 14px ${FONT}`;
-  const L = s.lines || (s.lines = wrapText(g, s.m, 210)), w = Math.max(...L.map(x => g.measureText(x).width)) + 24, h = L.length * 18 + 14, pop = Math.min(1, age * 7), x = t.x - w / 2, y = t.y - t.r - 66 - h;
+  const L = s.lines || (s.lines = wrapText(g, s.m, 210)), w = Math.max(...L.map(x => g.measureText(x).width)) + 24, h = L.length * 18 + 14, pop = Math.min(1, age * 7) * clamp(0.95 / cam.zoom, 1, 2), x = t.x - w / 2, y = t.y - t.r - 66 - h;
   g.save(); g.globalAlpha = Math.min(1, (dur - age) * 3); g.translate(t.x, y + h + 8); g.scale(pop, pop); g.translate(-t.x, -y - h - 8);
   g.beginPath(); g.moveTo(t.x - 8, y + h - 2); g.lineTo(t.x, y + h + 10); g.lineTo(t.x + 8, y + h - 2); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 3; g.strokeStyle = s.me ? '#ffb42e' : COL.ol; g.stroke();
   rrect(g, x, y, w, h, 12); g.fillStyle = s.me ? '#fff6d8' : '#fff'; g.fill(); g.stroke(); g.fillRect(t.x - 6.5, y + h - 4, 13, 6);
@@ -5394,7 +5524,7 @@ function spark(h){   // how the price moved in the last hours
 function renderMarket(B){
   $('pzTitle').textContent = '📊 MARKET';
   B.append(el('div', {class:'mkTabs'}, ...[['sale', `BUY (${NET.listings.length})`], ['prices', 'PRICES'], ['bots', `TRADERS (${NET.traders.filter(b => !b.away).length})`], ['sold', 'JUST SOLD']].map(([id, t]) => el('button', {type:'button', class:PZ.tab === id ? 'on' : '', onclick:() => { PZ.tab = id; plazaPop.scrollTop = 0; if (id !== 'sale') freshMarket(); renderPlazaPop(); }}, t))));
-  const col = (k, id) => k === 's' ? RARITY[(SKIN_BY_ID[id] || {rarity:'common'}).rarity].color : '#ffb347', none = t => B.append(el('div', {class:'invEmpty'}, t));
+  const col = thingCol, none = t => B.append(el('div', {class:'invEmpty'}, t));
   const m = NET.market || {st:{}, look:{}, hist:{}, left:{}};
   if (PZ.tab === 'sale') {
     B.append(sortRow(PZ.sort, [['deal', 'BEST DEALS'], ['up', 'GOING UP'], ['cheap', 'CHEAPEST'], ['rich', 'MOST VALUABLE']], id => { PZ.sort = id; }));
@@ -5409,7 +5539,7 @@ function renderMarket(B){
   } else if (PZ.tab === 'prices') {
     B.append(sortRow(PZ.psort, [['value', 'VALUE'], ['up', 'GOING UP'], ['down', 'GOING DOWN'], ['rare', 'RAREST']], id => { PZ.psort = id; }));
     const left = m.left || {}, nv = k => rapOf(k[0], k.slice(2)), by = {value:(a, b) => nv(b) - nv(a), up:(a, b) => lookOf(b)[0] - lookOf(a)[0], down:(a, b) => lookOf(a)[0] - lookOf(b)[0], rare:(a, b) => (left[a] || 0) - (left[b] || 0) || nv(b) - nv(a)};
-    const ks = SKINS.filter(s => canTradeSkin(s.id)).map(s => 's:' + s.id).concat(Object.keys(CLASSES).filter(k => k[0] !== '_' && CLASSES[k].trade && !CLASSES[k].allow).map(k => 't:' + k)).sort(by[PZ.psort] || by.value);
+    const ks = SKINS.filter(s => canTradeSkin(s.id)).map(s => 's:' + s.id).concat(Object.keys(CLASSES).filter(k => k[0] !== '_' && CLASSES[k].trade && !CLASSES[k].allow).map(k => 't:' + k), Object.keys(SHAPE).filter(k => isBox(k) && (SHAPE[k].item || left['t:' + k])).map(k => 't:' + k)).sort(by[PZ.psort] || by.value);
     B.append(el('div', {class:'pzHint'}, 'The normal price of everything, and where the traders think it is going. ▲ = will probably go up.'));
     for (const k of ks) { const st = m.st[k], l = lookOf(k), n = ownCount(k[0], k.slice(2)); B.append(el('div', {class:'mkRow', style:'--rc:' + col(k[0], k.slice(2))}, itemPic(k[0], k.slice(2), 40), el('div', {class:'g'}, el('b', null, keyName(k)), el('small', null, `${left[k] ? left[k] + (left[k] === 1 ? ' exists' : ' exist') : 'nobody has one yet'}${n ? ' · you have ' + n : ''}${st ? ' · last sold for ' + st[1].toLocaleString() : ''}`), Math.abs(l[0]) >= 5 ? el('small', {class:l[0] > 0 ? 'up' : 'dn'}, l[1]) : null), spark(m.hist && m.hist[k]), Math.abs(l[0]) >= 5 ? el('span', {class:l[0] > 0 ? 'up' : 'dn'}, (l[0] > 0 ? '▲ ' : '▼ ') + Math.abs(l[0]) + '%') : null, el('div', {class:'p'}, priceTxt(k[0], k.slice(2))))); }
   } else if (PZ.tab === 'bots') {
@@ -5853,7 +5983,8 @@ function renderSettings(){
     row('Effects', check('effects'), 'Explosions, pops and fireworks'),
     row('Falling snow', check('snow'), 'Snowflakes on the holiday maps'),
     row('FPS limit', pick('fps', [[0, 'Unlimited (match your screen)'], [144, '144 FPS'], [120, '120 FPS'], [60, '60 FPS'], [30, '30 FPS']]), 'Frames per second the game draws'),
-    row('Show FPS', check('showFps'), 'Shown above the minimap'));
+    row('Show FPS', check('showFps'), 'Shown above the minimap'),
+    row('Show chat', check('chat'), 'Messages from other players on the left, and above their tanks'));
 }
 let setFromMenu = false;
 function openSettings(){ setFromMenu = !menuEl.classList.contains('hidden'); if (setFromMenu) menuEl.classList.add('hidden'); setEl.classList.remove('hidden'); renderSettings(); }

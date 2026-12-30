@@ -102,6 +102,8 @@ class Brain {
       const s = R.SKIN_BY_ID[id], same = R.SKINS.filter(x => x.rarity === s.rarity && !x.noTrade && x.id !== 'sky').length; let best = null;
       for (const c of R.CRATES) if (c.odds[s.rarity] > 0) { const pulls = same * 100 / c.odds[s.rarity], gems = pulls * c.cost; if (!best || gems < best.gems) best = {gems, pulls, name:c.name}; }
       if (best) { f.hard = log(best.gems, 500, 40000); f.odds = `about 1 in ${Math.round(best.pulls)} ${best.name}s`; } else { f.limited = true; f.hard = 1; }
+    } else if (R.isBox(id)) {
+      const b = R.SHAPE[id]; f.limited = !b.item; f.hard = b.item ? log(10000 / Math.max(1, b.itemChance * b.chance) * 40 / Math.max(1, b.amount), 1, 10000) : 0.9;
     } else {
       const c = R.CLASSES[id] || {};
       if (c.shop) f.hard = log(Math.max(50, c.shop.price), 50, 20000) * 0.7; else if (c.drop) { f.hard = log(100 / Math.max(0.01, c.drop.chance), 1, 10000); f.odds = `only a ${c.drop.chance}% drop`; } else { f.limited = true; f.hard = 0.9; }
@@ -135,10 +137,11 @@ class Brain {
     return L.slice(0, 2).join(' and ');
   }
   look(key){ return [Math.round(this.grow(key) * 100), this.why(key)]; }
-  keys(){ const R = this.ctx.REF; return R.SKINS.map(s => 's:' + s.id).concat(Object.keys(R.CLASSES).map(k => 't:' + k)).filter(k => this.base(k)); }
+  keys(){ const R = this.ctx.REF; return R.SKINS.map(s => 's:' + s.id).concat(Object.keys(R.CLASSES).map(k => 't:' + k), Object.keys(R.SHAPE).filter(k => R.isBox(k) && R.SHAPE[k].item).map(k => 't:' + k)).filter(k => this.base(k)); }
   base(key){
     const R = this.ctx.REF, id = key.slice(2);
     if (key[0] === 's') return R.canTradeSkin(id) ? R.skinValue(id) : 0;
+    if (R.isBox(id)) return R.tankValue(id);
     const c = R.CLASSES[id];
     return c && c.trade && !c.allow && id[0] !== '_' ? R.tankValue(id) : 0;
   }
@@ -723,7 +726,7 @@ class Crew {
   nearestHuman(b, range){ let best = null, bd = range; for (const c of this.humans()) { const d = Math.hypot(c.tank.x - b.t.x, c.tank.y - b.t.y); if (d < bd) { bd = d; best = c.tank; } } return best; }
   byKey(key){ return this.bots.find(b => b.key === key) || null; }
   byUid(uid){ return this.bots.find(b => b.t && b.t.uid === uid) || null; }
-  nameOf(key){ const R = this.ctx.REF, id = key.slice(2); return key[0] === 's' ? (R.SKIN_BY_ID[id] || {name:'skin'}).name : (R.CLASSES[id] || {name:'tank'}).name + ' tank'; }
+  nameOf(key){ const R = this.ctx.REF, id = key.slice(2); return key[0] === 's' ? (R.SKIN_BY_ID[id] || {name:'skin'}).name : R.isBox(id) ? R.SHAPE[id].name : (R.CLASSES[id] || {name:'tank'}).name + ' tank'; }
   aName(key){ const n = this.nameOf(key); return (/^[aeiou]/i.test(n) ? 'an ' : 'a ') + n; }
   owns(a, key){ return key[0] === 's' ? a.skins.includes(key.slice(2)) : (a.tanks || []).includes(key.slice(2)); }
   tradeables(a){ return [...new Set(a.skins.map(id => 's:' + id).concat((a.tanks || []).map(id => 't:' + id)))].filter(k => this.brain.base(k) > 0); }

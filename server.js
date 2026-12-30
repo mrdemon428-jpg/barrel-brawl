@@ -46,6 +46,7 @@ const BUILD = crypto.createHash('sha1').update(CORE_SRC.replace(/\r\n/g, '\n')).
 const makeWorld = () => new Function(CORE_SRC + '\n;return coreApi();')();
 const REF = makeWorld();           // used for data checks (skins, crates, rules)
 const {Brain, Crew} = require('./traders.js');   // the trader bots in the Trading Plaza
+const CHAT = require('./chat.js');   // cleans chat messages
 const SITE = require('./public/site.js');   // website content: pages, news, banner (edited in Tank Developer -> Website)
 const ADMIN_KEY = REF.ADMIN_KEY;
 
@@ -665,11 +666,20 @@ class Room {
     if (!a) return;
     if (e && e.type === 'shape') questEvent(c, 'shapes', 1, k.cls);
     if (gems > 0) { a.gems += gems; markAcct(c.acct); c.questDirty = true; }
-    const C = this.w.CLASSES, got = [], won = [];
-    const lab = this.w.CUSTOM[src], roll = !!(lab && lab.live && lab.live.roll);   // Lab toggle: rolling animation
-    let items = [];
-    for (const key in C) { const d = C[key].drop; if (d && d.from === src && key[0] !== '_') items.push({cls:key, name:C[key].name, chance:d.chance}); }
-    items = dropOdds(items);
+    // Lab toggle "goes into your inventory": you get the food itself, to sell or to open later
+    const box = this.w.isBox(src) && this.w.SHAPE[src];
+    if (box && box.item && a.tanks.length < 2000 && fairRandom() * 100 < box.itemChance) {
+      a.tanks.push(src); markAcct(c.acct, true); c.sendAcct();
+      const n = a.tanks.filter(x => x === src).length;
+      console.log(`Item: ${a.name} picked up ${name}`);
+      return c.send({t:'feed', m:`🎒 ${name} is in your inventory${n > 1 ? ` (×${n})` : ''}! Open it or sell it.`, c:'#ffd166'});
+    }
+    const lab = this.w.CUSTOM[src];   // Lab toggle: rolling animation
+    this.rollDrops(c, a, src, name, !!(lab && lab.live && lab.live.roll));
+  }
+  // one roll of everything that drops from src
+  rollDrops(c, a, src, name, roll, big){
+    const C = this.w.CLASSES, got = [], won = [], items = this.w.boxItems(src);
     const table = items.map(it => `${it.name} ${it.chance}%`);
     const hit = items.length ? rollOne(items) : null;
     if (items.length) noteRoll(src, name, items, hit);
@@ -682,7 +692,7 @@ class Room {
       else { c.send({t:'unlock', cls:key, name:C[key].name, from:name, chance:d.chance, count:n}); for (const o of this.members()) o.send(msg); }
       console.log(`Drop: ${a.name} got ${C[key].name} from ${name} (${d.chance}%)`);
     }
-    if (roll && items.length) { won.sort((x, y) => x.chance - y.chance); c.send({t:'crateRoll', from:name, items, won}); }
+    if (roll && items.length) { won.sort((x, y) => x.chance - y.chance); c.send({t:'crateRoll', from:name, items, won, big:big ? 1 : 0}); }
     if (got.length) { markAcct(c.acct, true); c.sendAcct(); }
     else if (table.length && !roll) c.send({t:'feed', m:`📦 ${name}: no tank this time · ${table.join(' · ')}`, c:'#cfd8e3'});
   }
@@ -906,12 +916,7 @@ function queueAct(c, id, fn){
 }
 // fair dice: the operating system's secure random numbers (uniform 0..1)
 const fairRandom = () => crypto.randomBytes(6).readUIntBE(0, 6) / 2 ** 48;   // 0 <= x < 1
-// ONE roll per break: each tank gets exactly its % of the 0-100 line, the rest is "nothing".
-// (if the chances add up past 100%, they are shrunk to fit and the shown odds say so)
-function dropOdds(list){
-  const total = list.reduce((t, it) => t + it.chance, 0), k = total > 100 ? 100 / total : 1;
-  return list.map(it => Object.assign({}, it, {chance:Math.round(it.chance * k * 1000) / 1000}));
-}
+// ONE roll per break: each tank gets exactly its % of the 0-100 line, the rest is "nothing" (chances: boxItems in core.js)
 function rollOne(list){
   let x = fairRandom() * 100;
   for (const it of list) { if (x < it.chance) return it; x -= it.chance; }
@@ -972,6 +977,7 @@ function spawn(c, fresh, roomId, maze, pickTeam){
   markAcct(c.acct);
   heartbeatSoon();
   c.send({t:'joined', uid:t.uid, room:room.id, maze:room.maze, team:c.team, priv:room.priv ? room.ownerName : '', welcome:room.maze ? `🧱 MAZE · you are on the ${REF.TEAM_NAME[c.team].toUpperCase()} team · Lvl ${t.level}` : run ? (run.afterDeath ? `Back at Lvl ${t.level} (kept ${w.RULES.keepLevels}% of your levels) · pick a tank & build` : `Welcome back! Lvl ${t.level} · pick a tank & build`) : ''});
+  sendChatLog(c);
   c.sendAcct();
 }
 function leaveGame(c, why){
@@ -1109,7 +1115,7 @@ function botOf(key){ for (const r of rooms) if (r.crew) { const b = r.crew.byKey
 function partyOf(key){ if (!isBotKey(key)) return db.accounts[key] || null; const b = botOf(key); return b ? b.st : null; }
 const sideOf = (tr, c) => tr.a === c ? 'a' : tr.b === c ? 'b' : null;
 const otherSide = s => s === 'a' ? 'b' : 'a';
-const tradeableTank = k => !!(REF.CLASSES[k] && REF.CLASSES[k].trade && k[0] !== '_');
+const tradeableTank = k => REF.isBox(k) || !!(REF.CLASSES[k] && REF.CLASSES[k].trade && k[0] !== '_');
 function tradeView(tr, side){
   const o = otherSide(side), me = tr[side], them = tr[o];
   const both = tr.lock.a && tr.lock.b;
@@ -1422,6 +1428,7 @@ function spawnPlaza(c){
   markAcct(c.acct, first);
   heartbeatSoon();
   c.send({t:'joined', uid:t.uid, room:room.id, plaza:true, welcome:first ? `Welcome to the Trading Plaza! Here are ${db.rules.startCoins} coins to start.` : 'Welcome back to the Trading Plaza!'});
+  sendChatLog(c);
   c.send({t:'rap', data:rapTable()});
   sendListings(room, c); sendBooths(room, c);
   if (room.crew) c.send({t:'traders', list:room.crew.roster()});
@@ -1467,7 +1474,7 @@ function recoverOnSale(key){
   for (const x of back) giveItem(a, x.k, x.id);
   a.onSale = a.onSale.filter(x => !back.includes(x)); markAcct(key, true);
 }
-const itemLabel = (k, id) => k === 's' ? (REF.SKIN_BY_ID[id] || {name:'?'}).name : (REF.CLASSES[id] || {name:'?'}).name;
+const itemLabel = (k, id) => k === 's' ? (REF.SKIN_BY_ID[id] || {name:'?'}).name : (REF.CLASSES[id] || (REF.isBox(id) && REF.SHAPE[id]) || {name:'?'}).name;
 // buy something off the ground (players and trader bots). price = an agreed lower price
 function buyItem(r, key, L, price){
   const no = msg => ({ok:false, msg}), a = partyOf(key), seller = partyOf(L.seller), bot = isBotKey(key), sBot = isBotKey(L.seller);
@@ -1622,6 +1629,33 @@ function buyTank(c, a, k){
   reply(true, `You bought ${C.name}! It shows up in your upgrade choices from Lvl ${C.tier}${C.anyParent ? ' (from any tank)' : PARENT_NAME(k)}.`);
   c.sendAcct();
 }
+// ======================================================================
+//  SERVER CHAT  (everyone on this server; a private arena has its own chat)
+// ======================================================================
+let chatLog = [];   // the last messages, for people who just joined
+const chatTell = (c, m) => c.send({t:'chatMsg', m});
+const muteText = ms => ms >= 86400000 ? Math.round(ms / 86400000) + ' day(s)' : ms >= 3600000 ? Math.round(ms / 3600000) + ' hour(s)' : Math.max(1, Math.ceil(ms / 60000)) + ' minute(s)';
+const chatRoom = c => c.room && c.room.priv ? c.room.id : 0;   // 0 = the whole server
+function chatSay(c, a, m){
+  if (!db.rules.chat) return chatTell(c, 'Chat is turned off right now.');
+  if (!c.inGame || !c.room) return;
+  if ((a.muteUntil || 0) > now()) return chatTell(c, `You can't chat for another ${muteText(a.muteUntil - now())}.`);
+  const T = now(), log = c.chatAt = (c.chatAt || []).filter(t => T - t < 10000);
+  if (log.length >= 5 || (log.length && T - log[log.length - 1] < 700)) return chatTell(c, 'Slow down a little!');
+  const {text, hidden} = CHAT.clean(m.m); if (!text) return;
+  if (text === c.chatLast && T - c.chatLastAt < 15000) return chatTell(c, 'You already said that.');
+  log.push(T); c.chatLast = text; c.chatLastAt = T;
+  const r = c.room, pr = chatRoom(c), msg = {t:'chat', n:a.name, k:c.acct, m:text, r:r.id, u:c.tank && c.tank.alive ? c.tank.uid : 0, w:r.plaza ? 'plaza' : r.maze ? 'maze' : '', tm:r.maze && c.team || 0, ad:c.admin ? 1 : 0};
+  chatLog.push(Object.assign({pr, at:T}, msg)); if (chatLog.length > 60) chatLog.shift();
+  console.log(`Chat: ${a.name}: ${text}`);
+  for (const o of clients) if (o.acct && chatRoom(o) === pr) o.send(msg);
+  if (hidden) chatTell(c, 'Links, emails and phone numbers are hidden in chat to keep everyone safe.');
+}
+function sendChatLog(c){
+  if (!c.acct) return;
+  const pr = chatRoom(c), T = now();
+  c.send({t:'chatLog', list:chatLog.filter(x => x.pr === pr && T - x.at < 15 * 60000).slice(-20).map(x => ({n:x.n, k:x.k, m:x.m, w:x.w, tm:x.tm, ad:x.ad}))});
+}
 const PARENT_NAME = k => { for (const p in REF.CLASSES) if ((REF.CLASSES[p].upg || []).includes(k)) return ' (upgrade from ' + REF.CLASSES[p].name + ')'; return ''; };
 function handle(c, m){
   // movement / aim input: [seq, x, y, angle, fire]
@@ -1745,6 +1779,27 @@ function handle(c, m){
       c.send({t:'crate', ok:true, id:cr.id, prize:prize.id, isNew});
       return c.sendAcct();
     }
+    case 'openBox': {   // food from your inventory: one roll of what can be inside, and the food is gone
+      const id = String(m.id || ''), no = msg => c.send({t:'boxMsg', ok:false, msg});
+      if (!REF.isBox(id) || !a.tanks.includes(id)) return no("You don't have that any more.");
+      if (c.trade) return no('Finish your trade first.');
+      if (!REF.boxItems(id).length) return no('There is nothing inside this one. You can still sell it.');
+      takeItem(a, 't', id); markAcct(c.acct, true);
+      c.room.rollDrops(c, a, id, REF.SHAPE[id].name, true, true);
+      return c.sendAcct();
+    }
+    case 'chat':
+      return chatSay(c, a, m);
+    case 'chatMute': {   // admin: this player can't chat for a while (0 = they can again)
+      if (!c.admin) return;
+      const key = lc(String(m.key || '')), o = db.accounts[key], min = Math.floor(num(m.min, 0, 525600));
+      if (!o || key === ADMIN_KEY) return chatTell(c, 'That player is not on this server right now.');
+      o.muteUntil = min ? now() + min * 60000 : 0; markAcct(key, true);
+      if (min) { chatLog = chatLog.filter(x => x.k !== key); for (const x of clients) if (x.acct) x.send({t:'chatDel', key}); }
+      console.log(`Chat: ${o.name} ${min ? 'muted for ' + min + ' minutes' : 'can chat again'}`);
+      for (const x of clients) if (x.acct === key) chatTell(x, min ? `The admin turned chat off for you for ${muteText(min * 60000)}.` : 'You can chat again.');
+      return chatTell(c, min ? `${o.name} can't chat for ${muteText(min * 60000)}.` : `${o.name} can chat again.`);
+    }
     case 'equip':
       if (a.skins.includes(m.id)) { a.skin = m.id; markAcct(c.acct, true); }
       return c.sendAcct();
@@ -1830,7 +1885,7 @@ function cleanGift(m){
   const n = v => Math.floor(num(v, 0, 1e12));
   const g = {coins:n(m.coins), gems:n(m.gems), exp:n(m.exp), skins:[], tanks:[]};
   for (const id of Array.isArray(m.skins) ? m.skins.slice(0, 100) : []) if (typeof id === 'string' && id !== 'sky' && REF.SKIN_BY_ID[id] && (REF.canTradeSkin(id) || !g.skins.includes(id))) g.skins.push(id);
-  for (const k of Array.isArray(m.tanks) ? m.tanks.slice(0, 100) : []) if (typeof k === 'string' && k[0] !== '_' && /^[a-z0-9_]{1,44}$/i.test(k) && REF.CLASSES[k] && REF.CLASSES[k].barrels) g.tanks.push(k);
+  for (const k of Array.isArray(m.tanks) ? m.tanks.slice(0, 100) : []) if (typeof k === 'string' && k[0] !== '_' && /^[a-z0-9_]{1,44}$/i.test(k) && (REF.isBox(k) || (REF.CLASSES[k] && REF.CLASSES[k].barrels))) g.tanks.push(k);
   return g;
 }
 const giftEmpty = g => !g.coins && !g.gems && !g.exp && !g.skins.length && !g.tanks.length;
@@ -1841,7 +1896,7 @@ function giftText(g){
   if (g.exp) L.push(g.exp.toLocaleString() + ' EXP');
   const cnt = {};
   for (const k of g.tanks) cnt[k] = (cnt[k] || 0) + 1;
-  for (const k in cnt) L.push((cnt[k] > 1 ? cnt[k] + '× ' : '') + (REF.CLASSES[k] ? REF.CLASSES[k].name : k) + ' tank');
+  for (const k in cnt) L.push((cnt[k] > 1 ? cnt[k] + '× ' : '') + (REF.isBox(k) ? REF.SHAPE[k].name : (REF.CLASSES[k] ? REF.CLASSES[k].name : k) + ' tank'));
   for (const id of g.skins) L.push((REF.SKIN_BY_ID[id] || {name:id}).name + ' skin');
   return L.join(', ');
 }
