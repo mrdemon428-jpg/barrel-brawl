@@ -881,6 +881,7 @@ function shotOrigin(t, b){
   const f = (b.len + (b.sx || 0)) * r, s = (b.y + (b.sy || 0)) * r;
   return [t.x + Math.cos(t.angle) * bx + ca * f + px * s, t.y + Math.sin(t.angle) * bx + sa * f + py * s, ang + (b.sa || 0)];
 }
+const mineRot = (uid, no) => (uid * 0.7 + no * 2.4) % TAU;
 function fireBarrel(t, b, i, m){
   if (HOOKS.shot) HOOKS.shot(t, b);
   const bang = t.angle + b.a, rca = Math.cos(bang), rsa = Math.sin(bang);   // recoil follows the barrel
@@ -908,7 +909,8 @@ function fireBarrel(t, b, i, m){
     const sp = 520 * b.spd * m.mineSpd;
     const mine = {type:'mine', uid:++UID, owner:t, team:t.uid, mteam:t.mteam, color:t.color, x:mx, y:my,
       vx:ca * sp + t.vx * 0.3, vy:sa * sp + t.vy * 0.3, r:r * b.w * 0.55 * b.size,
-      dmg:3.5 * b.dmg * m.dmg * RULES.dmgMul, hp:6 * b.pen * m.pen, life:b.life * m.mineLife, age:0, fric:b.fric, push:b.push ?? 1, rot:Math.random() * TAU};
+      dmg:3.5 * b.dmg * m.dmg * RULES.dmgMul, hp:6 * b.pen * m.pen, life:b.life * m.mineLife, age:0, fric:b.fric, push:b.push ?? 1, no:0, rot:0};
+    mine.no = t.mineNo = (t.mineNo || 0) + 1; mine.rot = mineRot(t.uid, mine.no);   // numbered, so the shooter's own screen can show it at once
     mine.maxHp = mine.hp;
     projs.push(mine);
     t.mines.push(mine);
@@ -947,8 +949,11 @@ function splitBullet(p){
 // ======================================================================
 function pushFx(e, dur){
   if (HOOKS.noFx) return;   // the server has nothing to draw
+  // a bullet at the end of its flight has already faded out: popping it again at full strength looked like a flash
+  let a0 = 1;
+  if (e.type === 'bullet' && e.life !== undefined) { a0 = clamp((e.life - (e.age || 0)) / 0.15, 0, 1); if (a0 < 0.35) return; }
   fx.push({kind:e.type, x:e.x, y:e.y, r:e.r, R:e.R, rot:e.rot || 0, angle:e.angle || 0, cls:e.cls, color:e.color, skin:e.skin,
-    shapeKind:e.kind, t:0, dur:dur || 0.25});
+    shapeKind:e.kind, t:0, dur:dur || 0.25, a0});
   if (e.type === 'tank' && RULES.holiday) fx.push({kind:'fw', x:e.x, y:e.y, r:e.r, color:e.color, n:e.uid || 0, t:0, dur:0.9});
 }
 function hurt(e, amt, src){

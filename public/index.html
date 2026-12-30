@@ -1400,8 +1400,8 @@ function drawMine(g, m, alpha){
   g.restore();
 }
 function drawBullet(g, p, scale, alpha){
-  let a = alpha === undefined ? 1 : alpha;
-  if (p.life !== undefined) { const rem = p.life - p.age; if (rem < 0.15) a *= rem / 0.15; }
+  let a = alpha === undefined ? p.al ?? 1 : alpha;
+  if (p.life !== undefined) { const rem = p.life - p.age; if (rem < 0.15) a *= Math.max(0, rem / 0.15); }
   g.globalAlpha = a;
   g.beginPath(); g.arc(p.x, p.y, p.r * scale, 0, TAU);
   g.fillStyle = p.color; g.fill();
@@ -1823,7 +1823,7 @@ function draw(){
   g.globalAlpha = 1;
   // death fx
   for (const e of fx) {
-    const k = e.t / e.dur, sc = 1 + 0.5 * k, al = 1 - k;
+    const k = e.t / e.dur, sc = 1 + 0.5 * k, al = (1 - k) * (e.a0 ?? 1);
     if (!vis(e.x, e.y, (e.R || e.r) * 2 + 10)) continue;
     if (e.kind === 'tank') drawTankShape(g, e.x, e.y, e.r * sc, e.angle, e.cls, e.color, null, 4, 0, al, undefined, e.skin);
     else if (e.kind === 'shape') drawShape(g, e, sc, al);
@@ -2462,8 +2462,8 @@ $('devBtn').addEventListener('click', () => openLab());
 //  - YOUR tank moves instantly (prediction) and is quietly corrected by the server
 // ======================================================================
 // how far in the past others are drawn: sized automatically from how unevenly updates arrive on YOUR connection
-const INTERP_MIN = 0.06, INTERP_MAX = 0.25;
-const NET = {ws:null, open:false, v2:false, outQ:[], outFire:0, snapN:0, ackAt:0, food:new Map(), actId:0, acts:[], tries:0, offset:null, snaps:[], board:[], boardObj:new Map(), ents:new Map(),
+const INTERP_MIN = 0.055, INTERP_MAX = 0.25;
+const NET = {ws:null, open:false, v2:false, outQ:[], outFire:0, snapN:0, ackAt:0, food:new Map(), actId:0, acts:[], tries:0, offset:null, offs:[], rt:null, pair:null, wasLate:false, stepX:0, stepY:0, snaps:[], board:[], boardObj:new Map(), ents:new Map(),
   myUid:0, joined:false, seq:0, pending:[], acc:0, errX:0, errY:0, camX:CX, camY:CY, ghosts:[], ping:0, rtt:0, delay:0.1, delayTarget:0.1, lates:[], stats:{frames:0, late:0, frozen:0}, sentAt:new Map(), twins:new Map(), shotSeen:new Map(), pairStats:{n:0, sum:0, max:0}};
 function netStatus(text, ok){ const b = $('netBar'); b.textContent = text; b.classList.toggle('hidden', !text); b.classList.toggle('ok', !!ok); }
 // ONE WEBSITE FOR EVERY SERVER: the page always stays on the same link; picking a server in SERVERS only changes
@@ -2537,7 +2537,7 @@ function flushMoves(ack){
   rawSend(['i', NET.snapN, ...NET.outQ]); NET.outQ.length = 0; NET.ackAt = performance.now();
 }
 function onDisconnect(){
-  NET.snaps = []; NET.offset = null; NET.ents.clear(); NET.v2 = false; NET.outQ.length = 0; NET.snapN = 0; NET.food.clear();
+  NET.snaps = []; NET.offset = null; NET.offs = []; NET.rt = null; NET.pair = null; NET.ents.clear(); NET.v2 = false; NET.outQ.length = 0; NET.snapN = 0; NET.food.clear();
   if (playing && !localMode) { endNetGame(); if (account) showMenu(); addFeed('Disconnected from the server', '#ff8f8f'); }
   if (opening && opening.waiting) { opening = null; $('opener').classList.add('hidden'); shopMsg('Connection lost. No gems were spent.'); }
   if (!menuEl.classList.contains('hidden')) showMenu();
@@ -2599,7 +2599,7 @@ function onNet(m){
       setMaze(m.maze || 0); NET.team = m.team || 0;
       if (m.plaza) { autoFire = false; freshMarket(); if (lsGet('bb_plazaHelp', 0) !== 2) setTimeout(() => { if (PLAZA && playing && plazaPop.classList.contains('hidden')) openHelp(); }, 900); }
       if (m.priv) addFeed(`🔒 Private arena (${m.priv}'s) · friends only`, '#d9b8ff');
-      NET.myUid = m.uid; NET.joined = true; NET.pending = []; NET.ghosts = []; NET.twins.clear(); NET.errX = NET.errY = 0; player = null;
+      NET.myUid = m.uid; NET.joined = true; NET.pending = []; NET.ghosts = []; NET.twins.clear(); NET.shotSeen.clear(); NET.errX = NET.errY = 0; player = null;   // (a new tank counts its shots from 1 again: old counts made every shot after a respawn show twice)
       if (m.welcome) addFeed(m.welcome, '#8ff08a');
       break;
     case 's': onSnap(m); break;
@@ -2689,9 +2689,14 @@ function onSnap(m){
   }
   if (localMode) return;
   const nowS = performance.now() / 1000, off = m.st - nowS;
-  if (NET.offset === null || off > NET.offset || Math.abs(off - NET.offset) > 1) NET.offset = off;
-  else NET.offset += (off - NET.offset) * 0.02;
-  // how late this update was compared with the fastest ones; keep ~5 seconds of history
+  // the server's clock compared with ours: the MIDDLE of the last 2 seconds, so one early or late update can't shake the picture
+  if (NET.offset === null || Math.abs(off - NET.offset) > 1) { NET.offs = [off]; NET.offset = off; NET.rt = null; NET.lates = []; }
+  else {
+    NET.offs.push(off); if (NET.offs.length > 60) NET.offs.shift();
+    const mid = NET.offs.slice().sort((x, y) => x - y)[NET.offs.length >> 1];
+    NET.offset += (mid - NET.offset) * (NET.offs.length < 20 ? 0.5 : 0.1);
+  }
+  // how late this update was compared with a normal one; keep ~5 seconds of history
   NET.lates.push(Math.max(0, NET.offset - off));
   if (NET.lates.length > 150) NET.lates.shift();
   if (NET.lates.length >= 20 && NET.lates.length % 5 === 0) {
@@ -2703,7 +2708,7 @@ function onSnap(m){
   m.mP = new Map(); for (const a of m.P) m.mP.set(a[0], a);
   m.mF = new Map(); for (const a of m.F) m.mF.set(a[0], a);
   const snaps = NET.snaps;
-  if (snaps.length && m.st <= snaps[snaps.length - 1].st) snaps.length = 0;   // server restarted: start over
+  if (snaps.length && m.st <= snaps[snaps.length - 1].st) { snaps.length = 0; NET.pair = null; NET.rt = null; }   // server restarted: start over
   snaps.push(m); if (snaps.length > 30) snaps.shift();
   // scoreboard + minimap: every tank in the arena
   const keep = new Set();
@@ -2730,7 +2735,7 @@ function applyMe(m){
     player = newTank(playerName, false, skin.base);
     player.uid = me.u; player.skin = skin;
     if (NET.team && MAZE) { player.color = TEAM_COL[NET.team]; player.skin = null; player.mteam = NET.team; } player.acctKey = account ? account.key : null; player.caps = ACCT ? ACCT.statCaps : null; player.xtra = ACCT ? ACCT.xtra || 0 : 0; player.shield = 0; player.hpFrac = 1;
-    player.x = me.x; player.y = me.y; player.vx = me.vx; player.vy = me.vy;
+    player.x = NET.stepX = me.x; player.y = NET.stepY = me.y; player.vx = me.vx; player.vy = me.vy;
     NET.pending = []; NET.errX = NET.errY = 0; NET.acts = [];
     cam.x = me.x; cam.y = me.y;
     playing = true; deathInfo = null;
@@ -2760,16 +2765,18 @@ function applyMe(m){
   for (const q of NET.pending) { moveStep(p, q[1], q[2], STEP); p.vx += q[3] || 0; p.vy += q[4] || 0; }
   // shot numbering: server's count + shots it hasn't seen yet (keeps the spread identical)
   p.shots = (me.sh || 0) + NET.pending.reduce((n, q) => n + (q[5] || 0), 0);
+  p.mineNo = (me.mn || 0) + NET.pending.reduce((n, q) => n + (q[6] || 0), 0);
   // real round-trip time, measured from when that input was sent
   const sent = NET.sentAt.get(me.ack);
   if (sent) { const r = (performance.now() - sent) / 1000; NET.rtt = NET.rtt ? NET.rtt * 0.9 + r * 0.1 : r; NET.sentAt.delete(me.ack); }
   const ex = ox - p.x, ey = oy - p.y;
+  NET.stepX -= ex; NET.stepY -= ey;
   if (ex * ex + ey * ey < 250 * 250) { NET.errX += ex; NET.errY += ey; } else { NET.errX = 0; NET.errY = 0; }
 }
 function myTankGone(){
   player.alive = false;
   // your bullets die with your tank (the server removes its copies at the same moment)
-  for (const g of NET.ghosts) if (!g.dead) { g.dead = true; if (!g.popped) pushFx(g, 0.15); }
+  for (const g of NET.ghosts) if (!g.ended && !g.popped) pushFx(g, g.type === 'mine' ? 0.2 : 0.15);
   NET.ghosts = []; NET.twins.clear();
   pushFx(player, 0.35);
   deathInfo = {x:player.x, y:player.y};
@@ -2778,12 +2785,12 @@ function myTankGone(){
 // (same timers and maths as the server; the server's real bullets replace these "ghosts" when they arrive)
 function predictFire(firing){
   const p = player, c = CLASSES[p.cls];
-  if (!c) return [0, 0, 0];
+  if (!c) return [0, 0, 0, 0];
   const m = getMods(p), R = (c.reload || 0.6) * m.reload;
   if (!p.bt || p.bt.length !== c.barrels.length) p.bt = c.barrels.map(() => 0);
   if (firing && !p.wasFiring) c.barrels.forEach((b, i) => { const rr = barrelGap(c, b, R, m); p.bt[i] = Math.max(p.bt[i], firstWait(b, rr)); });
   p.wasFiring = firing;
-  let rvx = 0, rvy = 0, shots = 0;
+  let rvx = 0, rvy = 0, shots = 0, mines = 0;
   const now = performance.now() / 1000;
   c.barrels.forEach((b, i) => {
     if (b.fire === 0) return;
@@ -2797,9 +2804,13 @@ function predictFire(firing){
     const bang = p.angle + b.a, rca = Math.cos(bang), rsa = Math.sin(bang);
     if (b.kind === 'beam') { beamBlast(p, b, i, m); rvx -= rca * b.recoil * 40; rvy -= rsa * b.recoil * 40; return; }
     if (b.kind === 'flame') { if (b.recoil && !(hasFlame(c) && !(p.energy > 0))) { rvx -= rca * b.recoil * 6; rvy -= rsa * b.recoil * 6; } return; }
+    const [mx, my, ang] = shotOrigin(p, b), ca = Math.cos(ang), sa = Math.sin(ang);
+    if (b.kind === 'mine') {   // your mines come out at once too; the server's copy takes over once they have landed
+      const sp = 520 * b.spd * m.mineSpd, no = p.mineNo = (p.mineNo || 0) + 1; mines++;
+      NET.ghosts.push({type:'mine', ghost:true, no, team:p.uid, mteam:MAZE ? NET.team || p.mteam : 0, x:mx, y:my, vx:ca * sp + (p.vx + rvx) * 0.3, vy:sa * sp + (p.vy + rvy) * 0.3, r:p.r * b.w * 0.55 * b.size, fric:b.fric, rot:mineRot(p.uid, no), acc:0, age:0, born:now, twin:0, color:myColor()});
+    }
     rvx -= rca * b.recoil * 40; rvy -= rsa * b.recoil * 40;
     if (b.kind !== 'gun') return;
-    const [mx, my, ang] = shotOrigin(p, b), ca = Math.cos(ang), sa = Math.sin(ang);
     const r = p.r, px = -sa, py = ca;
     const n = b.count || 1, br = r * b.w * 0.5 * b.size;
     const Rn = shotRng(p);   // the same numbered random sequence the server uses for this shot
@@ -2816,7 +2827,7 @@ function predictFire(firing){
     }
   });
   if (NET.ghosts.length > 300) NET.ghosts.splice(0, NET.ghosts.length - 300);
-  return [rvx, rvy, shots];
+  return [rvx, rvy, shots, mines];
 }
 // one step of your own controls: move right away and tell the server
 function netInputStep(dt){
@@ -2829,10 +2840,11 @@ function netInputStep(dt){
     if (autoSpin) player.angle += STEP * 1.4;
     else player.angle = aimAt(player.angle, W / 2, H / 2);
     const fire = !PLAZA && wantFire();   // nobody shoots in the Trading Plaza
+    NET.stepX = player.x; NET.stepY = player.y;
     moveStep(player, ix, iy, STEP);
-    const [rvx, rvy, shots] = predictFire(fire);
+    const [rvx, rvy, shots, mines] = predictFire(fire);
     player.vx += rvx; player.vy += rvy;
-    NET.pending.push([++NET.seq, ix, iy, rvx, rvy, shots]);
+    NET.pending.push([++NET.seq, ix, iy, rvx, rvy, shots, mines]);
     NET.sentAt.set(NET.seq, performance.now());
     if (NET.sentAt.size > 400) NET.sentAt.delete(NET.sentAt.keys().next().value);
     if (NET.pending.length > 240) NET.pending.shift();
@@ -2851,7 +2863,11 @@ function netBuild(dt){
   if (!snaps.length || NET.offset === null) { tanks = player && player.alive ? [player] : []; return; }
   // grow the delay quickly when updates come late, shrink it slowly when the connection is calm
   NET.delay += (NET.delayTarget - NET.delay) * Math.min(1, dt * (NET.delayTarget > NET.delay ? 3 : 0.4));
-  const rt = performance.now() / 1000 + NET.offset - NET.delay;
+  // the moment being shown runs like a steady clock: it never jumps, it only goes a touch faster or slower to stay in place
+  const want = performance.now() / 1000 + NET.offset - NET.delay;
+  if (NET.rt === null || Math.abs(want - NET.rt - dt) > 0.3) NET.rt = want;
+  else { const er = want - NET.rt - dt, most = Math.abs(er) > 0.08 ? 0.25 : 0.05; NET.rt += dt * (1 + clamp(er * 2, -most, most)); }
+  const rt = NET.rt;
   let s0 = snaps[0], s1 = snaps[0], a = 1;
   const lastS = snaps[snaps.length - 1];
   NET.stats.frames++;
@@ -2867,6 +2883,16 @@ function netBuild(dt){
   const L = (p, q) => p + (q - p) * a, LA = (p, q) => p + wrapA(q - p) * a;
   const ents = NET.ents, seen = new Set(), newSnap = NET.lastS1 !== s1;
   NET.lastS1 = s1;
+  // an update came late and things were kept moving on a guess: ease from the guess to the real spot instead of jumping
+  const was = NET.pair, fix = was && NET.wasLate && newSnap && was[1] !== was[0], fa = fix ? 1 + Math.min(Math.max(0, rt - was[1].st), 0.15) / Math.max(0.001, was[1].st - was[0].st) : 0, soft = Math.exp(-dt * 12);
+  NET.pair = [s0, s1]; NET.wasLate = rt >= lastS.st;
+  const ease = (e, map, uid, xi) => {
+    if (fix) {
+      const p = was[0][map].get(uid), q = was[1][map].get(uid);
+      if (p && q) { const gx = p[xi] + (q[xi] - p[xi]) * fa - e.x + (e.ex || 0), gy = p[xi + 1] + (q[xi + 1] - p[xi + 1]) * fa - e.y + (e.ey || 0); if (gx * gx + gy * gy < 150 * 150) { e.ex = gx; e.ey = gy; } else e.ex = e.ey = 0; }
+    }
+    if (e.ex || e.ey) { e.x += e.ex; e.y += e.ey; e.ex *= soft; e.ey *= soft; if (Math.abs(e.ex) + Math.abs(e.ey) < 0.05) e.ex = e.ey = 0; }
+  };
   const get = (uid, make) => { let e = ents.get(uid); if (!e) { e = make(); ents.set(uid, e); } seen.add(uid); return e; };
   const T = [];
   for (const c of s1.T) {
@@ -2874,7 +2900,7 @@ function netBuild(dt){
     if (uid === NET.myUid && player && player.alive) continue;
     const b = s0.mT.get(uid) || c;
     const e = get(uid, () => ({type:'tank', uid, kick:[], kickBits:0, flash:0, hpFrac:1, maxHp:1, mines:[]}));
-    e.x = L(b[1], c[1]); e.y = L(b[2], c[2]); e.angle = LA(b[3], c[3]); e.r = L(b[4], c[4]);
+    e.x = L(b[1], c[1]); e.y = L(b[2], c[2]); e.angle = LA(b[3], c[3]); e.r = L(b[4], c[4]); ease(e, 'mT', uid, 1);
     const hp = c[5] / 1000;
     if (hp < e.hpFrac - 0.001) e.flash = 1;
     e.hpFrac = hp; e.hp = hp;
@@ -2906,97 +2932,136 @@ function netBuild(dt){
     S.push(e);
   }
   const P = [];
-  // your shots: each is drawn ONCE. The instant "ghost" fired on your screen is paired (in firing order)
-  // with the server's copy when it arrives, then gently steered onto it, so nothing doubles or teleports.
+  // your shots: each is drawn ONCE. The instant "ghost" fired on your screen is paired (by shot number)
+  // with the server's copy when it arrives, so nothing doubles or teleports. The ghost also decides when the shot ends on
+  // YOUR screen (end of its flight, a wall, something it hit); the server's copy, which is a little behind, is then left out.
   // your bullets were fired one full round trip (input up + server queue + update down) before the server copy you're
-  // looking at, which is itself drawn NET.delay in the past; push it forward by both to line up with your screen
-  const rtt = NET.rtt || (NET.ping || 150) / 1000, lead = NET.delay + rtt;
+  // looking at, which is itself drawn a little in the past; push it forward by both to line up with your screen
+  const nowS = performance.now() / 1000, rtt = NET.rtt || (NET.ping || 150) / 1000, lead = clamp(nowS + NET.offset - rt, 0, 0.6) + rtt;
   const drag = bulletDrag(dt), solid = MAZE || solidsOn(), stops = (x, y, r) => MAZE ? inWall(x, y, r * 0.6) || bulletBlocked(x, y, r) : inSolid(x, y, r * 0.6);
-  const nowS = performance.now() / 1000, wait = NET.delay + rtt + 0.35;
+  const wait = lead + 0.35;
   for (const g of NET.ghosts) {
+    g.age += dt;
+    if (g.ended) continue;
+    if (g.type === 'mine') {   // same steps as the server
+      for (g.acc += dt; g.acc >= STEP; g.acc -= STEP) {
+        g.vx *= g.fric; g.vy *= g.fric;
+        g.x = clamp(g.x + g.vx * STEP, g.r, WORLD - g.r); g.y = clamp(g.y + g.vy * STEP, g.r, WORLD - g.r);
+        if (MAZE) { wallPush(g, true); basePush(g, true); } else solidPush(g, true);
+        g.rot += STEP * (0.4 + Math.hypot(g.vx, g.vy) * 0.01);
+      }
+      continue;
+    }
     // check the whole path this frame (a slow frame could jump a fast bullet right over a thin wall)
     g.vx *= drag; g.vy *= drag;
     const n = solid ? Math.max(1, Math.ceil(Math.hypot(g.vx, g.vy) * dt / 30)) : 1, x0 = g.x, y0 = g.y;
-    for (let i = 1; i <= n && !g.dead; i++) {
+    for (let i = 1; i <= n && !g.ended; i++) {
       g.x = x0 + g.vx * dt * i / n; g.y = y0 + g.vy * dt * i / n;
-      if (solid && stops(g.x, g.y, g.r || 6)) { if (!g.popped) pushFx(g, 0.15); g.dead = true; }
+      if (solid && stops(g.x, g.y, g.r || 6)) { if (!g.popped) pushFx(g, 0.15); g.ended = true; }
     }
-    if (!g.twin) g.age += dt;
-    if (g.dead || g.popped || !(g.hp > 0)) continue;
+    if (g.age >= g.life) g.ended = true;   // it faded out by itself
+    if (g.ended || g.popped || !(g.hp > 0)) continue;
     for (const sh of S) {
       const d = SHAPE[sh.kind], rr = g.r + sh.r;
       if (!d || Math.abs(sh.x - g.x) > rr || Math.abs(sh.y - g.y) > rr || (sh.x - g.x) ** 2 + (sh.y - g.y) ** 2 > rr * rr) continue;
       if (!g.hits) g.hits = new Set();
-      if (g.hits.has(sh.uid)) continue;
+      if (g.hits.has(sh.uid) || nowS - (sh.goneAt || -9) < lead + 0.15) continue;   // (one of your shots just broke it: it only disappears once the server says so)
       g.hits.add(sh.uid);
       // both hit each other every tick until one breaks: does the food break first?
       const ticks = Math.ceil(Math.max(0.01, d.hp * (sh.hpFrac ?? 1)) / Math.max(0.01, g.dmg));
+      if (ticks <= Math.ceil(g.hp / Math.max(0.01, d.contact))) sh.goneAt = nowS;
       g.hp -= d.contact * ticks;
+      if (g.hp <= 0) { g.popped = nowS; pushFx(g, 0.15); break; }
+    }
+    if (g.popped) continue;
+    // enemy tanks wear a bullet down for as long as it is inside them (counted carefully: never more than the server would)
+    for (const t of T) {
+      const rr = g.r + t.r; if ((MAZE && t.mteam && t.mteam === NET.team) || Math.abs(t.x - g.x) > rr || Math.abs(t.y - g.y) > rr || (t.x - g.x) ** 2 + (t.y - g.y) ** 2 > rr * rr) continue;
+      g.hp -= 2 * (1 + 0.006 * (effLvl(t.level || 1) - 1)) * ((CLASSES[t.cls] || {}).bodyMul || 1) * dt / STEP;
       if (g.hp <= 0) { g.popped = nowS; pushFx(g, 0.15); break; }
     }
   }
   for (const c of s1.P) {
-    const uid = c[0], b = s0.mP.get(uid), mine = c[1] === 1;
+    const uid = c[0], b = s0.mP.get(uid), mine = c[1] === 1, own = c[5] === NET.myUid;
     if (!b && !mine) continue;   // brand-new bullet: wait one update so it never stands still
     const bb = b || c;
     let fresh = false;
     const e = get(uid, () => { fresh = true; return {type:mine ? 'mine' : 'bullet', uid, age:0}; });
-    if (fresh && c[5] !== NET.myUid) SFX.far(c[2], c[3], mine ? 'mine' : 'gun');
+    if (fresh && !own) SFX.far(c[2], c[3], mine ? 'mine' : 'gun');
     e.x = L(bb[2], c[2]); e.y = L(bb[3], c[3]); e.r = c[4]; e.team = c[5];
-    e.color = c[5] === NET.myUid ? myColor() : teamColorOf(c[5]);
+    e.color = own ? myColor() : teamColorOf(c[5]);
     e.life = L(bb[6], c[6]); e.age = 0;
-    if (mine) e.rot = LA(bb[7], c[7]);
-    if (!mine && c[5] === NET.myUid) {
-      // where the server's copy really is now (it is drawn from slightly in the past otherwise)
-      let vx = 0, vy = 0;
-      if (b && s1 !== s0) {
-        const dts = s1.st - s0.st; vx = (c[2] - b[2]) / dts; vy = (c[3] - b[3]) / dts;
-        // push it forward to "now", but stop at a wall: it will be gone on the server by then
-        const n = solid ? Math.max(1, Math.ceil(Math.hypot(vx, vy) * lead / 40)) : 1;
-        let k = 1;
-        if (solid) for (let i = 1; i <= n; i++) { const f = i / n; if (stops(e.x + vx * lead * f, e.y + vy * lead * f, e.r)) { k = (i - 1) / n; e.blocked = true; break; } }
-        e.x += vx * lead * k; e.y += vy * lead * k;
+    if (mine) {
+      e.rot = LA(bb[7], c[7]);
+      let g = own && NET.twins.get(uid);
+      if (!g && own && fresh && c[8]) { g = NET.ghosts.find(x => x.type === 'mine' && !x.twin && x.no === c[8]); if (g) { g.twin = uid; NET.twins.set(uid, g); } }
+      if (g) {
+        if (g.age < lead + 1.1) { e.hid = true; g.r = e.r; continue; }   // still sliding: yours is drawn below
+        e.hid = false; e.ex = g.x - e.x; e.ey = g.y - e.y; e.er = wrapA(g.rot - e.rot); g.ended = true; NET.twins.delete(uid); g.twin = 0; g.dead = true;
       }
-      if (e.blocked) { const g0 = NET.twins.get(uid); if (g0 && !g0.dead) { g0.dead = true; if (!g0.popped) pushFx(g0, 0.15); } NET.twins.delete(uid); continue; }
-      let g = NET.twins.get(uid);
-      if (!g && fresh) {
-        // pair with exactly this shot (and pellet) - the server tells us the shot number
-        const sh = c[7] || 0;
-        if (sh) {
-          const k = NET.shotSeen.get(sh) || 0;
-          NET.shotSeen.set(sh, k + 1);
-          if (NET.shotSeen.size > 400) NET.shotSeen.delete(NET.shotSeen.keys().next().value);
-          g = NET.ghosts.find(x => !x.twin && !x.dead && x.shot === sh && x.k === k);
-        }
-        if (g) { g.twin = uid; NET.twins.set(uid, g); const d = Math.hypot(e.x - g.x, e.y - g.y), ps = NET.pairStats; ps.n++; ps.sum += d; ps.max = Math.max(ps.max, d); }
-      }
-      if (g && !g.dead) {
-        // both sides fire the exact same path, so the instant bullet just keeps flying; it is only pulled
-        // onto the server copy if they really disagree (e.g. you were bumped at the moment you fired)
-        const gap = Math.hypot(e.x - g.x, e.y - g.y);
-        // flying a different way (or far apart): it was the wrong guess - show the server's bullet instead of bending this one
-        const turn = (vx || vy) ? Math.abs(Math.atan2(g.vx * vy - g.vy * vx, g.vx * vx + g.vy * vy)) : 0;
-        if (gap > 220 || turn > 0.12) { g.dead = true; NET.twins.delete(uid); P.push(e); continue; }
+      ease(e, 'mP', uid, 2);
+      if (e.er) { e.rot += e.er; e.er *= soft; }
+      P.push(e); continue;
+    }
+    if (!own) { ease(e, 'mP', uid, 2); P.push(e); continue; }
+    if (e.done) continue;
+    let g = NET.twins.get(uid);
+    if (!g && fresh && c[7]) {
+      // pair with exactly this shot (and pellet) - the server tells us the shot number
+      const sh = c[7], k = NET.shotSeen.get(sh) || 0;
+      NET.shotSeen.set(sh, k + 1);
+      if (NET.shotSeen.size > 400) NET.shotSeen.delete(NET.shotSeen.keys().next().value);
+      g = NET.ghosts.find(x => x.type === 'bullet' && !x.twin && x.shot === sh && x.k === k);
+      if (g) { g.twin = uid; NET.twins.set(uid, g); }
+    }
+    if (g && g.ended) { e.hid = true; continue; }   // already over on your screen
+    // where the server's copy really is now (it is drawn from slightly in the past otherwise); its speed comes with it, because
+    // working it out from two nearby spots made slow bullets shiver
+    const vx = c[8] || 0, vy = c[9] || 0;
+    // push it forward to "now", but stop at a wall: it will be gone on the server by then
+    const n = solid ? Math.max(1, Math.ceil(Math.hypot(vx, vy) * lead / 40)) : 1;
+    let k = 1, wall = false;
+    if (solid) for (let i = 1; i <= n; i++) { const f = i / n; if (stops(e.x + vx * lead * f, e.y + vy * lead * f, e.r)) { k = (i - 1) / n; wall = true; break; } }
+    e.x += vx * lead * k; e.y += vy * lead * k; e.life -= lead;
+    if (g) {
+      // both sides fire the exact same path, so the instant bullet just keeps flying; it is only pulled
+      // onto the server copy if they really disagree (e.g. you were bumped at the moment you fired)
+      const gap = Math.hypot(e.x - g.x, e.y - g.y);
+      // flying a different way (or far apart): it was the wrong guess - show the server's bullet instead of bending this one
+      const turn = (vx || vy) ? Math.abs(Math.atan2(g.vx * vy - g.vy * vx, g.vx * vx + g.vy * vy)) : 0;
+      if (fresh) { const ps = NET.pairStats; ps.n++; ps.sum += gap; ps.max = Math.max(ps.max, gap); }
+      if (!wall && (gap > 220 || turn > 0.12)) { NET.twins.delete(uid); g.dead = true; e.hid = false; }
+      else {
         // the server spot jitters a little every update (network timing): average it, then glide over the steady part
-        g.ox = g.ox === undefined ? e.x - g.x : g.ox * 0.85 + (e.x - g.x) * 0.15;
-        g.oy = g.oy === undefined ? e.y - g.y : g.oy * 0.85 + (e.y - g.y) * 0.15;
-        if (Math.hypot(g.ox, g.oy) > 40) { const k = 1 - Math.exp(-dt * 3), mx2 = g.ox * k, my2 = g.oy * k; g.x += mx2; g.y += my2; g.ox -= mx2; g.oy -= my2; }
-        g.r = e.r; g.life = e.life; g.age = 0; g.seen = true;
+        if (!wall) {
+          g.ox = g.ox === undefined ? e.x - g.x : g.ox * 0.85 + (e.x - g.x) * 0.15;
+          g.oy = g.oy === undefined ? e.y - g.y : g.oy * 0.85 + (e.y - g.y) * 0.15;
+          if (Math.hypot(g.ox, g.oy) > 40) { const q = 1 - Math.exp(-dt * 3), mx2 = g.ox * q, my2 = g.oy * q; g.x += mx2; g.y += my2; g.ox -= mx2; g.oy -= my2; }
+        }
+        g.r = e.r; e.hid = true;
         continue;   // drawn as the ghost below
       }
-    }
+    } else if (fresh) NET.pairStats.miss = (NET.pairStats.miss || 0) + 1;
+    if (wall || e.life <= 0) { if (wall && !fresh) pushFx(e, 0.15); e.done = e.hid = true; continue; }
     P.push(e);
   }
-  // drop ghosts whose server copy has gone (it hit something) or that never got one
-  for (const [uid, g] of NET.twins) if (!seen.has(uid) || g.dead) { if (!g.dead) { g.dead = true; if (!g.popped) pushFx(g, 0.15); } NET.twins.delete(uid); }
-  NET.ghosts = NET.ghosts.filter(g => !g.dead && (g.twin ? true : g.age < g.life && nowS - g.born < wait));
+  // the server's copy has gone: it hit something (unless it was already over on your screen)
+  for (const [uid, g] of NET.twins) if (!seen.has(uid)) { if (!g.ended && !g.popped) pushFx(g, g.type === 'mine' ? 0.2 : 0.15); g.dead = true; NET.twins.delete(uid); }
+  NET.ghosts = NET.ghosts.filter(g => {
+    if (g.dead) return false;
+    if (g.twin || nowS - g.born < wait) return true;
+    if (g.ended || g.popped || g.type === 'mine' || g.lost) return false;
+    g.lost = true; g.born = nowS - wait + 0.13; g.life = Math.min(g.life, g.age + 0.13); return true;   // the server never fired it: fade away
+  });
   for (const g of NET.ghosts) {
-    if (g.popped) { if (g.twin && nowS - g.popped > wait + 0.25) g.popped = 0; else continue; }   // guessed wrong (it pierced): bring it back
+    if (g.ended) continue;
+    if (g.popped) { if (g.twin && nowS - g.popped > lead + 0.12) { g.popped = 0; g.hp = Infinity; g.back = nowS; } else continue; }   // guessed wrong (it pierced): fade it back in
     g.color = myColor();
     // your tank is drawn eased out of server corrections; a bullet you just fired eases with it so it leaves the barrel
     // cleanly instead of jumping sideways against the screen
-    const w = Math.max(0, 1 - (nowS - g.born) / 0.35);
-    if (w > 0 && (NET.errX || NET.errY)) P.push(Object.assign(Object.create(g), {x:g.x + NET.errX * w, y:g.y + NET.errY * w}));
+    const w = Math.max(0, 1 - g.age / 0.35), sx = g.type === 'mine' ? g.vx * g.acc : 0, sy = g.type === 'mine' ? g.vy * g.acc : 0;
+    g.al = g.back ? Math.min(1, (nowS - g.back) / 0.12) : 1;
+    if (sx || sy || (w > 0 && (NET.errX || NET.errY))) P.push(Object.assign(Object.create(g), {x:g.x + sx + NET.errX * w, y:g.y + sy + NET.errY * w}));
     else P.push(g);
   }
   const F = [];
@@ -3012,8 +3077,8 @@ function netBuild(dt){
     if (seen.has(uid)) continue;
     if (e.type === 'tank') pushFx(e, 0.35);
     else if (e.type === 'shape') pushFx(e, 0.25);
-    else if (e.type === 'bullet') pushFx(e, 0.15);
-    else if (e.type === 'mine') pushFx(e, 0.2);
+    else if (e.type === 'bullet') { if (!e.hid) pushFx(e, 0.15); }
+    else if (e.type === 'mine') { if (!e.hid) pushFx(e, 0.2); }
     ents.delete(uid);
   }
   for (const e of T) { for (let i = 0; i < e.kick.length; i++) e.kick[i] = Math.max(0, (e.kick[i] || 0) - dt * 7); e.flash = Math.max(0, e.flash - dt * 6); }
@@ -5828,7 +5893,13 @@ function frame(now){
     // your tank: drawn where you predicted it, easing out any correction from the server
     const k = Math.exp(-dt * 10);
     NET.errX *= k; NET.errY *= k;
-    if (player && player.alive) { savedX = player.x; savedY = player.y; player.x += NET.errX; player.y += NET.errY; }
+    if (player && player.alive) {
+      savedX = player.x; savedY = player.y;
+      // your moves happen in 60 steps a second but screens draw at their own speed: draw the bit in between, or you move in little jerks
+      const back = 1 - clamp(NET.acc / STEP, 0, 1), bx = NET.stepX - player.x, by = NET.stepY - player.y;
+      if (bx * bx + by * by < 3600) { player.x += bx * back; player.y += by * back; }
+      player.x += NET.errX; player.y += NET.errY;
+    }
   }
   updateCamera(dt);
   // aim follows the mouse every frame, not just every tick

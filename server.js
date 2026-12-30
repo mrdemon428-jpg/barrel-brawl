@@ -642,6 +642,7 @@ server.on('upgrade', (req, socket) => {
 const rooms = [];
 const clients = new Set();
 let roomSeq = 0;
+const r1 = v => Math.round(v * 10) / 10;
 class Room {
   constructor(opts){
     this.id = ++roomSeq;
@@ -724,9 +725,15 @@ class Room {
       if (c.room !== this || !c.tank || !c.tank.alive) continue;
       const q = c.inputQ;
       trimInputs(c);   // hopelessly behind (connection froze): skip ahead (upgrades still happen)
-      // how many of this player's inputs to play this tick: normally 1, 2 to catch up after a burst, 0 if none arrived yet
+      // how many of this player's inputs to play this tick: normally 1, 0 if none arrived yet. Uneven connections make them
+      // arrive in clumps: playing 2 at once whenever a few piled up made that player stop and dash on everyone's screen. So a
+      // small pile is kept as a cushion, and only what was never needed for half a second is caught up (or a really big pile).
       let n = 0; for (const x of q) if (!x.act) n++;
-      c.tank.inputSteps = n > 3 ? 2 : n ? 1 : 0;
+      c.qLow = Math.min(c.qLow ?? n, n);
+      if (this.tick % 30 === 0) { c.catchUp = Math.max(0, c.qLow - 1); c.qLow = n; }
+      const two = n > 7 || (c.catchUp > 0 && n > 1);
+      if (two && c.catchUp > 0) c.catchUp--;
+      c.tank.inputSteps = two ? 2 : n ? 1 : 0;
     }
   }
   onDeath(v, k, killer, gems){
@@ -804,7 +811,7 @@ class Room {
         if (!t.alive || !inV(t.x, t.y, t.r * 4 + (t.beams ? Math.max(...t.beams.map(b => b[1])) : 0))) continue;   // a beam can reach into view from outside it
         let kick = 0; for (let i = 0; i < t.kick.length && i < 30; i++) if (t.kick[i] > 0.8) kick |= 1 << i;
         const flags = (t.shield > 0 ? 1 : 0) | (t.afterburn && w.gameTime <= t.afterburn.until ? 2 : 0);
-        T.push([t.uid, Math.round(t.x), Math.round(t.y), Math.round(t.angle * 1000) / 1000, Math.round(t.r * 10) / 10, Math.round(t.hp / t.maxHp * 1000), t.cls, flags, kick]);
+        T.push([t.uid, r1(t.x), r1(t.y), Math.round(t.angle * 1000) / 1000, Math.round(t.r * 10) / 10, Math.round(t.hp / t.maxHp * 1000), t.cls, flags, kick]);
         if (t.beams && t !== me) T[T.length - 1].push(t.beams.map(b => b.length > 5 ? [b[0], Math.round(b[1]), Math.round(b[2] * 10) / 10, b[3], Math.round(b[4] * 100) / 100, Math.round(b[5]), Math.round(b[6]), Math.round(b[7] * 1000) / 1000] : [b[0], 0, Math.round(b[2] * 10) / 10, 0, Math.round(b[4] * 100) / 100]));
       }
       for (const s of w.shapes) {
@@ -813,8 +820,10 @@ class Room {
       }
       for (const p of w.projs) {
         if (!inV(p.x, p.y, p.r)) continue;
-        if (p.type === 'bullet') P.push([p.uid, 0, Math.round(p.x), Math.round(p.y), Math.round(p.r * 10) / 10, p.team, Math.round((p.life - p.age) * 100) / 100, p.team === (me && me.uid) ? p.shot || 0 : 0]);
-        else P.push([p.uid, 1, Math.round(p.x), Math.round(p.y), Math.round(p.r * 10) / 10, p.team, Math.round((p.life - p.age) * 100) / 100, Math.round(p.rot * 100) / 100]);
+        // your own shots also say which shot it is and how fast it flies, so your screen can match them up exactly
+        const mine = !!me && p.team === me.uid, bul = p.type === 'bullet', row = [p.uid, bul ? 0 : 1, r1(p.x), r1(p.y), r1(p.r), p.team, Math.round((p.life - p.age) * 100) / 100, bul ? (mine ? p.shot || 0 : 0) : Math.round(p.rot * 100) / 100];
+        if (mine) { if (bul) row.push(r1(p.vx), r1(p.vy)); else row.push(p.no || 0); }
+        P.push(row);
       }
       for (const f of w.flames) {
         if (!inV(f.x, f.y, f.r)) continue;
@@ -822,7 +831,7 @@ class Room {
       }
       const msg = {t:'s', st:Math.round(w.gameTime * 1000) / 1000, T, S, P, F, L:board, cx:Math.round(cx), cy:Math.round(cy)};
       if (me) msg.me = {u:me.uid, sc:Math.floor(me.score), st:me.stats, sp:me.spent, cls:me.cls, k:me.kills, cb:Math.max(0, Math.round((me.combatUntil - w.gameTime) * 10) / 10),
-        x:Math.round(me.x * 10) / 10, y:Math.round(me.y * 10) / 10, vx:Math.round(me.vx * 10) / 10, vy:Math.round(me.vy * 10) / 10, ack:c.ack, born:Math.round(me.born * 10) / 10, sh:me.shots || 0, ai:c.actId || 0};
+        x:Math.round(me.x * 10) / 10, y:Math.round(me.y * 10) / 10, vx:Math.round(me.vx * 10) / 10, vy:Math.round(me.vy * 10) / 10, ack:c.ack, born:Math.round(me.born * 10) / 10, sh:me.shots || 0, mn:me.mineNo || 0, ai:c.actId || 0};
       if (me && me.eMax !== undefined) { msg.me.en = Math.round(me.energy * 10) / 10; msg.me.em = me.eMax; }   // flame energy
       if (c.v2) {
         if (c.boardKey === boardKey && ++c.boardN < 10) delete msg.L; else { c.boardKey = boardKey; c.boardN = 0; }
