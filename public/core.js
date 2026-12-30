@@ -114,7 +114,10 @@ function pointsAt(l, cap){
 const STAT_CAP_MAX = 30;
 const STAT_CAP_COST = [49, 99, 299, 799, 1999, 4999, 9999, 24999, 49999, 99999];
 const capCost = cur => { const i = cur - MAXSTAT; if (i < 0) return 0; return i < STAT_CAP_COST.length ? STAT_CAP_COST[i] : STAT_CAP_COST[STAT_CAP_COST.length - 1] * Math.pow(2, i - STAT_CAP_COST.length + 1); };
-const capOf = (t, k) => t.fixed && t.fixed[k] !== undefined ? t.fixed[k] : Math.max(MAXSTAT, Math.min(STAT_CAP_MAX, Math.floor((t.caps && +t.caps[k]) || MAXSTAT)));
+// extra stat points the admin gave themselves (t.xtra): every stat's cap grows just enough to have room for them
+const XTRA_MAX = 8 * STAT_CAP_MAX - MAX_POINTS - BONUS_POINT_LVLS.length;
+const xtraCap = t => t.xtra > 0 ? Math.min(STAT_CAP_MAX, Math.ceil((MAX_POINTS + BONUS_POINT_LVLS.length + t.xtra) / 8)) : 0;
+const capOf = (t, k) => t.fixed && t.fixed[k] !== undefined ? t.fixed[k] : Math.max(MAXSTAT, xtraCap(t), Math.min(STAT_CAP_MAX, Math.floor((t.caps && +t.caps[k]) || MAXSTAT)));
 const capSum = t => { let n = 0; for (const s of STATS) n += capOf(t, s.key); return n; };
 // zoom: scroll to zoom in / out; tanks with a wider view (snipers) can zoom out much further
 const ZOOM_IN_MAX = 0.6;
@@ -684,7 +687,12 @@ function refreshTank(t){
   const mh = (50 + 2 * (E - 1) + RULES.sHp * t.stats.hp * statMulOf(t).hp) * (c.hpMul || 1) * (bm ? bm.hp : 1);
   if (mh !== t.maxHp) { t.hp = t.hp / t.maxHp * mh; t.maxHp = mh; }
 }
-const freePoints = t => pointsAt(t.level, capSum(t)) - t.spent;
+const freePoints = t => Math.min(pointsAt(t.level, capSum(t)) + (t.xtra || 0), capSum(t)) - t.spent;
+// change the extra points mid-game; if what is already spent no longer fits, all points come back to be spent again
+function setXtra(t, n){
+  t.xtra = n;
+  if (freePoints(t) < 0 || STATS.some(s => t.stats[s.key] > capOf(t, s.key))) { for (const s of STATS) if (!(t.fixed && t.fixed[s.key] !== undefined)) t.stats[s.key] = 0; t.spent = 0; refreshTank(t); }
+}
 // per-tank stat scaling (1 = normal); built-in tanks have none unless edited in Tank Lab
 const NO_STATMUL = {regen:1, hp:1, body:1, range:1, pen:1, dmg:1, rate:1, spd:1};
 const statMulOf = t => (CLASSES[t.cls] && CLASSES[t.cls].statMul) || NO_STATMUL;
@@ -1436,7 +1444,7 @@ function makeHunter(cls, src, opts){
   opts = opts || {};
   const t = newTank(String(CLASSES[cls].name || 'Bot').slice(0, 14) + ' bot', true, COL.enemy);
   setClass(t, cls);
-  t.score = src.score; t.caps = src.caps || null;
+  t.score = src.score; t.caps = src.caps || null; t.xtra = src.xtra || 0;
   t.stats = Object.assign({}, src.stats); t.spent = src.spent;
   refreshTank(t); t.hp = t.maxHp;
   const a = Math.random() * TAU, d = opts.dist || rnd(1000, 1300);
@@ -2165,7 +2173,7 @@ function coreApi(){
     HOOKS, RULES, CLASSES, STATS, SKINS, SKIN_BY_ID, CRATES, RARITY, MAXSTAT, MAX_PLAYERS, ADMIN_KEY, WORLD, SHAPE,
     get tanks(){ return tanks; }, get shapes(){ return shapes; }, get projs(){ return projs; }, get flames(){ return flames; },
     get gameTime(){ return gameTime; }, get humanSlots(){ return humanSlots; }, set humanSlots(v){ humanSlots = v; }, get noBots(){ return noBots; }, set noBots(v){ noBots = !!v; }, keptLevel,
-    update, moveStep, initWorld, resetWorld, newTank, placeTank, setClass, refreshTank, addStat, freePoints, availableUpgrades, canUseClass,
+    update, moveStep, initWorld, resetWorld, newTank, placeTank, setClass, refreshTank, addStat, freePoints, setXtra, XTRA_MAX, availableUpgrades, canUseClass,
     lvlScore, levelFor, viewRange, applyRules, cleanRules, setCustom, cleanCustom, publicCustom, rollCrate, pointsAt, effLvl,
     BOSSES, makeBoss, makeHunter, sourceName, compileFood, capCost, capOf, maxZoomOut, STAT_CAP_MAX, ZOOM_IN_MAX, setPlaza, get plaza(){ return PLAZA; }, botQueueLen:() => botQueue.length, PLAZA_HALF, CX, CY, setMaze, setMazeHumans, get maze(){ return MAZE; }, baseAt, baseRect, MAZE_TEAM, TEAM_COL, TEAM_NAME, looksSniper, inWall,
     skinValue, tankValue, isBox, boxItems, canTradeSkin, STALLS, BOOTH, boothSlot, cleanBooth, boothBlocked, get CUSTOM(){ return CUSTOM; }, hasFlame, energyMax, flameEnergy, PARENT, raygunEntry, castBeam, SOLIDS, inSolid,

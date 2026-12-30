@@ -762,6 +762,8 @@
 <div id="admPanel" class="admPanel hidden">
   <div id="admHead" class="admHead"><span>🛠️ Admin gifts</span><button id="admClose" type="button">✕</button></div>
   <div class="admBody">
+    <label>⬆ My extra stat points: <span id="admXtraNow">0</span></label>
+    <div class="admRow"><input id="admXtraN" type="number" min="0" step="1" placeholder="0"><button id="admXtraSet" type="button">Set</button><button id="admXtra5" type="button">+5</button><button id="admXtra25" type="button">+25</button><button id="admXtra0" type="button">Off</button></div>
     <label>Send to</label>
     <div class="admRow"><input id="admTo" type="text" placeholder="username" autocomplete="off" spellcheck="false"><button id="admMe" type="button">Me</button><button id="admAll" type="button">@everyone</button></div>
     <div class="admNums">
@@ -2543,7 +2545,8 @@ function onNet(m){
       if (!m.a && !ACCT) break;
       ACCT = m.a || Object.assign({}, ACCT, m.d); gemBalance = ACCT.gems;
       renderTankShop(); renderTrade(); renderInventory(); renderCaps(); renderPlazaPop(); renderQuests();
-      if (player) player.caps = ACCT.statCaps;
+      if (player) { player.caps = ACCT.statCaps; if (localMode) setXtra(player, ACCT.xtra || 0); else player.xtra = ACCT.xtra || 0; }
+      admXtra();
       if (!menuEl.classList.contains('hidden')) showMenu();
       if (!shopEl.classList.contains('hidden')) { refreshGems(); if (shopTab === 'skins' && !opening) renderSkins(); }
       break;
@@ -2631,7 +2634,7 @@ function onNet(m){
       }
       break;
     }
-    case 'giftRes': admSay(m.msg, m.ok); if (m.ok) admClear(); break;
+    case 'giftRes': admSay(m.msg, m.ok); if (m.ok && !m.keep) admClear(); break;
     case 'backup': downloadBackup(m.data); break;
     case 'restored': { const f = $('fileMsg'); if (f) { f.textContent = 'Backup loaded on the server. It is live now.'; f.className = 'status ok'; } break; }
   }
@@ -2697,7 +2700,7 @@ function applyMe(m){
     const skin = currentSkin();
     player = newTank(playerName, false, skin.base);
     player.uid = me.u; player.skin = skin;
-    if (NET.team && MAZE) { player.color = TEAM_COL[NET.team]; player.skin = null; player.mteam = NET.team; } player.acctKey = account ? account.key : null; player.caps = ACCT ? ACCT.statCaps : null; player.shield = 0; player.hpFrac = 1;
+    if (NET.team && MAZE) { player.color = TEAM_COL[NET.team]; player.skin = null; player.mteam = NET.team; } player.acctKey = account ? account.key : null; player.caps = ACCT ? ACCT.statCaps : null; player.xtra = ACCT ? ACCT.xtra || 0 : 0; player.shield = 0; player.hpFrac = 1;
     player.x = me.x; player.y = me.y; player.vx = me.vx; player.vy = me.vy;
     NET.pending = []; NET.errX = NET.errY = 0; NET.acts = [];
     cam.x = me.x; cam.y = me.y;
@@ -3233,7 +3236,7 @@ function spawnPlayer(){
   const skin = currentSkin();
   player = newTank(playerName, false, skin.base);
   player.skin = skin;
-  player.acctKey = account ? account.key : null; player.caps = ACCT ? ACCT.statCaps : null;
+  player.acctKey = account ? account.key : null; player.caps = ACCT ? ACCT.statCaps : null; player.xtra = ACCT ? ACCT.xtra || 0 : 0;
   player.score = Math.max(keep, lvlScore(clamp(Math.round(RULES.startLevel), 1, MAXLVL)));
   if (testDrive && CLASSES.__test) {
     player.score = Math.max(player.score, lvlScore(CLASSES.__test.tier));
@@ -4313,7 +4316,7 @@ function admFill(){
   if (keepS) ss.value = keepS;
 }
 function admClear(){ for (const id of ['admCoins', 'admGems', 'admExp']) $(id).value = ''; ADM.tanks = []; ADM.skins = []; admRefresh(); }
-function openAdm(){ if (!isAdmin()) return; admFill(); admRefresh(); $('admPanel').classList.remove('hidden'); }
+function openAdm(){ if (!isAdmin()) return; admFill(); admRefresh(); admXtra(); $('admPanel').classList.remove('hidden'); }
 function closeAdm(){ $('admPanel').classList.add('hidden'); if (document.activeElement && $('admPanel').contains(document.activeElement)) document.activeElement.blur(); }
 async function admSend(){
   if (!isAdmin()) return;
@@ -4339,6 +4342,16 @@ function onGift(m){
 $('giftToast').addEventListener('click', () => $('giftToast').classList.add('hidden'));
 $('admBtn').addEventListener('click', () => { if ($('admPanel').classList.contains('hidden')) openAdm(); else closeAdm(); });
 $('admClose').addEventListener('click', closeAdm);
+// extra stat points for yourself: only you get them, and they stay on until you press Off
+function admXtra(){ $('admXtraNow').textContent = (ACCT && ACCT.xtra) ? '+' + ACCT.xtra : 'off'; }
+function setMyXtra(n){
+  if (!isAdmin()) return;
+  if (!NET.open) return admSay('Not connected to the server right now.', false);
+  send({t:'xtra', n:clamp(Math.floor(+n) || 0, 0, XTRA_MAX)}); $('admXtraN').value = '';
+}
+$('admXtraSet').addEventListener('click', () => { if ($('admXtraN').value === '') admSay('Type how many extra points you want.', false); else setMyXtra($('admXtraN').value); });
+for (const [id, n] of [['admXtra5', 5], ['admXtra25', 25]]) $(id).addEventListener('click', () => setMyXtra(((ACCT && ACCT.xtra) || 0) + n));
+$('admXtra0').addEventListener('click', () => setMyXtra(0));
 $('admMe').addEventListener('click', () => { if (account) $('admTo').value = account.name; admRefresh(); });
 $('admAll').addEventListener('click', () => { $('admTo').value = admIsAll() ? '' : '@everyone'; admRefresh(); });
 $('admTo').addEventListener('input', admRefresh);
@@ -4348,7 +4361,7 @@ $('admSend').addEventListener('click', admSend);
 for (const [label, id, n] of [['+1k coins', 'admCoins', 1000], ['+10k coins', 'admCoins', 10000], ['+100 gems', 'admGems', 100], ['+1k gems', 'admGems', 1000], ['+10k EXP', 'admExp', 10000], ['+1M EXP', 'admExp', 1000000]])
   $('admQuick').append(el('button', {type:'button', onclick:() => { $(id).value = (Math.floor(+$(id).value || 0) + n); }}, label));
 // typing in the panel must not drive your tank, and the panel can be dragged by its title bar
-for (const ev of ['keydown', 'keyup']) $('admPanel').addEventListener(ev, e => { if (ev === 'keydown' && e.code === 'Escape') closeAdm(); if (ev === 'keydown' && e.key === 'Enter' && e.target.tagName === 'INPUT') admSend(); e.stopPropagation(); });
+for (const ev of ['keydown', 'keyup']) $('admPanel').addEventListener(ev, e => { if (ev === 'keydown' && e.code === 'Escape') closeAdm(); if (ev === 'keydown' && e.key === 'Enter' && e.target.tagName === 'INPUT') { if (e.target.id === 'admXtraN') $('admXtraSet').click(); else admSend(); } e.stopPropagation(); });
 for (const ev of ['mousedown', 'pointerdown', 'wheel', 'contextmenu']) $('admPanel').addEventListener(ev, e => e.stopPropagation());
 (() => {
   const P = $('admPanel'), H = $('admHead');

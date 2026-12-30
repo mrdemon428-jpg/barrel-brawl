@@ -460,6 +460,7 @@ function fixAccount(a){
   const caps = {};
   for (const st of REF.STATS) { const v = Math.floor(+(a.statCaps && a.statCaps[st.key]) || 0); if (v > REF.MAXSTAT) caps[st.key] = Math.min(REF.STAT_CAP_MAX, v); }
   a.statCaps = caps;
+  a.xtra = Math.max(0, Math.min(REF.XTRA_MAX, Math.floor(+a.xtra) || 0));   // extra stat points (admin only)
   // things lying on the ground in the Plaza right now, so a crash or restart can never eat them
   a.onSale = Array.isArray(a.onSale) ? a.onSale.filter(x => x && (x.k === 's' || x.k === 't') && typeof x.id === 'string').slice(0, 20) : [];
   a.tanks = Array.isArray(a.tanks) ? a.tanks.filter(k => typeof k === 'string' && /^[a-z0-9_]{1,44}$/i.test(k)).slice(0, 2000) : [];   // duplicates allowed (double ups)
@@ -478,7 +479,7 @@ async function prepareAccounts(){
     markAcct(ADMIN_KEY, true);
   }
 }
-const publicAcct = a => ({name:a.name, gems:a.gems, coins:a.coins === undefined ? null : a.coins, statCaps:a.statCaps || {}, skins:a.skins, skin:a.skin, booth:a.booth || null, tanks:a.tanks || [], best:a.best, games:a.games, kills:a.kills,
+const publicAcct = a => ({name:a.name, gems:a.gems, coins:a.coins === undefined ? null : a.coins, statCaps:a.statCaps || {}, xtra:a.xtra || 0, skins:a.skins, skin:a.skin, booth:a.booth || null, tanks:a.tanks || [], best:a.best, games:a.games, kills:a.kills,
   run:a.run ? {score:a.run.score, kills:a.run.kills || 0} : null, qp:a.qp || {}, qdone:a.qdone || {}});
 const fails = {};   // name -> {n, until}
 
@@ -954,7 +955,7 @@ function spawn(c, fresh, roomId, maze, pickTeam){
   const run = !fresh && a.run ? a.run : null;
   const skin = REF.SKIN_BY_ID[a.skin] || REF.SKIN_BY_ID.sky;
   const t = w.newTank(a.name, false, skin.base);
-  t.skinId = skin.id; t.acctKey = c.acct; t.client = c; t.owned = a.tanks; t.caps = a.statCaps;
+  t.skinId = skin.id; t.acctKey = c.acct; t.client = c; t.owned = a.tanks; t.caps = a.statCaps; t.xtra = c.admin ? a.xtra || 0 : 0;
   // load this player's next input (called by the game once per input step)
   t.nextInput = () => { const inp = nextIn(c); if (!inp) return; t.input.x = inp[1]; t.input.y = inp[2]; t.angle = inp[3]; t.firing = !!inp[4]; c.ack = inp[0]; };
   t.score = w.lvlScore(Math.max(1, Math.min(60, Math.round(w.RULES.startLevel))));
@@ -1419,7 +1420,7 @@ function spawnPlaza(c){
   if (first) a.coins = db.rules.startCoins;
   const skin = REF.SKIN_BY_ID[a.skin] || REF.SKIN_BY_ID.sky;
   const t = w.newTank(a.name, false, skin.base);
-  t.skinId = skin.id; t.acctKey = c.acct; t.client = c; t.owned = a.tanks; t.caps = a.statCaps; t.shield = 0;
+  t.skinId = skin.id; t.acctKey = c.acct; t.client = c; t.owned = a.tanks; t.caps = a.statCaps; t.xtra = c.admin ? a.xtra || 0 : 0; t.shield = 0;
   t.nextInput = () => { const inp = nextIn(c); if (!inp) return; t.input.x = inp[1]; t.input.y = inp[2]; t.angle = inp[3]; t.firing = false; c.ack = inp[0]; };
   w.setPlaza(true); w.placeTank(t); w.refreshTank(t); t.hp = t.maxHp;
   if (a.booth && a.booth.on) { const ho = {x:t.x, y:t.y}; if (!putBooth(room, c.acct, a, a.booth.x, a.booth.y) || autoBooth(room, c.acct, a, {x:a.booth.x, y:a.booth.y})) { const b = room.booths.get(c.acct); t.x = b.x; t.y = b.y; } else { t.x = ho.x; t.y = ho.y; } }   // your booth is back where you left it
@@ -1790,6 +1791,15 @@ function handle(c, m){
     }
     case 'chat':
       return chatSay(c, a, m);
+    case 'xtra': {   // admin: extra stat points for yourself, kept until you change them
+      if (!c.admin || !db.accounts[c.acct]) return;
+      const a = db.accounts[c.acct], n = Math.max(0, Math.min(REF.XTRA_MAX, Math.floor(+m.n) || 0));
+      a.xtra = n; markAcct(c.acct, true);
+      if (c.tank && c.tank.alive) c.room.w.setXtra(c.tank, n);
+      c.sendAcct();
+      c.send({t:'giftRes', ok:true, keep:true, msg:n ? `You now have +${n} extra stat points, in every life until you change it.` : 'Extra stat points are off.'});
+      break;
+    }
     case 'chatMute': {   // admin: this player can't chat for a while (0 = they can again)
       if (!c.admin) return;
       const key = lc(String(m.key || '')), o = db.accounts[key], min = Math.floor(num(m.min, 0, 525600));
