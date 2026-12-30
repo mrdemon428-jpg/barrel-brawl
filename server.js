@@ -47,6 +47,7 @@ const makeWorld = () => new Function(CORE_SRC + '\n;return coreApi();')();
 const REF = makeWorld();           // used for data checks (skins, crates, rules)
 const {Brain, Crew} = require('./traders.js');   // the trader bots in the Trading Plaza
 const CHAT = require('./chat.js');   // cleans chat messages
+const PAY = require('./pay.js');           // real money shop (Stripe)
 const SITE = require('./public/site.js');   // website content: pages, news, banner (edited in Tank Developer -> Website)
 const ADMIN_KEY = REF.ADMIN_KEY;
 
@@ -460,6 +461,8 @@ function fixAccount(a){
   const caps = {};
   for (const st of REF.STATS) { const v = Math.floor(+(a.statCaps && a.statCaps[st.key]) || 0); if (v > REF.MAXSTAT) caps[st.key] = Math.min(REF.STAT_CAP_MAX, v); }
   a.statCaps = caps;
+  a.orders = Array.isArray(a.orders) ? a.orders.filter(o => o && typeof o.id === 'string').slice(-10) : [];   // real money orders waiting for Stripe
+  a.bought = Array.isArray(a.bought) ? a.bought.slice(-200) : [];                                             // and the paid ones
   a.xtra = Math.max(0, Math.min(REF.XTRA_MAX, Math.floor(+a.xtra) || 0));   // extra stat points (admin only)
   // things lying on the ground in the Plaza right now, so a crash or restart can never eat them
   a.onSale = Array.isArray(a.onSale) ? a.onSale.filter(x => x && (x.k === 's' || x.k === 't') && typeof x.id === 'string').slice(0, 20) : [];
@@ -607,6 +610,7 @@ const server = http.createServer((req, res) => {
   if (url === '/wake') { const id = new URLSearchParams(String(req.url).split('?')[1] || '').get('id') || ''; wakeServer(id).catch(() => 'waking').then(st => { res.writeHead(200, {'Content-Type':'text/plain', 'Cache-Control':'no-store'}); res.end(st); }); return; }
   if (url === '/gift-poke') { res.writeHead(204, {'Access-Control-Allow-Origin':'*'}); res.end(); if (req.method === 'POST') onGiftPoke(); return; }
   if (url === '/build') { res.writeHead(200, {'Content-Type':'text/plain', 'Access-Control-Allow-Origin':'*', 'Cache-Control':'no-store'}); res.end(BUILD); return; }
+  if (url === '/paid') { sendPage(req, res, 200, 'text/html; charset=utf-8', PAY.page(/[?&]no=1/.test(req.url))); return; }
   if (url === '/ping') { res.writeHead(200, {'Content-Type':'text/plain', 'Access-Control-Allow-Origin':'*', 'Cache-Control':'no-store'}); res.end('pong'); return; }
   if (url === '/servers') {
     serverList().then(list => { res.writeHead(200, {'Content-Type':'application/json', 'Access-Control-Allow-Origin':'*', 'Cache-Control':'no-store'}); res.end(JSON.stringify({here:SERVER.id, servers:list.map(x => Object.assign({}, x, {online:undefined, arenas:(x.arenas || []).map(a => Object.assign({}, a, {owner:undefined}))}))})); },
@@ -628,7 +632,8 @@ server.on('upgrade', (req, socket) => {
   const ext = String(req.headers['sec-websocket-extensions'] || ''), deflate = /permessage-deflate/.test(ext) && !/server_max_window_bits=/.test(ext);
   const accept = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
   socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + accept + '\r\n' + (deflate ? 'Sec-WebSocket-Extensions: permessage-deflate; server_no_context_takeover; client_no_context_takeover\r\n' : '') + '\r\n');
-  onConnect(new Sock(socket, deflate));
+  const sock = new Sock(socket, deflate); sock.base = siteBase(req);
+  onConnect(sock);
 });
 
 // ======================================================================
@@ -1058,11 +1063,12 @@ async function loginAs(c, key, token){
   if (c.admin && !a.skins.includes('admin')) { a.skins.push('admin'); markAcct(key, true); }   // the Admin skin is yours, always
   recoverOnSale(key);
   heartbeatSoon();
-  c.send({t:'auth', ok:true, token, key, name:a.name, admin:c.admin, acct:publicAcct(a), server:SERVER.id});
+  c.send({t:'auth', ok:true, token, key, name:a.name, admin:c.admin, shop:PAY.MODE, acct:publicAcct(a), server:SERVER.id});
   c.send({t:'rap', data:rapTable()});
   if (c.admin) c.send({t:'custom', full:true, data:db.custom});
   c.onlineAt = now();   // @everyone gifts sent before this are not for them
   checkGifts(c);
+  checkOrders(c, true);
 }
 async function handleAuth(c, m){
   if (c.authBusy) return;
@@ -1792,6 +1798,11 @@ function handle(c, m){
     }
     case 'chat':
       return chatSay(c, a, m);
+    case 'buyPack':
+      buyPack(c, a, m); return;
+    case 'payCheck':
+      if (now() - (c.payAt || 0) > 2500) { c.payAt = now(); checkOrders(c, true); }
+      return;
     case 'xtra': {   // admin: extra stat points for yourself, kept until you change them
       if (!c.admin || !db.accounts[c.acct]) return;
       const a = db.accounts[c.acct], n = Math.max(0, Math.min(REF.XTRA_MAX, Math.floor(+m.n) || 0));
@@ -1991,6 +2002,56 @@ function pokeServers(){
     for (const s of list) if (!s.here && s.awake && s.url) fetch(s.url + '/gift-poke', {method:'POST', signal:AbortSignal.timeout(8000)}).catch(() => {});
   }).catch(() => {});
 }
+// ---- real money shop (see pay.js)
+async function buyPack(c, a, m){
+  const key = c.acct, pack = REF.PACKS.find(p => p.id === m.id), no = msg => c.send({t:'pay', id:m.id, msg});
+  if (!pack) return;
+  if (PAY.MODE === 'off') return no('The shop is not open yet.');
+  if (PAY.MODE === 'test' && !c.admin) return no('The shop is not open yet.');
+  if (!db.rules.shop) return no('The shop is closed right now.');
+  const old = a.orders.find(o => o.pack === pack.id && o.cents === pack.cents && o.url && now() - o.at < 20 * 60000);
+  if (old) return c.send({t:'pay', id:pack.id, url:old.url});   // the page they already opened for this pack
+  if (c.payBusy || now() - (c.payNew || 0) < 1500) return no('One moment, then try again.');
+  if (a.orders.length >= 8) return no('You have a lot of unfinished payments. Try again in half an hour.');
+  c.payBusy = true; c.payNew = now();
+  try {
+    const s = await PAY.checkout(pack, key, a.name, c.sock.base, crypto.randomUUID());
+    if (c.acct !== key || db.accounts[key] !== a) return;   // they left: nobody ever sees this payment page
+    if (!s.id || !/^https?:\/\//.test(s.url)) throw new Error('no payment page');
+    a.orders.push({id:s.id, pack:pack.id, cents:pack.cents, at:now(), url:s.url});
+    markAcct(key, true); await flushKv();                   // remember the order before they can pay
+    c.send({t:'pay', id:pack.id, url:s.url});
+  } catch (e) { console.error('Shop: could not open a payment page:', e.message); no('The payment page could not be opened. You were not charged. Try again in a minute.'); }
+  finally { c.payBusy = false; }
+}
+// ask Stripe about this player's open orders and hand over the paid ones (each exactly once)
+async function checkOrders(c, all){
+  const key = c.acct, a = db.accounts[key];
+  if (!a || !a.orders.length || c.ordBusy || PAY.MODE === 'off') return;
+  c.ordBusy = true;
+  try {
+    for (const o of a.orders.slice()) {
+      const t = now();
+      if (!all && t < (o.next || 0)) continue;
+      const wait = t - o.at < 12 * 60000 ? 4000 : 60000;
+      let st = 'wait';
+      try { st = await PAY.status(o, key); } catch (e) { if (t - (c.payErr || 0) > 60000) { c.payErr = t; console.error('Shop: could not check an order:', e.message); } }
+      if (c.acct !== key || db.accounts[key] !== a) return;   // moved to another server: that one hands it over
+      const i = a.orders.indexOf(o); if (i < 0) continue;
+      if (st === 'wait') { Object.defineProperty(o, 'next', {value:now() + wait, writable:true, configurable:true, enumerable:false}); continue; }
+      a.orders.splice(i, 1);
+      const pack = REF.PACKS.find(p => p.id === o.pack);
+      if (st === 'paid' && pack && !a.bought.some(b => b.id === o.id)) {
+        a.bought.push({id:o.id, pack:o.pack, cents:o.cents, at:now()}); if (a.bought.length > 200) a.bought.shift();
+        applyGift(key, {coins:pack.coins || 0, gems:0, exp:pack.exp || 0, skins:[], tanks:[]}, '✅ Thank you for your purchase!');
+        c.send({t:'paid', id:o.pack});
+        console.log(`Shop: @${a.name} bought ${pack.name} for $${(o.cents / 100).toFixed(2)}${PAY.MODE === 'test' ? ' (TEST, no real money)' : ''} · ${o.id}`);
+      }
+      markAcct(key, true);
+    }
+  } finally { c.ordBusy = false; }
+}
+setInterval(() => { for (const c of clients) if (c.acct) checkOrders(c); }, 1000);
 async function adminGift(c, m){
   const reply = (ok, msg) => c.send({t:'giftRes', ok, msg});
   const g = cleanGift(m);

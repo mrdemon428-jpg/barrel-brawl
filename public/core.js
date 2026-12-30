@@ -59,6 +59,7 @@ const RULE_DEFS = [
   {key:'gemMul',      label:'Gems per kill multiplier',       min:0,    max:5,   step:0.25, def:1},
   {key:'alpha',       label:'Alpha Pentagon spawns',          type:'bool', def:true},
   {key:'chat',        label:'Server chat (players can talk to each other)', type:'bool', def:true},
+  {key:'shop',        label:'Real money shop (EXP and coins) · only opens once Stripe is set up', type:'bool', def:true},
   {key:'holiday',     label:'Christmas & New Year maps (snow, trees, presents, lights) · off = the normal maps', type:'bool', def:true},
   {sec:'BOSSES (made in the Bosses tab)'},
   {key:'maxBosses',   label:'Max bosses alive at once (each arena)', min:0, max:5, step:1, def:1},
@@ -114,6 +115,13 @@ function pointsAt(l, cap){
 const STAT_CAP_MAX = 30;
 const STAT_CAP_COST = [49, 99, 299, 799, 1999, 4999, 9999, 24999, 49999, 99999];
 const capCost = cur => { const i = cur - MAXSTAT; if (i < 0) return 0; return i < STAT_CAP_COST.length ? STAT_CAP_COST[i] : STAT_CAP_COST[STAT_CAP_COST.length - 1] * Math.pow(2, i - STAT_CAP_COST.length + 1); };
+// real money packs (US dollars, in cents). Stripe refuses card payments under $0.50
+const PACKS = [
+  {id:'x10k', exp:10000, cents:50, name:'10,000 EXP', tag:'10K'}, {id:'x100k', exp:100000, cents:299, name:'100,000 EXP', tag:'100K'},
+  {id:'x1m', exp:1000000, cents:599, name:'1,000,000 EXP', tag:'1M'}, {id:'x5m', exp:5000000, cents:999, name:'5,000,000 EXP', tag:'5M'},
+  {id:'c100', coins:100, cents:99, name:'100 coins'}, {id:'c500', coins:500, cents:449, name:'500 coins'},
+  {id:'c1500', coins:1500, cents:999, name:'1,500 coins'}, {id:'c5000', coins:5000, cents:2799, name:'5,000 coins'},
+];
 // extra stat points the admin gave themselves (t.xtra): every stat's cap grows just enough to have room for them
 const XTRA_MAX = 8 * STAT_CAP_MAX - MAX_POINTS - BONUS_POINT_LVLS.length;
 const xtraCap = t => t.xtra > 0 ? Math.min(STAT_CAP_MAX, Math.ceil((MAX_POINTS + BONUS_POINT_LVLS.length + t.xtra) / 8)) : 0;
@@ -2173,7 +2181,7 @@ function coreApi(){
     HOOKS, RULES, CLASSES, STATS, SKINS, SKIN_BY_ID, CRATES, RARITY, MAXSTAT, MAX_PLAYERS, ADMIN_KEY, WORLD, SHAPE,
     get tanks(){ return tanks; }, get shapes(){ return shapes; }, get projs(){ return projs; }, get flames(){ return flames; },
     get gameTime(){ return gameTime; }, get humanSlots(){ return humanSlots; }, set humanSlots(v){ humanSlots = v; }, get noBots(){ return noBots; }, set noBots(v){ noBots = !!v; }, keptLevel,
-    update, moveStep, initWorld, resetWorld, newTank, placeTank, setClass, refreshTank, addStat, freePoints, setXtra, XTRA_MAX, availableUpgrades, canUseClass,
+    update, moveStep, initWorld, resetWorld, newTank, placeTank, setClass, refreshTank, addStat, freePoints, setXtra, XTRA_MAX, PACKS, availableUpgrades, canUseClass,
     lvlScore, levelFor, viewRange, applyRules, cleanRules, setCustom, cleanCustom, publicCustom, rollCrate, pointsAt, effLvl,
     BOSSES, makeBoss, makeHunter, sourceName, compileFood, capCost, capOf, maxZoomOut, STAT_CAP_MAX, ZOOM_IN_MAX, setPlaza, get plaza(){ return PLAZA; }, botQueueLen:() => botQueue.length, PLAZA_HALF, CX, CY, setMaze, setMazeHumans, get maze(){ return MAZE; }, baseAt, baseRect, MAZE_TEAM, TEAM_COL, TEAM_NAME, looksSniper, inWall,
     skinValue, tankValue, isBox, boxItems, canTradeSkin, STALLS, BOOTH, boothSlot, cleanBooth, boothBlocked, get CUSTOM(){ return CUSTOM; }, hasFlame, energyMax, flameEnergy, PARENT, raygunEntry, castBeam, SOLIDS, inSolid,

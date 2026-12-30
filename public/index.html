@@ -341,6 +341,17 @@
   .admSend.all{background:#e8555a}
   .admMsg{font-size:13px;font-weight:700;line-height:1.35;text-shadow:none;min-height:1em}
   .admMsg.ok{color:#8ff08a}.admMsg.err{color:#ff9a9a}
+  .buyBox{position:fixed;right:0;bottom:0;z-index:0;width:148px;transform-origin:100% 100%;display:grid;grid-template-columns:1fr 1fr;gap:5px;font-weight:900}
+  .buyBox button{width:auto;margin:0;padding:4px 2px;font-size:15px;line-height:1.1;border-width:3px;border-radius:9px;background:linear-gradient(135deg,#8a5cff,#c04dff)}
+  .buyBox button small{display:block;font-size:11px;color:#ffe08a}
+  .buyBox .bbHead{grid-column:1/3;background:rgba(44,52,64,.88);font-size:13px;padding:3px}.buyBox.shut .bbPack{display:none}
+  .buyBox.touch{right:auto;left:0;bottom:auto;top:0;width:auto;display:block;transform-origin:0 0}.buyBox.touch .bbPack{display:none}.buyBox.touch .bbHead{font-size:15px;padding:7px 8px;background:rgba(138,92,255,.92)}
+  .payBtn{background:linear-gradient(135deg,#f5b342,#ffd84d 55%,#59c96a)}
+  .packs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 4px}
+  .packs button{margin:0;padding:12px 6px;font-size:21px;background:#3a4452}.packs button:hover{background:#4a5566}.packs button b{display:block;font-size:19px;color:#7fe08f}
+  .packs.exp button{background:linear-gradient(135deg,#6b45d6,#9a3fd0)}
+  a.payGo{display:block;margin-top:14px;padding:12px;border:4px solid var(--ol);border-radius:10px;background:#59c96a;color:#fff;font-size:22px;font-weight:900;text-decoration:none;text-shadow:0 2px 0 rgba(0,0,0,.35)}a.payGo:hover{filter:brightness(1.08)}
+  .payFine{font-size:13px;font-weight:700;opacity:.85;line-height:1.4;margin-top:12px;text-shadow:none}
   .chatBox{position:fixed;left:0;top:0;z-index:0;width:330px;transform-origin:0 0;display:flex;flex-direction:column;gap:6px;pointer-events:none;font-weight:800;font-size:15px;line-height:1.3}
   .chatBox.top{flex-direction:column-reverse;justify-content:flex-end}
   .chatLog{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;padding:4px 8px;border-radius:10px;overflow-wrap:anywhere}
@@ -633,6 +644,7 @@
     <button id="shopBtn" class="shopBtn"><span class="shine"></span><span class="gemIco"></span> SKINS SHOP <small>Open crates · unlock skins</small></button>
     <button id="plazaBtn" class="shopBtn plazaBtn"><span class="shine"></span>🏪 TRADING PLAZA <small>No fighting · deal with smart trader bots · buy and sell with coins · up to 100 players</small></button>
     <button id="mazeBtn" class="shopBtn mazeBtn"><span class="shine"></span>🧱 MAZE · 20 v 20 <small>Blue vs Red in a huge maze · bots fill empty seats · your levels come with you</small></button>
+    <button id="payBtn" class="shopBtn payBtn hidden"><span class="shine"></span>💰 BUY COINS <small id="payNote">Coins for the Trading Plaza and stat caps · also EXP</small></button>
     <button id="invBtn" class="shopBtn invBtn"><span class="shine"></span>🎒 INVENTORY <small id="invNote">Your skins, tanks and gems · total value</small></button>
     <button id="tankShopBtn" class="shopBtn tankShopBtn"><span class="shine"></span>🛒 TANK SHOP <small>Buy special tanks with gems · see the tanks you own</small></button>
     <button id="serversBtn" class="srvBtn" type="button">🌍 SERVERS <small id="serverNow">Pick a server close to you for less lag</small></button>
@@ -784,6 +796,19 @@
 </div>
 <div id="giftToast" class="giftToast hidden"></div>
 <div id="teamBox" class="askWrap hidden"><div class="askPanel"><div class="askT">🧱 PICK YOUR TEAM</div><div class="askM">Bots fill the empty seats on both sides.</div><div class="teamPick"><button id="teamBlue" class="tBlue" type="button">BLUE<small id="teamBlueN">…</small></button><button id="teamRed" class="tRed" type="button">RED<small id="teamRedN">…</small></button></div><div class="btns"><button id="teamCancel" class="alt" type="button">CANCEL</button><button id="teamAny" class="alt" type="button">ANY TEAM</button></div></div></div>
+<div id="buyBox" class="buyBox hidden"></div>
+<div id="payPanel" class="overlay hidden">
+  <div class="panel srvPanel">
+    <h2>BUY COINS AND EXP</h2>
+    <div class="gemPill"><span>🪙</span><b id="payCoins">0</b></div>
+    <div id="payState" class="frMsg"></div>
+    <div class="sub">🪙 Coins</div><div id="packCoins" class="packs"></div>
+    <div class="sub">⚡ EXP (level up straight away)</div><div id="packExp" class="packs exp"></div>
+    <div class="srvNote">Prices are in US dollars. You pay by card on Stripe's own page, so the game never sees your card. Coins and EXP only work in this game and can't be turned back into money.</div>
+    <div class="btns"><button id="payClose">BACK</button></div>
+  </div>
+</div>
+<div id="payBox" class="askWrap hidden"><div class="askPanel"><div id="payT" class="askT"></div><div id="payM" class="askM"></div><a id="payGo" class="payGo hidden" target="_blank" rel="noopener"></a><div class="payFine">Not your card? Ask the person who owns it first. Under 18? Ask a parent.</div><div class="btns"><button id="payNo" class="alt" type="button">CANCEL</button></div></div></div>
 <div id="askBox" class="askWrap hidden"><div class="askPanel"><div id="askTitle" class="askT">ARE YOU SURE?</div><div id="askText" class="askM"></div><div class="btns"><button id="askNo" class="alt" type="button">CANCEL</button><button id="askYes" type="button">YES</button></div></div></div>
 <div id="rollBox" class="rollWrap hidden"><button id="rollSkip" class="rollSkip alt" type="button">SKIP ⏩</button><div id="rollTitle" class="rollT"></div><div id="rollSub" class="rollSub"></div><div class="rollWin"><div id="rollStrip" class="rollStrip"></div><div class="rollNeedle"></div></div><div id="rollRes" class="rollRes"></div><div id="rollOdds" class="rollOdds"></div></div>
 <button id="huntBtn" class="huntBtn hidden" type="button">🤖 SPAWN BOT <small>(B)</small></button>
@@ -2270,6 +2295,8 @@ cv.addEventListener('contextmenu', e => e.preventDefault());
 window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.down = false; });
 window.addEventListener('keydown', e => {
   const tag = document.activeElement ? document.activeElement.tagName : '';
+  if (!$('payBox').classList.contains('hidden')) { if (e.code === 'Escape') payHide(); return; }
+  if (!$('payPanel').classList.contains('hidden')) { if (e.code === 'Escape') closePay(); return; }
   if (!$('teamBox').classList.contains('hidden')) { if (e.code === 'Escape') teamPicked(null); return; }
   if (!$('askBox').classList.contains('hidden')) { if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); askDone(true); } if (e.code === 'Escape') askDone(false); return; }
   if (!authEl.classList.contains('hidden')) { if (e.code === 'Enter' || e.code === 'NumpadEnter') authSubmit(); return; }
@@ -2352,7 +2379,7 @@ function authSubmit(){
   send({t:authMode, name, pass});
 }
 function login(m){
-  account = {key:m.key, name:m.name};
+  account = {key:m.key, name:m.name}; BUY.mode = m.shop || 'off';
   ACCT = m.acct;
   playerName = m.name;
   gemBalance = ACCT.gems;
@@ -2634,6 +2661,8 @@ function onNet(m){
       }
       break;
     }
+    case 'pay': onPay(m); break;
+    case 'paid': onPaid(m); break;
     case 'giftRes': admSay(m.msg, m.ok); if (m.ok && !m.keep) admClear(); break;
     case 'backup': downloadBackup(m.data); break;
     case 'restored': { const f = $('fileMsg'); if (f) { f.textContent = 'Backup loaded on the server. It is live now.'; f.className = 'status ok'; } break; }
@@ -4135,7 +4164,7 @@ async function buyTankUi(k){
   send({t:'buyTank', cls:k}); tsMsg('Buying…', true);
 }
 // only one menu window at a time
-function hideMenuPanels(){ for (const e of [menuEl, tsEl, trEl, frEl, srvEl, invEl, capsEl, qsEl]) e.classList.add('hidden'); }
+function hideMenuPanels(){ for (const e of [menuEl, tsEl, trEl, frEl, srvEl, invEl, capsEl, qsEl, $('payPanel')]) e.classList.add('hidden'); }
 function openTankShop(){ if (!account) return; hideMenuPanels(); tsEl.classList.remove('hidden'); tsMsg(''); renderTankShop(); }
 function closeTankShop(){ tsEl.classList.add('hidden'); if (!playing) showMenu(); }
 $('tankShopBtn').addEventListener('click', openTankShop);
@@ -4276,6 +4305,57 @@ function layoutChat(){
   if (css !== CHAT.css) { CHAT.css = css; chatBox.style.transform = css.split('|')[0]; chatBox.style.height = Math.round(hh) + 'px'; chatBox.classList.toggle('top', t); chatBox.classList.toggle('touch', t); chatIn.placeholder = t ? 'Say something…' : 'Press Enter to chat'; $('chatLog').scrollTop = 1e6; }
 }
 setInterval(layoutChat, 120);
+
+// ---- real money shop: EXP buttons while you play, coins on the menu. The server and Stripe decide everything (pay.js)
+const BUY = {mode:'off', pack:null, going:false, timer:0, shut:lsGet('bb_buyShut', false), css:''};
+const buyOn = () => !!account && RULES.shop !== false && (BUY.mode === 'live' || isAdmin());   // the admin also sees it before it is open
+const usd = p => '$' + (p.cents / 100).toFixed(2);
+const payHide = () => $('payBox').classList.add('hidden');
+function payOpen(p){
+  if (!p || !buyOn()) return;
+  BUY.pack = p; BUY.going = false; for (const k in keys) keys[k] = false; mouse.down = false;
+  let more = '';
+  if (p.exp) {
+    if (player && playing && !localMode && !PLAZA && player.alive) more = `Lvl ${levelFor(player.score)} → Lvl ${levelFor(player.score + p.exp)}\n`;
+    more += 'It works like EXP you earn: when you die you can lose some of it.';
+  } else more = 'Added to your account straight away.';
+  $('payT').textContent = p.name + ' · ' + usd(p) + ' USD'; $('payM').textContent = more + (BUY.mode === 'test' ? '\n\nTEST MODE: only you can see this, and no real money moves.' : '');
+  $('payGo').classList.add('hidden'); $('payNo').textContent = 'CANCEL'; $('payBox').classList.remove('hidden');
+  if (BUY.mode === 'off') { $('payM').textContent = more + '\n\nOnly you can see this. Players see it once your Stripe key is set up.'; $('payNo').textContent = 'OK'; return; }
+  if (!NET.open) { $('payM').textContent = 'Not connected to the server right now.'; return; }
+  send({t:'buyPack', id:p.id});
+}
+function onPay(m){
+  if (!BUY.pack || BUY.pack.id !== m.id || $('payBox').classList.contains('hidden')) return;
+  if (!m.url) { $('payM').textContent = m.msg; $('payNo').textContent = 'OK'; return; }
+  const a = $('payGo'); a.href = m.url; a.textContent = 'PAY ' + usd(BUY.pack) + ' BY CARD ↗'; a.classList.remove('hidden');
+}
+$('payGo').addEventListener('click', () => { BUY.going = true; $('payM').textContent = 'Waiting for your payment in the other tab…\nIt arrives here by itself. You can close this and keep playing.'; $('payNo').textContent = 'CLOSE'; });
+$('payNo').addEventListener('click', payHide);
+$('payBox').addEventListener('click', e => { if (e.target === $('payBox')) payHide(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && BUY.going && NET.open && account) send({t:'payCheck'}); });
+function onPaid(m){ const p = PACKS.find(x => x.id === m.id); BUY.going = false; if (BUY.pack && BUY.pack.id === m.id) payHide(); if (p) $('payState').textContent = '✓ Thank you! You got ' + p.name + '.'; payFill(); }
+function payFill(){ $('payCoins').textContent = ((ACCT && ACCT.coins) || 0).toLocaleString(); }
+const packBtn = (p, cls, name) => { const b = el('button', {type:'button', class:cls, onclick:() => { b.blur(); payOpen(p); }}, name); return b; };
+for (const p of PACKS) {
+  const b = packBtn(p, '', (p.exp ? '⚡ ' : '🪙 ') + p.name.replace(/ coins$/, '')); b.append(el('b', null, usd(p))); $(p.exp ? 'packExp' : 'packCoins').append(b);
+}
+{
+  const B = $('buyBox'), head = el('button', {type:'button', class:'bbHead', onclick:() => { head.blur(); if (touch.used) { openPay(); return; } BUY.shut = !BUY.shut; lsSet('bb_buyShut', BUY.shut); BUY.css = ''; }}, '⚡ BUY EXP');
+  B.append(head); for (const p of PACKS) if (p.exp) { const b = packBtn(p, 'bbPack', '+' + p.tag); b.title = p.name; b.append(el('small', null, usd(p))); B.append(b); }
+}
+function openPay(){ if (!buyOn()) return; if (!playing) hideMenuPanels(); $('payState').textContent = BUY.mode === 'live' ? '' : BUY.mode === 'test' ? 'TEST MODE: only you can see this shop.' : 'Only you can see this. It opens for players once your Stripe key is set up.'; payFill(); $('payPanel').classList.remove('hidden'); }
+function closePay(){ $('payPanel').classList.add('hidden'); if (!playing) showMenu(); }
+$('payBtn').addEventListener('click', openPay); $('payClose').addEventListener('click', closePay);
+setInterval(() => {
+  const on = buyOn(), B = $('buyBox'), show = on && playing && !localMode && !PLAZA && !!player && player.alive && menuEl.classList.contains('hidden');
+  $('payBtn').classList.toggle('hidden', !on); B.classList.toggle('hidden', !show);
+  if (!show) return;
+  const t = touch.used; if (t && chatOpen()) { B.classList.add('hidden'); return; }
+  const w = W / UIS, bars = w / 2 + Math.min(440, w * 0.46) / 2, low = w - 182 - 148 < bars + 8;
+  const css = t ? `translate(${Math.round(122 * UIS)}px,${Math.round(64 * UIS)}px) scale(${UIS.toFixed(3)})` : `translate(${-Math.round(182 * UIS)}px,${-Math.round((low ? 84 : 14) * UIS)}px) scale(${UIS.toFixed(3)})`;
+  if (css + t + BUY.shut !== BUY.css) { BUY.css = css + t + BUY.shut; B.style.transform = css; B.classList.toggle('touch', t); B.classList.toggle('shut', BUY.shut); B.firstChild.textContent = t ? '⚡ EXP' : '⚡ BUY EXP ' + (BUY.shut ? '▴' : '▾'); }
+}, 200);
 chatIn.addEventListener('focus', () => { if (!chatOpen()) openChat(); });
 chatIn.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== chatIn) closeChat(); }, 60));
 for (const ev of ['keydown', 'keyup']) chatIn.addEventListener(ev, e => { e.stopPropagation(); if (ev === 'keyup') { keys[e.code] = false; return; } if (e.isComposing) return; if (e.key === 'Enter') { e.preventDefault(); if (/^\/unmute\b/i.test(chatIn.value.trim())) { CHAT.muted.clear(); lsSet('bb_chatMute', []); chatIn.value = ''; chatLine({sys:'You can hear everyone again.'}); closeChat(); cv.focus(); } else sendChat(); } if (e.key === 'Escape') { closeChat(); cv.focus(); } });

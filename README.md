@@ -29,6 +29,10 @@ Then open http://localhost:3000. Other people on the same Wi-Fi can join with
 | `DATA_DIR` | Folder where everything is saved (`db.json`): accounts, gems, skins, saved runs, Lab tanks, World Rules | `./data` |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Optional: also save to a free [Upstash](https://upstash.com) Redis database, for hosts that wipe files on restart | (off) |
 
+### Real money shop (Stripe)
+
+Put `STRIPE_KEY=` and your Stripe secret key in `.env` and restart the server. With a test key (`sk_test_...`) only the admin sees a working shop; with a live key (`sk_live_...`) everyone does. Without a key it stays hidden from players. Prices are in `PACKS` in `public/core.js`. Never put the key anywhere else.
+
 ## Always-on server (what tankevolution.com should run on)
 
 1. Rent a small Ubuntu 24.04 server in Sydney (1 GB memory is enough to start).
