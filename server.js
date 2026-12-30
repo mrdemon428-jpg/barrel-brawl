@@ -610,7 +610,7 @@ const server = http.createServer((req, res) => {
   if (url === '/wake') { const id = new URLSearchParams(String(req.url).split('?')[1] || '').get('id') || ''; wakeServer(id).catch(() => 'waking').then(st => { res.writeHead(200, {'Content-Type':'text/plain', 'Cache-Control':'no-store'}); res.end(st); }); return; }
   if (url === '/gift-poke') { res.writeHead(204, {'Access-Control-Allow-Origin':'*'}); res.end(); if (req.method === 'POST') onGiftPoke(); return; }
   if (url === '/build') { res.writeHead(200, {'Content-Type':'text/plain', 'Access-Control-Allow-Origin':'*', 'Cache-Control':'no-store'}); res.end(BUILD); return; }
-  if (url === '/paid') { sendPage(req, res, 200, 'text/html; charset=utf-8', PAY.page(/[?&]no=1/.test(req.url))); return; }
+  if (url === '/paid') { sendPage(req, res, 200, 'text/html; charset=utf-8', PAY.page(/[?&]no=1/.test(req.url), db.site.name)); return; }
   if (url === '/ping') { res.writeHead(200, {'Content-Type':'text/plain', 'Access-Control-Allow-Origin':'*', 'Cache-Control':'no-store'}); res.end('pong'); return; }
   if (url === '/servers') {
     serverList().then(list => { res.writeHead(200, {'Content-Type':'application/json', 'Access-Control-Allow-Origin':'*', 'Cache-Control':'no-store'}); res.end(JSON.stringify({here:SERVER.id, servers:list.map(x => Object.assign({}, x, {online:undefined, arenas:(x.arenas || []).map(a => Object.assign({}, a, {owner:undefined}))}))})); },
@@ -2024,7 +2024,7 @@ async function buyPack(c, a, m){
   if (a.orders.length >= 8) return no('You have a lot of unfinished payments. Try again in half an hour.');
   c.payBusy = true; c.payNew = now();
   try {
-    const s = await PAY.checkout(pack, key, a.name, c.sock.base, crypto.randomUUID());
+    const s = await PAY.checkout(pack, key, a.name, c.sock.base, crypto.randomUUID(), db.site.name);
     if (c.acct !== key || db.accounts[key] !== a) return;   // they left: nobody ever sees this payment page
     if (!s.id || !/^https?:\/\//.test(s.url)) throw new Error('no payment page');
     a.orders.push({id:s.id, pack:pack.id, cents:pack.cents, at:now(), url:s.url});
