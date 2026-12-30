@@ -13,8 +13,10 @@ const MODE = /^(sk|rk)_live_\w{10,}$/.test(KEY) ? 'live' : /^(sk|rk)_test_\w{10,
 const API = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(process.env.STRIPE_TEST_API || '') ? process.env.STRIPE_TEST_API : 'https://api.stripe.com';
 if (KEY && MODE === 'off') console.warn('STRIPE_KEY does not look like a Stripe secret key (sk_live_... or sk_test_...): the shop stays closed.');
 
+// which edition of Stripe's rules this code is written for: without it, a change on their side can close the shop overnight
+const VERSION = '2026-09-30.endive';
 async function stripe(method, path, form, idem){
-  const h = {Authorization:'Bearer ' + KEY};
+  const h = {Authorization:'Bearer ' + KEY, 'Stripe-Version':VERSION};
   if (form) h['Content-Type'] = 'application/x-www-form-urlencoded';
   if (idem) h['Idempotency-Key'] = idem;
   const r = await fetch(API + '/v1/' + path, {method, headers:h, body:form ? new URLSearchParams(form).toString() : undefined, signal:AbortSignal.timeout(12000)});
@@ -25,7 +27,7 @@ async function stripe(method, path, form, idem){
 // a payment page for one pack: {id, url}
 function checkout(pack, key, name, base, idem){
   return stripe('POST', 'checkout/sessions', {
-    mode:'payment', 'payment_method_types[0]':'card',
+    mode:'payment', 'allowed_payment_method_types[0]':'card',
     'line_items[0][quantity]':1, 'line_items[0][price_data][currency]':'usd', 'line_items[0][price_data][unit_amount]':pack.cents,
     'line_items[0][price_data][product_data][name]':pack.name + ' for @' + name + ' in Barrel Brawl',
     client_reference_id:key, 'metadata[acct]':key, 'metadata[pack]':pack.id,

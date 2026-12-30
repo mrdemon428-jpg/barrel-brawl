@@ -2030,7 +2030,7 @@ async function buyPack(c, a, m){
     a.orders.push({id:s.id, pack:pack.id, cents:pack.cents, at:now(), url:s.url});
     markAcct(key, true); await flushKv();                   // remember the order before they can pay
     c.send({t:'pay', id:pack.id, url:s.url});
-  } catch (e) { console.error('Shop: could not open a payment page:', e.message); no('The payment page could not be opened. You were not charged. Try again in a minute.'); }
+  } catch (e) { console.error('Shop: could not open a payment page:', e.message); no('The payment page could not be opened. You were not charged. Try again in a minute.' + (c.admin ? ' (Only you see this. Reason: ' + String(e.message).replace(/\b(sk|rk|pk)_\S+/g, '[key]').slice(0, 220) + ')' : '')); }
   finally { c.payBusy = false; }
 }
 // ask Stripe about this player's open orders and hand over the paid ones (each exactly once)
