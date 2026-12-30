@@ -4324,7 +4324,7 @@ async function admSend(){
   const g = {coins:admNum('admCoins'), gems:admNum('admGems'), exp:admNum('admExp'), tanks:ADM.tanks.slice(), skins:ADM.skins.slice()};
   if (!g.coins && !g.gems && !g.exp && !g.tanks.length && !g.skins.length) return admSay('Pick something to gift first.', false);
   if (!to) return admSay('Who is it for? Type a name, or press Me or @everyone.', false);
-  if (all && !(await askConfirm('Gift this to EVERY player on every server (offline players get it when they next log in)? This cannot be taken back.', {title:'GIFT @EVERYONE?', ok:'SEND TO ALL', danger:true}))) return;
+  if (all && !(await askConfirm('Gift this to every player who is online right now, on every server? Players who are offline do NOT get it later. This cannot be taken back.', {title:'GIFT EVERYONE ONLINE?', ok:'SEND TO ALL', danger:true}))) return;
   if (!NET.open) return admSay('Not connected to the server right now.', false);
   admSay('Sending…', true);
   send(Object.assign({t:'gift', to}, g));

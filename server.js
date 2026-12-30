@@ -1061,6 +1061,7 @@ async function loginAs(c, key, token){
   c.send({t:'auth', ok:true, token, key, name:a.name, admin:c.admin, acct:publicAcct(a), server:SERVER.id});
   c.send({t:'rap', data:rapTable()});
   if (c.admin) c.send({t:'custom', full:true, data:db.custom});
+  c.onlineAt = now();   // @everyone gifts sent before this are not for them
   checkGifts(c);
 }
 async function handleAuth(c, m){
@@ -1885,8 +1886,8 @@ function handle(c, m){
 // ======================================================================
 //  ADMIN GIFTS  (admin panel: coins, gems, EXP, tanks and skins to a player, to yourself, or to @everyone)
 //  One player: a mailbox per account (bb:gb:<key>) that whichever server they play on opens.
-//  @everyone: a shared list (bb:gifts). Every account remembers the newest one it already got (a.giftSeen),
-//  so players who are offline get it the next time they log in, on any server.
+//  @everyone: only players who are logged in when it is sent (on any server). It goes through a shared list (bb:gifts);
+//  every account remembers the newest one it has dealt with (a.giftSeen), and ones sent before you logged in are skipped.
 //  bb:gv goes up with every gift: other servers notice at their 2-minute check, or at once when poked.
 // ======================================================================
 const GIFT_KEEP = 200;
@@ -1959,6 +1960,7 @@ async function checkGifts(c){
     for (const g of giftList) {
       if (!(g && g.id > (+a.giftSeen || 0))) continue;
       a.giftSeen = g.id;
+      if (g.id < (c.onlineAt || 0)) { markAcct(key); continue; }   // they were offline when it was sent
       applyGift(key, cleanGift(g), '🎁 Gift for @everyone from @' + (g.from || 'admin'));
     }
     for (const g of await gboxTake(key)) {
@@ -2015,8 +2017,9 @@ async function adminGift(c, m){
       }
       for (const o of clients) if (o.acct) checkGifts(o);
       pokeServers();
-      console.log('Admin gift to @everyone: ' + giftText(g));
-      return reply(true, `Sent to @everyone on every server: ${giftText(g)}. Players who are offline get it next time they log in.`);
+      const n = new Set([...clients].filter(o => o.acct).map(o => o.acct)).size;
+      console.log(`Admin gift to @everyone online (${n} here): ${giftText(g)}`);
+      return reply(true, `Sent to everyone online right now (${n} on this server, you included): ${giftText(g)}. Offline players don't get it.`);
     }
     if (!/^[A-Za-z0-9_]{3,16}$/.test(to)) return reply(false, 'Type a username, or press Me or @everyone.');
     const key = to.toLowerCase();
