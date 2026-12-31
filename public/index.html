@@ -2940,6 +2940,7 @@ function netBuild(dt){
   const nowS = performance.now() / 1000, rtt = NET.rtt || (NET.ping || 150) / 1000, lead = clamp(nowS + NET.offset - rt, 0, 0.6) + rtt;
   const drag = bulletDrag(dt), solid = MAZE || solidsOn(), stops = (x, y, r) => MAZE ? inWall(x, y, r * 0.6) || bulletBlocked(x, y, r) : inSolid(x, y, r * 0.6);
   const wait = lead + 0.35;
+  const foeMines = NET.ghosts.some(g => g.type === 'mine') ? projs.filter(e => e.type === 'mine' && !e.ghost && e.team !== NET.myUid && !(MAZE && (NET.boardObj.get(e.team) || {}).team === NET.team)) : [];
   for (const g of NET.ghosts) {
     g.age += dt;
     if (g.ended) continue;
@@ -2948,6 +2949,11 @@ function netBuild(dt){
         g.vx *= g.fric; g.vy *= g.fric;
         g.x = clamp(g.x + g.vx * STEP, g.r, WORLD - g.r); g.y = clamp(g.y + g.vy * STEP, g.r, WORLD - g.r);
         if (MAZE) { wallPush(g, true); basePush(g, true); } else solidPush(g, true);
+        // it bounces off an enemy mine right away (the server decides which of the two breaks)
+        if (!landed(g)) for (const e of foeMines) {
+          const dx = e.x - g.x, dy = e.y - g.y, rr = g.r + e.r, d2 = dx * dx + dy * dy;
+          if (d2 < rr * rr) { const d = Math.sqrt(d2) || 0.01; separate(g, {x:e.x, y:e.y, vx:0, vy:0}, dx / d, dy / d, rr - d, massOf(g), massOf(e)); }
+        }
         g.rot += STEP * (0.4 + Math.hypot(g.vx, g.vy) * 0.01);
       }
       continue;

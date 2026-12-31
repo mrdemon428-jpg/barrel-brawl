@@ -1044,7 +1044,14 @@ function knock(t, p){
 // a mine that has landed: nothing pushes it any more, it lies there until its time runs out or it is destroyed
 const landed = e => e.type === 'mine' && e.vx * e.vx + e.vy * e.vy < 900;
 function collide(a, b){
-  if (a.type === 'mine' && b.type === 'mine') return;   // mines never touch each other: they stack on the same spot
+  if (a.type === 'mine' && b.type === 'mine') {
+    if (teamOf(a) === teamOf(b)) return;   // your own (and your team's) mines stack on the same spot
+    if (landed(a) && landed(b)) {   // two enemy mines lying on each other: they wear each other down without moving
+      const da = contactDmg(a), db = contactDmg(b);
+      if ((b.x - a.x) ** 2 + (b.y - a.y) ** 2 < (a.r + b.r) ** 2) { hurt(b, da, a); hurt(a, db, b); }
+      return;
+    }
+  }
   const still = landed(a) ? a : landed(b) ? b : null;
   if (!still) return touch2(a, b);
   const {x, y, vx, vy} = still;
