@@ -98,4 +98,4 @@ server corrects it if needed. Everything else is drawn about 0.1 s in the past s
 ## Controls
 
 WASD / arrows move · mouse aims · click or Space shoots · E auto fire · C auto spin ·
-1–8 upgrade stats (Shift = max) · F show/hide evolutions · G show/hide stats · R saves and returns to the menu (only out of combat).
+1–8 upgrade stats (Shift = max) · F show/hide evolutions · G show/hide stats · drone tanks: hold shoot = drones go to the mouse, right click or Shift = push them away · R saves and returns to the menu (only out of combat).

@@ -139,6 +139,7 @@ const G = o => Object.assign({kind:'gun',a:0,y:0,len:1.9,w:0.84,delay:0,dmg:1,pe
 const F = o => Object.assign({kind:'flame',a:0,y:0,len:1.65,w:0.55,w2:0.95,delay:0,dmg:1,size:1,life:1,spread:0.2,spd:1,recoil:0,anim:0}, o);
 const M = o => Object.assign({kind:'mine',a:0,y:0,len:1.5,w:0.8,delay:0,dmg:2.4,pen:2.6,spd:1,size:1,life:22,recoil:0.4,fric:0.95,anim:1}, o);
 const BM = o => Object.assign({kind:'beam',a:0,y:0,len:2.1,w:0.9,delay:0,dmg:1,spd:1,size:1,charge:1,recoil:0,anim:0,color:'#5cff7a'}, o);
+const DR = o => Object.assign({kind:'drone',a:0,y:0,len:1.5,w:0.7,w2:1.15,delay:0,dmg:0.8,pen:3,spd:1,size:1,recoil:0,anim:1}, DRONE_DEF, o);
 const ring = (n, fn) => Array.from({length:n}, (_, k) => fn(k, k * TAU / n));
 const BUCK = {spread:0.11,dmg:0.5,pen:0.65,size:0.55,spd:1.35,spdVar:0.12,life:1.15};
 const SHOT = {spread:0.4,dmg:0.85,pen:0.9,size:0.72,spd:1.1,spdVar:0.22,life:0.6};
@@ -680,6 +681,7 @@ function placeTank(t){
   t.x = best.x; t.y = best.y;
 }
 function setClass(t, c){
+  if (t.cls !== c) t.dFull = null;   // a new tank gets its starting drones again
   t.cls = c;
   const n = CLASSES[c].barrels.length;
   t.bt = new Array(n).fill(0);
@@ -749,6 +751,7 @@ function massOf(e){
   if (e.type === 'tank') return 2.5 * (e.r / 25) ** 2;
   if (e.type === 'shape') return SHAPE[e.kind].mass;
   if (e.type === 'mine') return 4 * (e.r / 14) ** 2;
+  if (e.type === 'drone') return 0.8 * (e.r / 11) ** 2;
   return 0.5;
 }
 const teamOf = e => e.type === 'shape' ? 0 : e.mteam ? -e.mteam : e.type === 'tank' ? e.uid : e.team;
@@ -758,9 +761,9 @@ const ownerOf = s => !s ? null : s.type === 'tank' ? s : (s.owner || null);
 //  SHOOTING
 // ======================================================================
 // seconds between shots of one barrel (flames puff at their own pace, a laser beam has to charge up first)
-function barrelGap(c, b, R, m){ return b.kind === 'beam' ? b.charge * (m ? m.reload : 1) : (b.kind === 'flame' ? c.flameRate : R) / (b.rate || 1); }
+function barrelGap(c, b, R, m){ return b.kind === 'drone' ? b.every * (m ? m.reload : 1) / (b.rate || 1) : b.kind === 'beam' ? b.charge * (m ? m.reload : 1) : (b.kind === 'flame' ? c.flameRate : R) / (b.rate || 1); }
 // how long a barrel waits when you start holding fire: a beam needs its whole charge every time
-const firstWait = (b, rr) => b.kind === 'beam' ? rr : b.delay * rr;
+const firstWait = (b, rr) => b.kind === 'drone' ? 0 : b.kind === 'beam' ? rr : b.delay * rr;
 function tankShoot(t, dt){
   const c = CLASSES[t.cls], m = getMods(t);
   const noFuel = !flameEnergy(t, dt);   // flame barrels can't fire: no Cylinders, or out of energy
@@ -773,6 +776,7 @@ function tankShoot(t, dt){
   for (let i = 0; i < c.barrels.length; i++) {
     const b = c.barrels[i];
     if (b.fire === 0) continue;   // decoration-only barrel
+    if (b.kind === 'drone') { droneBarrel(t, b, i, c, R, m, dt); continue; }
     const rr = barrelGap(c, b, R, m);   // each barrel can fire faster / slower
     t.bt[i] -= dt;
     if (firing && !(noFuel && b.kind === 'flame')) {
@@ -945,6 +949,226 @@ function splitBullet(p){
 }
 
 // ======================================================================
+//  DRONES  (a barrel type: made and tuned in the Tank Lab, no built-in tank has one)
+//  A drone barrel keeps building drones until it has "max" of them alive. They are flown here, on the server.
+//  Damage, Penetration (drone health), Fire Rate (builds faster, drone guns shoot faster) and Range (faster drones) points work on them.
+// ======================================================================
+// every number setting: [lowest, highest, normal, 1 = whole numbers]
+const DRONE_NUM = {
+  max:[1, 100, 4, 1], every:[0.05, 60, 1.5], batch:[1, 20, 1, 1], dlife:[0, 600, 0], heal:[0, 100, 0],
+  turn:[0.1, 5, 1], see:[0, 2500, 650], leash:[0, 5000, 1200], stand:[0, 1500, 0], dash:[1, 5, 1],
+  orbit:[0.5, 12, 3], orbitSpd:[-360, 360, 70], spin:[-720, 720, 0],
+  push:[0, 20, 1], steal:[0, 200, 0], burn:[0, 50, 0], infect:[0, 100, 0],
+  boom:[0, 600, 0], boomDmg:[0, 500, 20], pieces:[0, 24, 0, 1], piecesDmg:[0.05, 10, 1],
+  gDmg:[0.05, 20, 0.5], gRate:[0.05, 10, 1], gSpd:[0.1, 4, 1], gSize:[0.2, 5, 1], gPen:[0.1, 30, 1], gLife:[0.1, 5, 0.6], gCount:[1, 12, 1, 1], gSpread:[0, 360, 4],
+};
+const DRONE_BOOL = {auto:true, full:false, share:false, fly:false, gun:false, tint:false, eyes:false};
+const DRONE_PICK = {
+  brain:{smart:'Smart: hunts alone, and you can steer it', steer:'Steered: only goes where your mouse points', auto:'Automatic: hunts alone, ignores your mouse', guard:'Bodyguard: never leaves your side', stay:'Sentry: stays where it was built'},
+  hunt:{near:'Whatever is closest', tanks:'Tanks first, then food', food:'Food first, then tanks', tankonly:'Only tanks', foodonly:'Only food', drones:'Enemy drones first (defence)'},
+  form:{circle:'Circle around you', swarm:'Loose swarm', back:'V shape behind you', front:'Wall in front of you', line:'Line following you'},
+  right:{repel:'Push drones away from the mouse', recall:'Call drones back to you', blow:'Blow all drones up', none:'Nothing'},
+  look:{tri:'Triangle', square:'Square', pent:'Pentagon', hex:'Hexagon', circle:'Ball', diamond:'Diamond', star:'Star', arrow:'Arrow', saw:'Saw blade', plane:'Jet', bee:'Bee', ghost:'Ghost', tank:'Mini tank'},
+};
+const DRONE_DEF = {};
+for (const k in DRONE_NUM) DRONE_DEF[k] = DRONE_NUM[k][2];
+Object.assign(DRONE_DEF, DRONE_BOOL);
+for (const k in DRONE_PICK) DRONE_DEF[k] = Object.keys(DRONE_PICK[k])[0];
+const DRONE_HARD = 200;   // one tank never has more than this, so nobody can freeze a server by accident
+const DRONE_SPD = 340;
+const droneCap = c => Math.min(DRONE_HARD, c.maxDrones || DRONE_HARD);
+const isDroneBarrel = b => !!b && b.kind === 'drone' && b.fire !== 0;
+const hasDrones = k => !!CLASSES[k] && CLASSES[k].barrels.some(isDroneBarrel);
+// can the player steer this barrel's drones with the mouse?
+const droneSteered = b => b.brain === 'smart' || b.brain === 'steer';
+const droneSize = (t, b) => Math.max(3, t.r * 0.45 * b.size);
+function spawnDrone(t, bi, m, at){
+  const b = CLASSES[t.cls].barrels[bi], [x, y, a] = at || shotOrigin(t, b), sp = at ? 60 : 320, hp = 6 * b.pen * m.pen;
+  const p = {type:'drone', uid:++UID, owner:t, team:t.uid, mteam:t.mteam, color:t.color, x, y, vx:Math.cos(a) * sp + t.vx * 0.5, vy:Math.sin(a) * sp + t.vy * 0.5,
+    r:droneSize(t, b), dmg:3.5 * b.dmg * m.dmg * RULES.dmgMul, hp, maxHp:hp, life:b.dlife || Infinity, age:0, rot:a, b, bi, cls:t.cls, slot:0, seed:Math.random() * TAU, gt:rnd(0.1, b.gRate), flash:0};
+  projs.push(p); (t.drones || (t.drones = [])).push(p);
+  return p;
+}
+// a drone barrel's turn (instead of shooting): build the next drone when there is room
+function droneBarrel(t, b, i, c, R, m, dt){
+  const L = t.drones = (t.drones || []).filter(d => !d.dead), cap = droneCap(c), gap = barrelGap(c, b, R, m);
+  let n = 0; for (const d of L) if (d.bi === i) n++;
+  if (b.full && !(t.dFull && t.dFull[i])) { (t.dFull || (t.dFull = {}))[i] = 1; while (n < b.max && L.length < cap) { const d = spawnDrone(t, i, m); d.slot = n++; } }
+  if (n > b.max) { const d = L.find(q => q.bi === i); if (d) d.life = 0; }   // the limit was lowered in the Lab
+  if (n >= b.max || L.length >= cap) { t.bt[i] = gap; return; }
+  t.bt[i] -= dt;
+  if (t.bt[i] > 0) return;
+  if (!b.auto && !t.firing) { t.bt[i] = 0; return; }
+  for (let k = 0; k < b.batch && n < b.max && t.drones.length < cap; k++) { const d = spawnDrone(t, i, m); d.slot = n++; if (k) { d.vx += rnd(-90, 90); d.vy += rnd(-90, 90); } }
+  if (b.anim) t.kick[i] = 1;
+  if (t.shield > 0 && t.firing) t.shield = 0;
+  if (HOOKS.shot) HOOKS.shot(t, b);
+  t.bt[i] = Math.max(0, t.bt[i] + gap);
+}
+// once per tick and tank: its stats and everyone's place in the formation
+function droneCrew(t){
+  if (t._df === FRAME) return t._dm;
+  t._df = FRAME;
+  const n = t._dn = {}, c = CLASSES[t.cls];
+  t.drones = (t.drones || []).filter(d => !d.dead);
+  for (const d of t.drones) { const b = c.barrels[d.bi] || d.b, k = b.form + b.orbit + '|' + b.orbitSpd; d.slot = n[k] || 0; n[k] = d.slot + 1; d.fk = k; }
+  return t._dm = getMods(t);
+}
+// what the drones of one barrel could attack (looked up 4 times a second; h keeps the list)
+function droneTargets(h, x, y, t, b, bi){
+  const keep = h._dl || (h._dl = {}), e = keep[bi];
+  if (e && gameTime < e.at && e.b === b) return e;
+  const out = [], see = b.see, H = b.hunt, mine = teamOf(t);
+  const add = (o, rank) => { const d = Math.hypot(o.x - x, o.y - y) - o.r; if (d < see && (b.fly || losClear(x, y, o.x, o.y, 6))) out.push({o, rank, d}); };
+  if (see > 0) {
+    if (H !== 'foodonly') for (const o of tanks) if (o !== t && o.alive && !o.dead && !(o.shield > 0) && teamOf(o) !== mine && !safeInBase(o)) add(o, H === 'food' || H === 'drones' ? 1 : 0);
+    const food = H !== 'tankonly';
+    if (food || H === 'drones') gQuery(x, y, see, o => {
+      if (o.dead) return;
+      if (o.type === 'shape') { if (food) add(o, H === 'tanks' || H === 'drones' ? 1 : 0); }
+      else if (o.type === 'drone' && H === 'drones' && teamOf(o) !== mine) add(o, 0);
+    });
+    out.sort((p, q) => p.rank - q.rank || p.d - q.d);
+    if (out.length > 30) out.length = 30;
+  }
+  return keep[bi] = {at:gameTime + 0.25, b, list:out};
+}
+function droneSpot(p, t, b){   // where it belongs when it has nothing to do
+  const n = t._dn[p.fk] || 1, i = p.slot, R = b.orbit * t.r, gap = p.r * 2.6, A = t.angle;
+  const at = (f, s) => [t.x + Math.cos(A) * f - Math.sin(A) * s, t.y + Math.sin(A) * f + Math.cos(A) * s];
+  if (b.form === 'swarm') { const q = gameTime * b.orbitSpd * Math.PI / 180 * (0.6 + p.seed / TAU) + p.seed * 5, rr = R * (0.55 + 0.45 * Math.sin(gameTime * 0.9 + p.seed * 3)); return [t.x + Math.cos(q) * rr, t.y + Math.sin(q) * rr]; }
+  if (b.form === 'back') { const row = Math.floor(i / 2) + 1, s = i % 2 ? 1 : -1; return at(-R * 0.6 - row * gap * 0.7, s * row * gap * 0.75); }
+  if (b.form === 'front') { const per = Math.max(1, Math.min(n, 9)), row = Math.floor(i / per), inRow = Math.min(per, n - row * per); return at(R + row * gap, (i % per - (inRow - 1) / 2) * gap); }
+  if (b.form === 'line') return at(-R * 0.6 - i * gap, Math.sin(gameTime * 3 + i * 0.7) * p.r);
+  const q = gameTime * b.orbitSpd * Math.PI / 180 + i * TAU / n;
+  return [t.x + Math.cos(q) * R, t.y + Math.sin(q) * R];
+}
+function droneStep(p, dt){
+  const t = p.owner, c = CLASSES[t.cls], b = c && c.barrels[p.bi];
+  // the tank is gone or turned into another one: its drones just vanish
+  if (!t.alive || t.dead || t.cls !== p.cls || !isDroneBarrel(b)) { p.calm = true; return kill(p, null); }
+  p.b = b; p.age += dt; p.flash = Math.max(0, p.flash - dt * 6);
+  if (p.age >= p.life) return kill(p, null);
+  const m = droneCrew(t), hp = 6 * b.pen * m.pen;
+  if (hp !== p.maxHp) { p.hp *= hp / p.maxHp; p.maxHp = hp; }   // stat points help drones that are already flying too
+  p.dmg = 3.5 * b.dmg * m.dmg * RULES.dmgMul; p.r = droneSize(t, b);
+  if (b.heal) p.hp = Math.min(hp, p.hp + hp * b.heal / 100 * dt);
+  const steer = droneSteered(b), stay = b.brain === 'stay', spd = DRONE_SPD * b.spd * m.bspd;
+  let go = 'idle', tx = 0, ty = 0, tr = 0, tvx = 0, tvy = 0;
+  // the mouse, no further out than the leash
+  let ax = t.aimX, ay = t.aimY;
+  if (ax === undefined) { ax = Math.cos(t.angle) * 400; ay = Math.sin(t.angle) * 400; }
+  const al = Math.hypot(ax, ay), cut = b.leash && al > b.leash ? b.leash / al : 1, mx = t.x + ax * cut, my = t.y + ay * cut;
+  const right = steer && t.alt ? b.right : 'none';
+  if (right === 'blow') { if (p.age > 0.4) return kill(p, null); }
+  else if (right === 'repel') { go = 'run'; tx = mx; ty = my; }
+  else if (right !== 'recall' && steer && t.firing) { go = 'mouse'; tx = mx; ty = my; }
+  // something to attack (bodyguards, sentries only use this to aim their guns)
+  let foe = null;
+  if (right === 'none' && go === 'idle' && b.brain !== 'steer' && (b.gun || (b.brain !== 'guard' && !stay))) {
+    const T = droneTargets(stay ? p : t, stay ? p.x : t.x, stay ? p.y : t.y, t, b, p.bi);
+    if (p.tl !== T || !p.foe || p.foe.dead || p.foe.alive === false) {
+      const was = p.foe, L = T.list.filter(q => !q.o.dead && q.o.alive !== false);
+      p.tl = T; p.foe = null;
+      if (L.length) {
+        if (b.share) {   // spread out: stay on your target unless too many others are on it, else take the one with the fewest
+          const on = new Map(); let n = 0;
+          for (const d of t.drones) if (d !== p && d.bi === p.bi && !d.dead) { n++; if (d.foe) on.set(d.foe, (on.get(d.foe) || 0) + 1); }
+          const few = q => on.get(q.o) || 0, keep = L.find(q => q.o === was);
+          if (keep && few(keep) < Math.ceil((n + 1) / L.length)) p.foe = was;
+          else { let best = L[0]; for (const q of L) if (few(q) < few(best)) best = q; p.foe = best.o; }
+        } else { let bd = 1e9; for (const q of L) { if (q.rank !== L[0].rank) break; const d = (q.o.x - p.x) ** 2 + (q.o.y - p.y) ** 2; if (d < bd || !p.foe) { bd = d; p.foe = q.o; } } }
+      }
+    }
+    foe = p.foe;
+    if (foe) { tx = foe.x; ty = foe.y; tr = foe.r; tvx = foe.vx || 0; tvy = foe.vy || 0; if (b.brain !== 'guard' && !stay && !(b.leash && Math.hypot(tx - t.x, ty - t.y) > b.leash + tr)) go = 'hunt'; }
+  }
+  // ---- where to fly
+  let wx, wy, k;
+  if (stay) { wx = wy = 0; k = 0.07; }
+  else if (go === 'idle') {
+    const [fx, fy] = droneSpot(p, t, b), dx = fx - p.x, dy = fy - p.y, d = Math.hypot(dx, dy) || 1, sp = Math.min(d * 6, Math.max(spd, moveSpeed(t) * 1.35));   // always fast enough to keep up with you
+    wx = dx / d * sp + t.vx; wy = dy / d * sp + t.vy; k = Math.min(1, 0.14 * b.turn);
+  } else {
+    let dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy) || 1, sp = spd;
+    if (go === 'hunt' && !b.stand) { const q = Math.min(0.5, d / spd); dx += tvx * q; dy += tvy * q; d = Math.hypot(dx, dy) || 1; }
+    const ux = dx / d, uy = dy / d; k = Math.min(1, 0.075 * b.turn);
+    if (go === 'run') { wx = -ux * sp; wy = -uy * sp; if (b.leash) { const ex = p.x - t.x, ey = p.y - t.y, e = Math.hypot(ex, ey) || 1; if (e > b.leash) { wx = -ex / e * sp; wy = -ey / e * sp; } } }
+    else if (b.stand) {   // keeps its distance and circles
+      const f = clamp((d - b.stand - tr) / 70, -1, 1), s = (p.seed > Math.PI ? 1 : -1) * 0.5;
+      wx = (ux * f - uy * s) * sp; wy = (uy * f + ux * s) * sp;
+    } else {
+      if (d < 260 + tr) sp *= b.dash;
+      if (go === 'mouse') sp *= Math.min(1, d / 45);
+      wx = ux * sp; wy = uy * sp;
+    }
+  }
+  p.vx += (wx - p.vx) * k; p.vy += (wy - p.vy) * k;
+  p.x = clamp(p.x + p.vx * dt, p.r, WORLD - p.r); p.y = clamp(p.y + p.vy * dt, p.r, WORLD - p.r);
+  if (MAZE) {
+    // on its way back but a wall is between you two: after a moment it flies over, so it never gets lost in the maze
+    if (!b.fly && !stay && FRAME % 15 === p.uid % 15) { const lost = Math.hypot(p.x - t.x, p.y - t.y) > 250 && go === 'idle' && !losClear(p.x, p.y, t.x, t.y, 6); p.lost = lost ? (p.lost || 0) + 0.25 : 0; if (!lost && !inWall(p.x, p.y, p.r)) p.over = false; else if (p.lost > 1.2) p.over = true; }
+    if (!b.fly && !p.over) wallPush(p, true);
+    basePush(p, true);
+  } else if (!b.fly) solidPush(p, true);
+  // ---- which way it looks
+  if (b.spin) p.rot += b.spin * Math.PI / 180 * dt;
+  else {
+    const look = go === 'mouse' || go === 'hunt' || (foe && b.gun) ? Math.atan2(ty - p.y, tx - p.x) : go === 'idle' && b.gun ? Math.atan2(p.y - t.y, p.x - t.x) : p.vx * p.vx + p.vy * p.vy > 100 ? Math.atan2(p.vy, p.vx) : p.rot;
+    p.rot = wrapA(p.rot + wrapA(look - p.rot) * 0.25);
+  }
+  // ---- its own little gun
+  if (b.gun) {
+    p.gt -= dt;
+    const gs = BULLET_SPD * RULES.bulletSpd * b.gSpd * m.bspd, gl = BULLET_LIFE * RULES.bulletRange * b.gLife * m.life;
+    const aim = go === 'mouse' || (foe && Math.hypot(tx - p.x, ty - p.y) < gs * gl + tr + 20);
+    if (p.gt <= 0 && aim) {
+      p.gt = b.gRate * m.reload;
+      const a0 = lead(p.x, p.y, tx, ty, tvx, tvy, gs), n = b.gCount, sp = b.gSpread * Math.PI / 180, dmg = 3.5 * b.gDmg * m.dmg * RULES.dmgMul, br = Math.max(2, p.r * 0.42 * b.gSize);
+      for (let i = 0; i < n; i++) {
+        const a = a0 + (n === 1 ? (Math.random() - 0.5) * sp : b.gSpread >= 360 ? i * TAU / n : (i / (n - 1) - 0.5) * sp);
+        makeBullet(t, p.x + Math.cos(a) * p.r, p.y + Math.sin(a) * p.r, a, gs, br, dmg, 6 * b.gPen * m.pen, gl, 3 + dmg * 0.8, null).shot = -1;   // -1 = a drone fired it (the page doesn't look for it among your own shots)
+      }
+    } else if (p.gt < 0) p.gt = 0;
+  }
+}
+// a drone touched an enemy and took `done` health off it
+function droneTouch(p, e, done){
+  if (!(done > 0)) return;
+  const b = p.b, t = p.owner;
+  if (b.steal && t.alive) t.hp = Math.min(t.maxHp, t.hp + done * b.steal / 100);
+  if (b.burn && !e.dead && (e.type === 'tank' || e.type === 'shape')) {
+    const dps = b.burn * droneCrew(t).dmg * RULES.dmgMul, ab = e.afterburn;
+    if (!ab || gameTime > ab.until || dps >= ab.dps) e.afterburn = {dps, until:gameTime + 2, src:{type:'burn', owner:t}, tick:ab ? ab.tick : gameTime};
+    else ab.until = Math.max(ab.until, gameTime + 2);
+  }
+}
+let booms = [];   // explosions due this tick; done after everything has moved
+function droneGone(p){
+  const b = p.b, t = p.owner; if (p.calm || !t.alive) return;
+  const m = droneCrew(t);
+  if (b.boom) booms.push({type:'boom', owner:t, team:t.uid, mteam:t.mteam, x:p.x, y:p.y, r:b.boom, dmg:b.boomDmg * m.dmg * RULES.dmgMul});
+  for (let i = 0; i < b.pieces; i++) { const a = p.rot + i * TAU / b.pieces; makeBullet(t, p.x, p.y, a, 420, Math.max(3, p.r * 0.4), 3.5 * b.piecesDmg * m.dmg * RULES.dmgMul, 6 * m.pen, 0.55, 4, null).shot = -1; }
+}
+function updateBooms(){
+  for (let g = 0; booms.length && g < 20; g++) {   // one explosion can set off the next
+    const list = booms; booms = [];
+    for (const q of list) {
+      const hit = [];
+      gQuery(q.x, q.y, q.r, e => { if (!e.dead && teamOf(e) !== teamOf(q) && (e.x - q.x) ** 2 + (e.y - q.y) ** 2 < (q.r + e.r) ** 2) hit.push(e); });
+      for (const e of hit) hurt(e, q.dmg, q);
+    }
+  }
+  booms = [];
+}
+// food killed by an infecting drone comes back as one of yours
+function droneInfect(e, p){
+  const b = p.b, t = p.owner; if (!b.infect || !t.alive || t.cls !== p.cls || Math.random() * 100 >= b.infect) return;
+  const L = t.drones.filter(d => !d.dead); if (L.length >= droneCap(CLASSES[t.cls]) || L.filter(d => d.bi === p.bi).length >= b.max) return;
+  spawnDrone(t, p.bi, droneCrew(t), [e.x, e.y, Math.random() * TAU]);
+}
+
+// ======================================================================
 //  DAMAGE / DEATH
 // ======================================================================
 function pushFx(e, dur){
@@ -953,7 +1177,7 @@ function pushFx(e, dur){
   let a0 = 1;
   if (e.type === 'bullet' && e.life !== undefined) { a0 = clamp((e.life - (e.age || 0)) / 0.15, 0, 1); if (a0 < 0.35) return; }
   fx.push({kind:e.type, x:e.x, y:e.y, r:e.r, R:e.R, rot:e.rot || 0, angle:e.angle || 0, cls:e.cls, color:e.color, skin:e.skin,
-    shapeKind:e.kind, t:0, dur:dur || 0.25, a0});
+    shapeKind:e.kind, b:e.b, t:0, dur:dur || 0.25, a0});
   if (e.type === 'tank' && RULES.holiday) fx.push({kind:'fw', x:e.x, y:e.y, r:e.r, color:e.color, n:e.uid || 0, t:0, dur:0.9});
 }
 function hurt(e, amt, src){
@@ -982,6 +1206,7 @@ function kill(e, src){
     if (k && k.alive && d) { if (!k.boss) k.score += d.xp * RULES.xpMul;   // bosses stay at the level set in the Lab
       if (HOOKS.loot) HOOKS.loot(k, e.kind, Math.round((d.gems || 0) * RULES.gemMul), d.name, e); }
     if (e.kind === 'alpha') alphaTimer = 60;
+    if (src && src.type === 'drone') droneInfect(e, src);
   } else if (e.type === 'tank') {
     e.alive = false;
     pushFx(e, 0.35);
@@ -989,6 +1214,11 @@ function kill(e, src){
   } else if (e.type === 'bullet') {
     pushFx(e, 0.15);
     if (e.split) splitBullet(e);
+  } else if (e.type === 'drone') {
+    pushFx(e, 0.2);
+    if (!HOOKS.noFx && e.b.boom && !e.calm) fx.push({kind:'boom', x:e.x, y:e.y, r:e.b.boom, color:e.b.tint ? e.b.color : e.color, t:0, dur:0.4});
+    if (HOOKS.boom && e.b.boom && !e.calm) HOOKS.boom(e);
+    droneGone(e);
   } else if (e.type === 'mine') {
     pushFx(e, 0.2);
     if (!HOOKS.noFx) fx.push({kind:'ring', x:e.x, y:e.y, r:e.r, color:e.color, t:0, dur:0.35});
@@ -1065,17 +1295,21 @@ function touch2(a, b){
   const A = teamOf(a), B = teamOf(b);
   if (A !== 0 && A === B) {
     if (a.type === 'tank' && b.type === 'tank') separate(a, b, nx, ny, ov, massOf(a), massOf(b));   // teammates bump, no damage
+    else if (a.type === 'drone' && b.type === 'drone') { const q = ov * 0.25; a.x -= nx * q; a.y -= ny * q; b.x += nx * q; b.y += ny * q; }   // a swarm spreads out instead of piling up
     return;
   }
   if (a.type === 'shape' && b.type === 'shape') { separate(a, b, nx, ny, ov, SHAPE[a.kind].mass, SHAPE[b.kind].mass); return; }
-  const da = contactDmg(a), db = contactDmg(b);
+  const da = contactDmg(a), db = contactDmg(b), ha = a.hp, hb = b.hp;
   hurt(b, da, a);
   hurt(a, db, b);
+  if (a.type === 'drone') droneTouch(a, b, hb - Math.max(0, b.hp));
+  if (b.type === 'drone') droneTouch(b, a, ha - Math.max(0, a.hp));
   if (a.type === 'bullet' && b.type === 'bullet') return;
   if (a.type === 'bullet') { if (!b.dead) knock(b, a); return; }
   if (b.type === 'bullet') { if (!a.dead) knock(a, b); return; }
-  // landmine pushback × (Tank Lab, per mine cannon): how hard a mine shoves the tank it hits
-  const ka = a.type === 'mine' && b.type === 'tank' ? (a.push ?? 1) : 1, kb = b.type === 'mine' && a.type === 'tank' ? (b.push ?? 1) : 1;
+  // landmine / drone pushback × (Tank Lab, per barrel): how hard it shoves the tank it hits
+  const shove = e => e.type === 'mine' ? e.push ?? 1 : e.type === 'drone' ? e.b.push : 1;
+  const ka = b.type === 'tank' ? shove(a) : 1, kb = a.type === 'tank' ? shove(b) : 1;
   if (ka === 1 && kb === 1) { separate(a, b, nx, ny, ov, massOf(a), massOf(b)); return; }
   const avx = a.vx, avy = a.vy, bvx = b.vx, bvy = b.vy;
   separate(a, b, nx, ny, ov, massOf(a), massOf(b));
@@ -1094,6 +1328,7 @@ const ARCH = {
   mine:   {dmg:7,pen:7,rate:6,hp:6,regen:5,range:4,spd:3,body:0},
   heavy:  {dmg:7,pen:7,rate:7,hp:5,regen:3,spd:5,range:4,body:0},
   shotgun:{dmg:7,pen:6,rate:7,spd:7,range:2,hp:6,regen:3,body:0},
+  drone:  {dmg:7,pen:7,rate:7,range:6,hp:5,regen:3,spd:4,body:0},
   rammer: {body:7,hp:7,regen:7,spd:7,dmg:0,pen:0,rate:0,range:0},
 };
 function archetype(leaf){
@@ -1102,6 +1337,7 @@ function archetype(leaf){
   if (!kinds.length) return 'rammer';
   if (kinds.includes('flame')) return 'flame';
   if (kinds.every(k => k === 'mine')) return 'mine';
+  if (kinds.every(k => k === 'drone')) return 'drone';
   if (p.includes('flamethrower')) return 'flame';
   if (p.includes('landmine')) return 'mine';
   if (p.includes('scout')) return 'sniper';
@@ -1121,6 +1357,7 @@ function prof(cn){
   }
   const omni = bs.some(b => Math.abs(wrapA(b.a)) > 2.0);
   let spd, range;
+  if (main.kind === 'drone') return PROF[cn] = {kind:'drone', main:Object.assign({spread:0}, main), spd:1e5, range:Math.min(main.leash || 900, 900), omni:true};
   if (main.kind === 'flame') { spd = 600 * main.spd; range = spd * 0.42 * main.life * 0.8; }
   else if (main.kind === 'mine') { spd = 520 * main.spd; range = spd / (60 * (1 - main.fric)); }
   else { spd = BULLET_SPD * RULES.bulletSpd * main.spd; range = spd * BULLET_LIFE * RULES.bulletRange * main.life; }
@@ -1391,8 +1628,8 @@ function botAct(t, dt){
       const urg = (1 - tt / 0.55) * (1 - miss / safe * 0.6) * Math.min(1.5, 0.5 + e.dmg * 0.1);
       if (miss > 1) { ex -= cx / miss * urg; ey -= cy / miss * urg; }
       else { const vl = Math.sqrt(vv); ex -= rvy / vl * urg; ey += rvx / vl * urg; }
-    } else if (e.type === 'mine' && teamOf(e) !== teamOf(t)) {
-      const px = t.x - e.x, py = t.y - e.y, d = Math.hypot(px, py) || 1, safe = t.r + e.r + 70;
+    } else if ((e.type === 'mine' || e.type === 'drone') && teamOf(e) !== teamOf(t)) {
+      const px = t.x - e.x, py = t.y - e.y, d = Math.hypot(px, py) || 1, safe = t.r + e.r + (e.type === 'mine' ? 70 : 50);
       if (d < safe) { const k = (1 - d / safe) * 2.4; ex += px / d * k; ey += py / d * k; }
     } else if (e.type === 'shape' && P.kind !== 'none') {
       const px = t.x - e.x, py = t.y - e.y, d = Math.hypot(px, py) || 1, safe = t.r + e.r + 25;
@@ -1444,6 +1681,7 @@ function botAct(t, dt){
     const dist = Math.hypot(aimX - t.x, aimY - t.y);
     const tol = Math.atan2(aimR + 12, dist) + (P.main.spread || 0) + 0.05;
     t.firing = wantFire && (Math.abs(diff) < tol + 0.12 || P.omni);
+    t.aimX = aimX - t.x; t.aimY = aimY - t.y;   // where its drones are sent
   } else {
     t.firing = false;
     if (MAZE && (t.input.x || t.input.y)) t.angle += clamp(wrapA(Math.atan2(t.input.y, t.input.x) - t.angle), -dt * 4, dt * 4);   // look where it's going
@@ -1568,6 +1806,7 @@ function hunterAct(t, dt){
     const diff = wrapA(bestA - t.angle), turn = D.turn * dt;
     t.angle += clamp(diff, -turn, turn);
     t.firing = true;   // always shooting at you, near or far
+    t.aimX = ax - t.x; t.aimY = ay - t.y;
   } else { t.firing = false; t.angle += dt * 0.5; }
 }
 
@@ -1646,7 +1885,8 @@ function updateProjs(dt){
       p.x += p.vx * dt; p.y += p.vy * dt;
       p.age += dt;
       if (p.age >= p.life || (MAZE ? inWall(p.x, p.y, p.r * 0.6) || enemyBase(p) : inSolid(p.x, p.y, p.r * 0.6))) kill(p, null);
-    } else {
+    } else if (p.type === 'drone') droneStep(p, dt);
+    else {
       p.vx *= p.fric; p.vy *= p.fric;
       p.x = clamp(p.x + p.vx * dt, p.r, WORLD - p.r);
       p.y = clamp(p.y + p.vy * dt, p.r, WORLD - p.r);
@@ -1802,6 +2042,7 @@ function update(dt){
   }
   updateFlames(dt);
   updateBeams();
+  updateBooms();
   // afterburn damage, 4 ticks per second
   for (const list of [tanks, shapes]) for (const e of list) {
     const ab = e.afterburn;
@@ -2022,10 +2263,11 @@ function defBarrel(kind){
   if (kind === 'flame') Object.assign(b, {len:1.65, w:0.55, w2:0.95, spread:11.5, recoil:0, anim:false});
   if (kind === 'beam') Object.assign(b, {len:2.1, w:0.9, recoil:2, anim:true, charge:1, color:'#5cff7a'});
   if (kind === 'mine') Object.assign(b, {len:1.5, w:0.8, dmg:2.4, pen:2.6, recoil:0.4});
+  if (kind === 'drone') Object.assign(b, {len:1.5, w:0.7, w2:1.15, dmg:0.8, pen:3, recoil:0, color:'#ffd24a'}, DRONE_DEF);
   return b;
 }
 function blankDef(){
-  return {name:'New Tank', parent:'default', tier:15, reload:0.6, flameRate:0.045, cylEnergy:100, energyUse:1, energyRegen:60, energyDelay:1, maxMines:12, fov:1, spd:1, size:1, hpMul:1, bodyMul:1,
+  return {name:'New Tank', parent:'default', tier:15, reload:0.6, flameRate:0.045, cylEnergy:100, energyUse:1, energyRegen:60, energyDelay:1, maxMines:12, maxDrones:0, fov:1, spd:1, size:1, hpMul:1, bodyMul:1,
     statMul:Object.assign({}, NO_STATMUL), barrels:[defBarrel('gun')], acc:[]};
 }
 // the Raygun: put in the Lab once, as a private tank only the admin can use (then it is edited there like any other)
@@ -2041,13 +2283,14 @@ const r1 = v => Math.round(v * 1000) / 1000;
 function classToRaw(key, src, asCopy = true){
   const c = src || CLASSES[key];
   return {name:asCopy ? (c.name + ' Copy').slice(0, 20) : c.name.slice(0, 20), parent:PARENT[key] || 'default', parents:(c.alsoFrom || []).slice(), tier:c.tier || 1, reload:c.reload || 0.6, flameRate:c.flameRate || 0.045, cylEnergy:c.cylEnergy ?? 100, energyUse:c.energyUse ?? 1, energyRegen:c.energyRegen ?? 60, energyDelay:c.energyDelay ?? 1,
-    maxMines:c.maxMines ?? 12, fov:c.fov || 1, spd:c.spd || 1, size:c.size || 1, hpMul:c.hpMul || 1, bodyMul:c.bodyMul ?? 1, spdPierce:c.spdPierce || 0,
+    maxMines:c.maxMines ?? 12, maxDrones:c.maxDrones || 0, fov:c.fov || 1, spd:c.spd || 1, size:c.size || 1, hpMul:c.hpMul || 1, bodyMul:c.bodyMul ?? 1, spdPierce:c.spdPierce || 0,
     statMul:Object.assign({}, NO_STATMUL, c.statMul || {}),
     acc:(c.acc || []).map(a => ({type:a.type, a:r1(a.a * 180 / Math.PI), dist:a.dist, size:a.size, layer:a.layer, color:a.color, count:a.count, spin:r1(a.spin * 180 / Math.PI)})),
     barrels:c.barrels.map(b => Object.assign(defBarrel(b.kind), {
       fire:b.fire !== 0, a:r1(wrapA(b.a) * 180 / Math.PI), y:r1(b.y), x:r1(b.x || 0), len:r1(b.len), w:r1(b.w), w2:r1(b.w2 || 0), delay:r1(b.delay), dmg:r1(b.dmg), pen:r1(b.pen || 1),
       spd:r1(b.spd), size:r1(b.size), life:b.kind === 'mine' || b.kind === 'beam' ? 1 : r1(b.life), mlife:b.kind === 'mine' ? b.life : 22,
       ...(b.kind === 'beam' ? {color:b.color, charge:b.charge} : {}),
+      ...(b.kind === 'drone' ? Object.fromEntries(['color'].concat(Object.keys(DRONE_DEF)).map(k => [k, b[k]])) : {}),
       spread:r1((b.spread || 0) * 180 / Math.PI), count:b.count || 1, spdVar:r1(b.spdVar || 0), recoil:r1(b.recoil !== undefined ? b.recoil : 1),
       knock:r1(b.knock || 1), fric:b.fric || 0.95, push:r1(b.push ?? 1), splitN:b.split ? b.split.n : 0, splitDmg:b.split ? b.split.dmg : 0.5, anim:!!b.anim,
       sa:r1((b.sa || 0) * 180 / Math.PI), sy:r1(b.sy || 0), sx:r1(b.sx || 0), rate:r1(b.rate || 1)}))};
@@ -2070,6 +2313,13 @@ function compileDef(d){
     if (rate !== 1) common.rate = rate;
     common.fire = b.fire === false || b.fire === 0 ? 0 : 1;
     if (b.kind === 'beam') return BM(Object.assign(common, {charge:n(b.charge, 0.1, 10, 1), recoil:recoilOn ? n(b.recoil, 0, 15, 0) : 0, color:/^#[0-9a-f]{6}$/i.test(b.color) ? b.color : '#5cff7a'}));
+    if (b.kind === 'drone') {
+      const o = {size:n(b.size, 0.2, 6, 1), pen:n(b.pen, 0.1, 100, 3), dmg:n(b.dmg, 0, 20, 0.8), w2:n(b.w2, 0.15, 3, 1.15), recoil:0, color:/^#[0-9a-f]{6}$/i.test(b.color) ? b.color : '#ffd24a'};
+      for (const k in DRONE_NUM) { const [lo, hi, def, whole] = DRONE_NUM[k], v = b[k] === undefined || b[k] === null || b[k] === '' ? def : n(b[k], lo, hi, def); o[k] = whole ? Math.round(v) : v; }
+      for (const k in DRONE_BOOL) o[k] = b[k] === undefined ? DRONE_BOOL[k] : !!b[k];
+      for (const k in DRONE_PICK) o[k] = typeof b[k] === 'string' && Object.hasOwn(DRONE_PICK[k], b[k]) ? b[k] : DRONE_DEF[k];
+      return DR(Object.assign(common, o));
+    }
     if (b.kind === 'flame') return F(Object.assign(common, {w2:n(b.w2, 0.2, 3, 0.95), life:n(b.life, 0.2, 4, 1), spread:n(b.spread, 0, 90, 11.5) * Math.PI / 180, recoil:recoilOn ? n(b.recoil, 0, 15, 0) : 0}));
     if (b.kind === 'mine') return M(Object.assign(common, {pen:n(b.pen, 0.1, 30, 2.6), life:n(b.mlife, 2, 60, 22), recoil:recoilOn ? n(b.recoil, 0, 15, 0.4) : 0, fric:n(b.fric, 0.85, 0.99, 0.95), push:n(b.push, 0, 20, 1)}));
     const g = G(Object.assign(common, {pen:n(b.pen, 0.1, 30, 1), life:n(b.life, 0.1, 5, 1), spread:n(b.spread, 0, 90, 2) * Math.PI / 180,
@@ -2082,7 +2332,7 @@ function compileDef(d){
   const sm = {}, rawSm = d.statMul && typeof d.statMul === 'object' ? d.statMul : {};
   for (const k in NO_STATMUL) sm[k] = n(rawSm[k], 0, 5, 1);
   return {statMul:sm, acc:compileAcc(d.acc),name:String(d.name || 'Custom').slice(0, 20) || 'Custom', tier:Math.round(n(d.tier, 1, 300, 15)), reload:n(d.reload, 0.05, 8, 0.6),
-    flameRate:n(d.flameRate, 0.02, 0.3, 0.045), cylEnergy:n(d.cylEnergy, 1, 1e6, 100), energyUse:n(d.energyUse, 0, 100, 1), energyRegen:n(d.energyRegen, 0, 1e6, 60), energyDelay:n(d.energyDelay, 0, 30, 1), maxMines:Math.round(n(d.maxMines, 0, 1000000, 12)), fov:n(d.fov, 0.6, 2, 1), spd:n(d.spd, 0.3, 2.5, 1),
+    flameRate:n(d.flameRate, 0.02, 0.3, 0.045), cylEnergy:n(d.cylEnergy, 1, 1e6, 100), energyUse:n(d.energyUse, 0, 100, 1), energyRegen:n(d.energyRegen, 0, 1e6, 60), energyDelay:n(d.energyDelay, 0, 30, 1), maxMines:Math.round(n(d.maxMines, 0, 1000000, 12)), maxDrones:Math.round(n(d.maxDrones, 0, DRONE_HARD, 0)), fov:n(d.fov, 0.6, 2, 1), spd:n(d.spd, 0.3, 2.5, 1),
     size:n(d.size, 0.5, 2.5, 1), hpMul:n(d.hpMul, 0.25, 5, 1), bodyMul:n(d.bodyMul, 0, 10, 1), spdPierce:d.spdPierce === undefined || d.spdPierce === null || d.spdPierce === '' ? (looksSniper(barrels) ? 1 : 0) : n(d.spdPierce, 0, 10, 0), barrels, custom:true, ...tankExtras(d)};
 }
 // how a tank is obtained: shop price, a drop from killing something, tradeable or not
@@ -2094,7 +2344,7 @@ function tankExtras(d){
   const q = d.quest && typeof d.quest === 'object' && d.quest.on ? d.quest : null;
   const ids = (a, max) => (Array.isArray(a) ? a : []).filter(s => typeof s === 'string' && /^[a-z0-9_]{1,44}$/i.test(s)).slice(0, max || 40);
   const quest = q ? {type:['kills','shapes','bosses','exp','level','games'].includes(q.type) ? q.type : 'kills', n:Math.round(n(q.n, 1, 1e9, 100)),
-    tank:/^[a-z0-9_]{1,44}$/i.test(String(q.tank || '')) ? String(q.tank) : '', tanks:ids(q.tanks), lines:ids(q.lines), kinds:ids(q.kinds, 3).filter(k => ['gun', 'flame', 'mine'].includes(k)),
+    tank:/^[a-z0-9_]{1,44}$/i.test(String(q.tank || '')) ? String(q.tank) : '', tanks:ids(q.tanks), lines:ids(q.lines), kinds:ids(q.kinds, 4).filter(k => ['gun', 'flame', 'mine', 'drone'].includes(k)),
     life:!!q.life, text:String(q.text || '').slice(0, 160)} : null;
   // "also upgrades from": more tanks (besides the main "upgrades from") that can upgrade into this one
   return {drop:dr, shop, quest, trade:!!d.trade, locked:!!(dr || shop || quest), anyParent:d.parent === '*', alsoFrom:ids(d.parents, 30), value:Math.round(n(d.value, 0, 1e7, 0))};
@@ -2196,7 +2446,7 @@ function coreApi(){
     update, moveStep, initWorld, resetWorld, newTank, placeTank, setClass, refreshTank, addStat, freePoints, setXtra, XTRA_MAX, PACKS, availableUpgrades, canUseClass,
     lvlScore, levelFor, viewRange, applyRules, cleanRules, setCustom, cleanCustom, publicCustom, rollCrate, pointsAt, effLvl,
     BOSSES, makeBoss, makeHunter, sourceName, compileFood, capCost, capOf, maxZoomOut, STAT_CAP_MAX, ZOOM_IN_MAX, setPlaza, get plaza(){ return PLAZA; }, botQueueLen:() => botQueue.length, PLAZA_HALF, CX, CY, setMaze, setMazeHumans, get maze(){ return MAZE; }, baseAt, baseRect, MAZE_TEAM, TEAM_COL, TEAM_NAME, looksSniper, inWall,
-    skinValue, tankValue, isBox, boxItems, canTradeSkin, STALLS, BOOTH, boothSlot, cleanBooth, boothBlocked, get CUSTOM(){ return CUSTOM; }, hasFlame, energyMax, flameEnergy, PARENT, raygunEntry, castBeam, SOLIDS, inSolid,
+    skinValue, tankValue, isBox, boxItems, canTradeSkin, STALLS, BOOTH, boothSlot, cleanBooth, boothBlocked, get CUSTOM(){ return CUSTOM; }, hasFlame, energyMax, flameEnergy, PARENT, raygunEntry, castBeam, hasDrones, SOLIDS, inSolid,
   };
 }
 

@@ -526,7 +526,9 @@
   .chips{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
   .chip{border:3px solid #c5c9d0;background:#fff;border-radius:14px;padding:3px 10px;font-size:12px;cursor:pointer}
   .chip.on{border-color:#ffb02e;background:#fff3d6}
-  .chip.g{color:#2b6fa8}.chip.f{color:#c0531f}.chip.m{color:#6a4fc0}.chip.b{color:#1f9a45}
+  .chip.g{color:#2b6fa8}.chip.f{color:#c0531f}.chip.m{color:#6a4fc0}.chip.b{color:#1f9a45}.chip.d{color:#b0831a}
+  .fld.pick{grid-template-columns:minmax(0,1fr);gap:3px;margin:8px 0}.fld.pick select{margin:0;min-width:0;width:100%}
+  .dsec{margin:14px 0 4px;padding-top:8px;border-top:2px dashed #c9ced6;font-size:14px;font-weight:bold}
   .tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}
   .tools input[type=number]{width:52px;padding:4px;border:2px solid #9aa0a8;border-radius:4px;font:inherit}
   .visRow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -933,7 +935,7 @@ let feed = [], killTags = [];
 // localMode: Sandbox / Test drive run right here in the browser; otherwise you play on the server
 let localMode = false;
 const cam = { x:CX, y:CY, zoom:1 };
-const mouse = { x:0, y:0, down:false };
+const mouse = { x:0, y:0, down:false, right:false };
 const keys = {};
 function addFeed(msg, col){ feed.push({msg, col, t:gameTime}); if (feed.length > 6) feed.shift(); }
 
@@ -1400,6 +1402,77 @@ function drawMine(g, m, alpha){
   if (Math.sin(gameTime * 6 + (m.uid || 0)) > 0) { g.beginPath(); g.arc(0, 0, R * 0.17, 0, TAU); g.fillStyle = '#fff'; g.fill(); }
   g.restore();
 }
+// ---- DRONES
+// which barrel a drone came from (online only its number is sent: the rest is looked up from its tank)
+function droneB(p){
+  if (p.owner || p.kind) return p.b;   // Sandbox, or one that just popped
+  const o = p.team === NET.myUid && player ? player : NET.ents.get(p.team) || NET.boardObj.get(p.team), c = o && CLASSES[o.cls], b = c && c.barrels[p.bi];
+  if (b && b.kind === 'drone' && (!p.cls || p.cls === o.cls)) { p.b = b; p.cls = o.cls; }
+  return p.b || null;
+}
+const DRONE_POLY = {tri:[3, 0, 1.2], square:[4, Math.PI / 4, 1.18], pent:[5, 0, 1.1], hex:[6, 0, 1.06], diamond:[4, 0, 1.25]};
+function drawDroneShape(g, b, x, y, r, rot, color, alpha, flash, t){
+  const col = b.tint ? b.color : color, edge = dark(col), L = b.look, lw = Math.min(4, Math.max(1.6, r * 0.26));
+  g.save(); g.translate(x, y); g.rotate(rot); g.globalAlpha *= alpha;
+  g.lineWidth = lw; g.lineJoin = 'round'; g.strokeStyle = edge; g.fillStyle = col;
+  if (b.gun && L !== 'tank') { g.fillStyle = COL.barrel; g.strokeStyle = COL.barrelS; g.beginPath(); g.rect(0, -r * 0.34, r * 1.55, r * 0.68); g.fill(); g.stroke(); g.fillStyle = col; g.strokeStyle = edge; }
+  const body = () => { g.fill(); if (flash > 0) { g.fillStyle = 'rgba(255,255,255,' + flash * 0.6 + ')'; g.fill(); g.fillStyle = col; } g.stroke(); };
+  const poly = pts => { g.beginPath(); pts.forEach((q, i) => i ? g.lineTo(q[0] * r, q[1] * r) : g.moveTo(q[0] * r, q[1] * r)); g.closePath(); body(); };
+  const round = (cx, cy, rx, ry) => { g.beginPath(); g.ellipse(cx * r, cy * r, rx * r, ry * r, 0, 0, TAU); };
+  if (DRONE_POLY[L]) { const q = DRONE_POLY[L]; polyPath(g, q[0], r * q[2], q[1]); body(); }
+  else if (L === 'star' || L === 'saw') {
+    const n = L === 'star' ? 5 : 10, a = L === 'star' ? 1.25 : 1.12, c = L === 'star' ? 0.58 : 0.82, tw = L === 'saw' ? 0.18 : 0;
+    poly(Array.from({length:n * 2}, (_, i) => { const q = i * Math.PI / n + (i % 2 ? 0 : tw), k = i % 2 ? c : a; return [Math.cos(q) * k, Math.sin(q) * k]; }));
+    if (L === 'saw') { round(0, 0, 0.3, 0.3); g.fillStyle = edge; g.fill(); }
+  }
+  else if (L === 'arrow') poly([[1.3, 0], [-0.85, 0.95], [-0.4, 0], [-0.85, -0.95]]);
+  else if (L === 'plane') {
+    poly([[0.35, 0], [-0.5, 1.15], [-0.85, 1.15], [-0.45, 0], [-0.85, -1.15], [-0.5, -1.15]]);
+    poly([[1.4, 0], [0.9, 0.28], [-0.9, 0.28], [-1.15, 0.55], [-1.15, -0.55], [-0.9, -0.28], [0.9, -0.28]]);
+    round(0.55, 0, 0.3, 0.14); g.fillStyle = edge; g.fill();
+  }
+  else if (L === 'bee') {
+    const fl = 0.75 + 0.25 * Math.sin(t * 50);
+    g.fillStyle = 'rgba(255,255,255,.75)'; for (const s of [-1, 1]) { g.beginPath(); g.ellipse(-0.05 * r, s * 0.85 * r, 0.34 * r, 0.62 * r * fl, s * 0.35, 0, TAU); g.fill(); g.stroke(); } g.fillStyle = col;
+    round(0, 0, 1.1, 0.78); body();
+    g.save(); round(0, 0, 1.1, 0.78); g.clip(); g.fillStyle = edge; g.fillRect(-0.72 * r, -r, 0.26 * r, 2 * r); g.fillRect(-0.18 * r, -r, 0.26 * r, 2 * r); g.restore();
+  }
+  else if (L === 'ghost') {
+    g.beginPath(); g.arc(0.15 * r, 0, 0.95 * r, -Math.PI / 2, Math.PI / 2);
+    for (let i = 0; i < 4; i++) { const y1 = 0.95 - (i + 0.5) * 0.475, y2 = 0.95 - (i + 1) * 0.475, w = 0.12 * Math.sin(t * 7 + i); g.lineTo((-1.15 + w) * r, y1 * r); g.lineTo((-0.8 + w) * r, y2 * r); }
+    g.closePath(); body();
+  }
+  else if (L === 'tank') { g.fillStyle = COL.barrel; g.strokeStyle = COL.barrelS; g.beginPath(); g.rect(0, -r * 0.38, r * 1.75, r * 0.76); g.fill(); g.stroke(); g.fillStyle = col; g.strokeStyle = edge; round(0, 0, 1, 1); body(); }
+  else { round(0, 0, 1, 1); body(); }
+  if (b.eyes || L === 'ghost') for (const s of [-1, 1]) { round(0.3, s * 0.34, 0.22, 0.22); g.fillStyle = '#fff'; g.fill(); round(0.38, s * 0.34, 0.11, 0.11); g.fillStyle = '#26282c'; g.fill(); }
+  g.restore();
+}
+function drawDrone(g, p, scale, alpha){
+  const b = droneB(p) || DRONE_DEF; let a = alpha === undefined ? 1 : alpha;
+  if (p.life !== undefined && p.life - p.age < 1.5 && Math.sin((p.life - p.age) * 20) > 0) a *= 0.5;   // about to run out of time
+  drawDroneShape(g, b, p.x, p.y, p.r * (scale || 1), p.rot || 0, p.color, a, p.flash || 0, gameTime + (p.uid || 0));
+}
+// your drones: how many are alive, and how many you can have
+function droneCount(){
+  const c = player && CLASSES[player.cls]; if (!c || !hasDrones(player.cls)) return null;
+  let n = 0, max = 0; for (const p of projs) if (p.type === 'drone' && (p.owner ? p.owner === player : p.team === player.uid)) n++;
+  for (const b of c.barrels) if (isDroneBarrel(b)) max += b.max;
+  return [n, Math.min(max, droneCap(c))];
+}
+// what the right mouse button (or Shift, or the phone button) does with this tank: null = nothing
+function droneAlt(k){ const c = CLASSES[k], b = c && c.barrels.find(q => isDroneBarrel(q) && droneSteered(q) && q.right !== 'none'); return b ? b.right : null; }
+const DRONE_ALT = {repel:['PUSH AWAY', 'push them away'], recall:['CALL BACK', 'call them back'], blow:['BLOW UP', 'blow them all up']};
+const droneHint = {cls:'', until:0};
+function wantAlt(){ return !!player && !!droneAlt(player.cls) && (mouse.right || !!keys.ShiftLeft || !!keys.ShiftRight || (touch.used && (touch.alt || performance.now() < (touch.altUntil || 0)))); }
+// where the mouse is, counted from your tank (on phones: how far you push the aim stick)
+function droneAim(){
+  if (touch.used) {
+    const v = touch.aim ? stickVec(touch.aim) : null, far = Math.min(W, H) * 0.62 / cam.zoom;
+    if (v && v[2] >= 12) return [Math.round(v[0] * far), Math.round(v[1] * far)];
+    return [Math.round(Math.cos(player.angle) * far * 0.6), Math.round(Math.sin(player.angle) * far * 0.6)];
+  }
+  return [Math.round(cam.x + (mouse.x - W / 2) / cam.zoom - player.x) || 1, Math.round(cam.y + (mouse.y - H / 2) / cam.zoom - player.y)];
+}
 function drawBullet(g, p, scale, alpha){
   let a = alpha === undefined ? p.al ?? 1 : alpha;
   if (p.life !== undefined) { const rem = p.life - p.age; if (rem < 0.15) a *= Math.max(0, rem / 0.15); }
@@ -1787,6 +1860,8 @@ function draw(){
   for (const s of shapes) if (vis(s.x, s.y, s.R + 6)) drawShape(g, s, Math.min(1, (gameTime - s.born) / 0.3 + 0.2));
   // bullets
   for (const p of projs) if (p.type === 'bullet' && vis(p.x, p.y, p.r + 4)) drawBullet(g, p, 1);
+  // drones
+  for (const p of projs) if (p.type === 'drone' && vis(p.x, p.y, p.r * 2)) drawDrone(g, p);
   // tanks
   for (const t of tanks) {
     if (!vis(t.x, t.y, t.r * 4)) continue;
@@ -1830,6 +1905,12 @@ function draw(){
     else if (e.kind === 'shape') drawShape(g, e, sc, al);
     else if (e.kind === 'bullet') drawBullet(g, e, sc, al);
     else if (e.kind === 'mine') drawMine(g, e, al);
+    else if (e.kind === 'drone') drawDrone(g, e, sc, al);
+    else if (e.kind === 'boom') {   // a drone blew up
+      const q = Math.sqrt(k); g.fillStyle = '#ff9a3c'; g.globalAlpha = al * 0.45; g.beginPath(); g.arc(e.x, e.y, e.r * q, 0, TAU); g.fill();
+      g.fillStyle = '#ffe27a'; g.globalAlpha = al * 0.6; g.beginPath(); g.arc(e.x, e.y, e.r * q * 0.6, 0, TAU); g.fill();
+      g.strokeStyle = e.color; g.globalAlpha = al; g.lineWidth = 5; g.beginPath(); g.arc(e.x, e.y, e.r * q, 0, TAU); g.stroke(); g.globalAlpha = 1;
+    }
     else if (e.kind === 'fw') drawFirework(g, e.x, e.y, e.r * 4.2, k, e.n % 60, e.color);
     else if (e.kind === 'ring') {
       g.globalAlpha = al; g.strokeStyle = e.color; g.lineWidth = 4;
@@ -1865,9 +1946,16 @@ const CARD_COLS = ['#8fe8a0', '#f7e27a', '#f59a9a', '#f5bf7a', '#9fb4f5', '#8fe0
 function drawHUD(g){
   hudRects = []; CHAT.floor = H - 16; CHAT.cards = 0;
   // top labels
-  let ty = 14;
+  let ty = testDrive && localMode ? 60 : 14;   // (below the SPAWN BOT button)
   if (player && player.alive) {
     const labels = [];
+    const dc = droneCount();
+    if (dc) {
+      labels.push(`Drones: ${dc[0]} / ${dc[1]}`);
+      if (droneHint.cls !== player.cls) { droneHint.cls = player.cls; droneHint.until = performance.now() + 9000; }
+      const alt = droneAlt(player.cls), steer = CLASSES[player.cls].barrels.some(b => isDroneBarrel(b) && droneSteered(b));
+      if (performance.now() < droneHint.until) labels.push(!steer ? 'Your drones fight by themselves' : touch.used ? 'Right thumb: steer your drones' : 'Hold shoot: drones go to your mouse' + (alt ? '  ·  Right click or Shift: ' + DRONE_ALT[alt][1] : ''));
+    } else droneHint.cls = '';
     if (autoFire) labels.push('Auto Fire: ON');
     if (autoSpin) labels.push('Auto Spin: ON');
     if (sandbox) labels.push('Sandbox · K = level up');
@@ -2293,12 +2381,16 @@ function drawTouchUI(g){
   };
   btn('AUTO FIRE', 54, autoFire, () => { autoFire = !autoFire; });
   btn('⏏ MENU', 102, false, () => leaveToMenu());
+  const alt = droneAlt(player.cls);
+  if (!alt) touch.alt = false;
+  else btn(DRONE_ALT[alt][0], 220, !!touch.alt, () => { if (alt === 'blow') touch.altUntil = performance.now() + 400; else touch.alt = !touch.alt; });
   if (!touch.move && !touch.aim && gameTime - (touch.hintAt ?? (touch.hintAt = gameTime)) < 8)
     txt(g, 'Left thumb: move  ·  Right thumb: aim & shoot', W / 2, H * 0.3, 18, '#fff');
   if (H > W * 1.1) txt(g, '↻ Turn your phone sideways for a bigger view', W / 2, H * 0.36, 15, '#ffe27a');
 }
 cv.addEventListener('mousedown', e => {
   mouse.x = e.clientX; mouse.y = e.clientY;
+  if (e.button === 2) mouse.right = true;
   if (e.button !== 0) return;
   const h = hudHit(e.clientX, e.clientY);
   if (h) { h.act(); mouse.onHud = true; return; }
@@ -2306,9 +2398,9 @@ cv.addEventListener('mousedown', e => {
   mouse.onHud = false;
   mouse.down = true;
 });
-window.addEventListener('mouseup', e => { if (e.button === 0) { mouse.down = false; mouse.onHud = false; } });
+window.addEventListener('mouseup', e => { if (e.button === 2) mouse.right = false; if (e.button === 0) { mouse.down = false; mouse.onHud = false; } });
 cv.addEventListener('contextmenu', e => e.preventDefault());
-window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.down = false; });
+window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.down = mouse.right = false; });
 window.addEventListener('keydown', e => {
   const tag = document.activeElement ? document.activeElement.tagName : '';
   if (!$('payBox').classList.contains('hidden')) { if (e.code === 'Escape') payHide(); return; }
@@ -2810,7 +2902,7 @@ function predictFire(firing){
   let rvx = 0, rvy = 0, shots = 0, mines = 0;
   const now = performance.now() / 1000;
   c.barrels.forEach((b, i) => {
-    if (b.fire === 0) return;
+    if (b.fire === 0 || b.kind === 'drone') return;   // drones are built and flown by the server
     const rr = barrelGap(c, b, R, m);
     p.bt[i] -= STEP;
     if (!firing) { if (p.bt[i] < 0) p.bt[i] = 0; return; }
@@ -2866,6 +2958,7 @@ function netInputStep(dt){
     if (NET.sentAt.size > 400) NET.sentAt.delete(NET.sentAt.keys().next().value);
     if (NET.pending.length > 240) NET.pending.shift();
     const mv = [NET.seq, ix, iy, Math.round(player.angle * 1000) / 1000, fire ? 1 : 0];
+    if (!PLAZA && hasDrones(player.cls)) { if (wantAlt()) mv[4] |= 2; mv.push(...droneAim()); }
     if (NET.v2) { NET.outQ.push(mv); if (NET.outQ.length >= 2 || mv[4] !== NET.outFire) flushMoves(); NET.outFire = mv[4]; }   // starting to shoot goes out at once
     else rawSend(mv);
   }
@@ -3006,6 +3099,14 @@ function netBuild(dt){
   }
   for (const c of s1.P) {
     const uid = c[0], b = s0.mP.get(uid), mine = c[1] === 1, own = c[5] === NET.myUid;
+    if (c[1] === 2) {
+      let fresh = false; const q = b || c, e = get(uid, () => { fresh = true; return {type:'drone', uid, age:0, flash:0, hpFrac:1, bi:c[8]}; });
+      e.x = L(q[2], c[2]); e.y = L(q[3], c[3]); e.r = c[4]; e.team = c[5]; e.rot = LA(q[7], c[7]); e.life = L(q[6], c[6]);
+      e.color = own ? myColor() : teamColorOf(c[5]);
+      if (c[9] / 1000 < e.hpFrac - 0.001) e.flash = 1; else e.flash = Math.max(0, e.flash - dt * 6); e.hpFrac = c[9] / 1000;
+      if (fresh && b === undefined && own && player && player.kick && droneB(e)) { if (e.b.anim) player.kick[e.bi] = 1; SFX.shoot('drone'); }
+      ease(e, 'mP', uid, 2); P.push(e); continue;
+    }
     if (!b && !mine) continue;   // brand-new bullet: wait one update so it never stands still
     const bb = b || c;
     let fresh = false;
@@ -3026,7 +3127,7 @@ function netBuild(dt){
       if (e.er) { e.rot += e.er; e.er *= soft; }
       P.push(e); continue;
     }
-    if (!own) { ease(e, 'mP', uid, 2); P.push(e); continue; }
+    if (!own || c[7] === -1) { if (fresh && own) SFX.far(c[2], c[3], 'gun'); ease(e, 'mP', uid, 2); P.push(e); continue; }   // (your drones' shots fly where the drones are drawn)
     if (e.done) continue;
     let g = NET.twins.get(uid);
     if (!g && fresh && c[7]) {
@@ -3102,6 +3203,11 @@ function netBuild(dt){
     else if (e.type === 'shape') pushFx(e, 0.25);
     else if (e.type === 'bullet') { if (!e.hid) pushFx(e, 0.15); }
     else if (e.type === 'mine') { if (!e.hid) pushFx(e, 0.2); }
+    else if (e.type === 'drone' && droneB(e)) {
+      pushFx(e, 0.2);
+      const o = e.team === NET.myUid ? player : NET.boardObj.get(e.team);   // (drones of a tank that died or evolved just vanish)
+      if (e.b.boom && o && o.cls === e.cls && o.alive !== false) { fx.push({kind:'boom', x:e.x, y:e.y, r:e.b.boom, color:e.b.tint ? e.b.color : e.color, t:0, dur:0.4}); SFX.boom(e.x, e.y); }
+    }
     ents.delete(uid);
   }
   for (const e of T) { for (let i = 0; i < e.kick.length; i++) e.kick[i] = Math.max(0, (e.kick[i] || 0) - dt * 7); e.flash = Math.max(0, e.flash - dt * 6); }
@@ -3322,6 +3428,7 @@ HOOKS.beforeUpdate = dt => {
   if (autoSpin) player.angle += dt * 1.4;
   else player.angle = aimAt(player.angle, W / 2 + (player.x - cam.x) * cam.zoom, H / 2 + (player.y - cam.y) * cam.zoom);
   player.firing = wantFire();
+  if (hasDrones(player.cls)) { player.alt = wantAlt(); [player.aimX, player.aimY] = droneAim(); }
 };
 HOOKS.tankDeath = (v, k, killer) => {
   if (k && k === player) addFeed(`You destroyed ${v.name}!`, COL.player);
@@ -3600,6 +3707,7 @@ const TANK_FIELDS = [
   {key:'energyRegen', label:'Flame energy refill per second', min:0, max:1000000, step:5},
   {key:'energyDelay', label:'Seconds before flame energy refills', min:0, max:30, step:0.1},
   {key:'maxMines',  label:'Max mines on the ground (0 = unlimited)', min:0, max:1000000, step:1},
+  {key:'maxDrones', label:'Max drones for the whole tank (0 = only each drone barrel\'s own limit)', min:0, max:DRONE_HARD, step:1},
   {key:'fov',       label:'Field of view',                min:0.6,  max:2,    step:0.05},
   {key:'spd',       label:'Movement speed ×',             min:0.3,  max:2.5,  step:0.05},
   {key:'size',      label:'Body size ×',                  min:0.5,  max:2.5,  step:0.05},
@@ -3609,15 +3717,16 @@ const TANK_FIELDS = [
 ];
 const BF = (key, label, min, max, step, kinds) => ({key, label, min, max, step, kinds});
 const BARREL_FIELDS = [
-  {key:'fire', label:'Shoots (off = looks only, never fires)', type:'bool', kinds:'gfmb'},
-  BF('a', 'Angle (degrees)', -180, 180, 1, 'gfmb'),
-  BF('y', 'Side offset', -2, 2, 0.02, 'gfmb'),
-  BF('x', 'Base distance out from the middle (for bent barrels)', 0, 4, 0.05, 'gfmb'),
+  {key:'fire', label:'Shoots (off = looks only, never fires)', type:'bool', kinds:'gfmbd'},
+  BF('a', 'Angle (degrees)', -180, 180, 1, 'gfmbd'),
+  BF('y', 'Side offset', -2, 2, 0.02, 'gfmbd'),
+  BF('x', 'Base distance out from the middle (for bent barrels)', 0, 4, 0.05, 'gfmbd'),
   BF('sa', 'Shot angle offset (degrees, shots fly off to the side of the barrel)', -180, 180, 1, 'gfm'),
   BF('sy', 'Shot side offset (shots come out left/right of the barrel)', -4, 4, 0.02, 'gfm'),
   BF('sx', 'Shot forward offset (shots come out further out / closer in)', -4, 4, 0.05, 'gfm'),
-  BF('len', 'Barrel length', 0.5, 4, 0.05, 'gfmb'),
-  BF('w', 'Barrel width', 0.15, 2.5, 0.02, 'gfmb'),
+  BF('len', 'Barrel length', 0.5, 4, 0.05, 'gfmbd'),
+  BF('w', 'Barrel width', 0.15, 2.5, 0.02, 'gfmbd'),
+  BF('w2', 'Barrel width at the tip', 0.15, 3, 0.05, 'd'),
   BF('w2', 'Muzzle width (0 = straight)', 0, 3, 0.05, 'g'),
   BF('w2', 'Nozzle width', 0.2, 3, 0.05, 'f'),
   BF('delay', 'Fire delay (part of reload)', 0, 1, 0.05, 'gfm'),
@@ -3645,7 +3754,36 @@ const BARREL_FIELDS = [
   BF('splitN', 'Splits into pieces (0 = off)', 0, 16, 1, 'g'),
   BF('splitDmg', 'Split piece damage ×', 0.05, 5, 0.05, 'g'),
 ];
-const KIND_CH = {gun:'g', flame:'f', mine:'m', beam:'b'}, KIND_NAME = {gun:'Gun', flame:'Flame', mine:'Mine', beam:'Laser beam'};
+// drone barrels: everything about the drones. sec = heading, hint = small text, if = only shown while that is true
+const DF = (key, label, step, more) => Object.assign({key, label, min:DRONE_NUM[key][0], max:DRONE_NUM[key][1], step, kinds:'d'}, more);
+const DP = (key, label) => ({key, label, type:'pick', kinds:'d'}), DB = (key, label, more) => Object.assign({key, label, type:'bool', kinds:'d'}, more), DS = (sec, hint) => ({sec, hint, kinds:'d'});
+BARREL_FIELDS.push(
+  {key:'anim', label:'Barrel kicks back when a drone comes out', type:'bool', kinds:'d'},
+  DS('🛸 HOW MANY DRONES'),
+  DF('max', 'Max drones from this barrel', 1), DF('every', 'Seconds to build one (Fire Rate points make it faster)', 0.05), DF('batch', 'Drones built at once', 1),
+  DB('auto', 'Builds by itself (off = only while you hold shoot)'), DB('full', 'Starts with all its drones already out'), DF('dlife', 'Lifetime of a drone in seconds (0 = forever)', 1),
+  DS('🧠 BRAIN'),
+  DP('brain', 'Brain'), DP('hunt', 'Attacks'), DF('see', 'How far it notices enemies and food', 10), DB('share', 'Share out targets (not all on the same one)'),
+  DP('right', 'Right click'), DF('leash', 'How far from you it may go (0 = anywhere)', 25),
+  DS('✈️ FLYING'),
+  BF('spd', 'Drone speed × (Range points add more)', 0.1, 4, 0.05, 'd'), DF('turn', 'How sharply it turns ×', 0.05), DF('dash', 'Charge: speed × when it gets close (1 = off)', 0.1),
+  DF('stand', 'Keeps this far away from its target and circles it (0 = crashes into it)', 10), DB('fly', 'Flies over maze walls and trees'),
+  DP('form', 'With nothing to do'), DF('orbit', 'Distance from you (× your size)', 0.1), DF('orbitSpd', 'Circling speed (degrees per second, minus = other way)', 5),
+  DS('⚔️ CRASH DAMAGE & HEALTH'),
+  BF('dmg', 'Crash damage ×', 0, 20, 0.05, 'd'), BF('pen', 'Drone health ×', 0.1, 100, 0.1, 'd'), DF('heal', 'Heals itself (% per second)', 1), DF('push', 'Pushback on tanks ×', 0.1),
+  DS('🔫 GUN ON THE DRONE'),
+  DB('gun', 'Has its own gun', {again:true}),
+  ...[DF('gDmg', 'Bullet damage ×', 0.05), DF('gRate', 'Seconds between shots (Fire Rate points make it faster)', 0.05), DF('gSpd', 'Bullet speed ×', 0.05), DF('gLife', 'Bullet range ×', 0.05), DF('gSize', 'Bullet size ×', 0.05),
+    DF('gPen', 'Bullet penetration ×', 0.1), DF('gCount', 'Bullets per shot', 1), DF('gSpread', 'Spread (degrees · 360 = all around)', 1)].map(f => Object.assign(f, {if:b => b.gun})),
+  DS('✨ SPECIAL POWERS', '0 = off. You can use as many as you like together.'),
+  DF('boom', 'Explodes when it dies: size', 10, {again:true}), DF('boomDmg', 'Explosion damage', 1, {if:b => b.boom > 0}),
+  DF('pieces', 'Breaks into bullets when it dies: how many', 1, {again:true}), DF('piecesDmg', 'Damage of those bullets ×', 0.05, {if:b => b.pieces > 0}),
+  DF('steal', 'Life steal: heals you by this % of its crash damage', 5), DF('burn', 'Sets what it hits on fire (damage per second)', 0.5), DF('infect', 'Food it breaks becomes one of your drones (% chance)', 1),
+  DS('🎨 LOOKS'),
+  DP('look', 'Shape'), BF('size', 'Drone size ×', 0.2, 6, 0.05, 'd'), DF('spin', 'Spins (degrees per second, 0 = looks where it goes)', 10), DB('eyes', 'Has eyes'),
+  DB('tint', 'Own colour (off = your tank colour)', {again:true}), {key:'color', label:'Drone colour', type:'color', kinds:'d', if:b => b.tint},
+);
+const KIND_CH = {gun:'g', flame:'f', mine:'m', beam:'b', drone:'d'}, KIND_NAME = {gun:'Gun', flame:'Flame', mine:'Mine', beam:'Laser beam', drone:'Drones'};
 
 function numField(f, get, set){
   const v = get();
@@ -3743,7 +3881,7 @@ function editBuiltin(k){
 function selectTank(id){
   pruneFresh(id);
   labSel = id && CUSTOM[id] ? id : null;
-  labBarrel = 0; prev.bt = []; prev.parts = [];
+  labBarrel = 0; prev.bt = []; prev.parts = []; prev.drones = [];
   if (labSel) CLASSES.__preview = compileDef(CUSTOM[labSel].def); else delete CLASSES.__preview;
   renderList(); renderEditor(); renderInfo();
 }
@@ -3932,7 +4070,8 @@ function renderEditor(){
     el('button', {disabled:full, onclick:() => addBarrel('gun')}, '+ Gun'),
     el('button', {disabled:full, onclick:() => addBarrel('flame')}, '+ Flame'),
     el('button', {disabled:full, onclick:() => addBarrel('mine')}, '+ Mine'),
-    el('button', {disabled:full, onclick:() => addBarrel('beam')}, '+ Laser beam')));
+    el('button', {disabled:full, onclick:() => addBarrel('beam')}, '+ Laser beam'),
+    el('button', {disabled:full, onclick:() => addBarrel('drone')}, '+ Drones')));
   const chips = el('div', {class:'chips'});
   d.barrels.forEach((b, i) => chips.append(el('span', {class:'chip ' + KIND_CH[b.kind] + (i === labBarrel ? ' on' : ''), onclick:() => { labBarrel = i; renderEditor(); }}, `${i + 1}. ${KIND_NAME[b.kind] || 'Gun'}`)));
   E.append(chips);
@@ -3942,9 +4081,12 @@ function renderEditor(){
   renderAccEditor(E, d);
   refreshStatus();
 }
+// show or hide the settings that belong to a power you just switched on or off (after you let go of the slider)
+let labAgainT = 0;
+function labAgain(){ clearTimeout(labAgainT); labAgainT = setTimeout(() => { const a = document.activeElement; if (a && a.type === 'range' && a.matches(':active')) return labAgain(); renderEditor(); }, 200); }
 function renderBarrelEditor(E, d, b, full){
   const kindSel = el('select');
-  for (const k of ['gun', 'flame', 'mine', 'beam']) kindSel.append(el('option', {value:k}, 'Barrel type: ' + KIND_NAME[k]));
+  for (const k in KIND_NAME) kindSel.append(el('option', {value:k}, 'Barrel type: ' + KIND_NAME[k]));
   kindSel.value = b.kind;
   kindSel.addEventListener('change', () => {
     const nb = defBarrel(kindSel.value);
@@ -3961,7 +4103,15 @@ function renderBarrelEditor(E, d, b, full){
     el('button', {class:'red', onclick:() => { d.barrels.splice(labBarrel, 1); labBarrel = Math.max(0, labBarrel - 1); onEdit(true); }}, 'Delete barrel')));
   const ch = KIND_CH[b.kind] || 'g';
   for (const f of BARREL_FIELDS) {
-    if (!f.kinds.includes(ch)) continue;
+    if (!f.kinds.includes(ch) || (f.if && !f.if(b))) continue;
+    if (f.sec) { E.append(el('div', {class:'dsec'}, f.sec)); if (f.hint) E.append(el('p', {class:'hint'}, f.hint)); continue; }
+    if (f.type === 'pick') {
+      const sel = el('select'); for (const k in DRONE_PICK[f.key]) sel.append(el('option', {value:k}, DRONE_PICK[f.key][k]));
+      sel.value = DRONE_PICK[f.key][b[f.key]] ? b[f.key] : DRONE_DEF[f.key];
+      sel.addEventListener('change', () => { b[f.key] = sel.value; onEdit(false); });
+      E.append(el('div', {class:'fld pick'}, el('label', null, f.label), sel));
+      continue;
+    }
     if (f.type === 'color') {
       const ci = el('input', {type:'color', value:/^#[0-9a-f]{6}$/i.test(b[f.key]) ? b[f.key] : defBarrel(b.kind)[f.key]});
       ci.addEventListener('input', () => { b[f.key] = ci.value; onEdit(false); });
@@ -3971,9 +4121,9 @@ function renderBarrelEditor(E, d, b, full){
     if (f.type === 'bool') {
       const on = b[f.key] === undefined ? defBarrel(b.kind)[f.key] : !!b[f.key];
       const cb = el('input', {type:'checkbox', checked:on});
-      cb.addEventListener('change', () => { b[f.key] = cb.checked; onEdit(false); });
+      cb.addEventListener('change', () => { b[f.key] = cb.checked; onEdit(!!f.again); });
       E.append(el('label', {class:'fld chkf'}, el('span', null, f.label), cb));
-    } else E.append(numField(f, () => b[f.key] ?? defBarrel(b.kind)[f.key], v => { b[f.key] = v; onEdit(false); }));
+    } else E.append(numField(f, () => b[f.key] ?? defBarrel(b.kind)[f.key], v => { const was = b[f.key] ?? defBarrel(b.kind)[f.key]; b[f.key] = v; onEdit(false); if (f.again && !was !== !v) labAgain(); }));
   }
 }
 // ---------- accessories (cosmetic parts) ----------
@@ -4068,12 +4218,13 @@ function renderInfo(){
   const box = $('prevInfo'); box.textContent = '';
   const c = CLASSES.__preview;
   if (!c) return;
-  let dps = 0, ppsec = 0, range = 0, flameDps = 0, mineDmg = 0, beamDps = 0, beamT = 0;
+  let dps = 0, ppsec = 0, range = 0, flameDps = 0, mineDmg = 0, beamDps = 0, beamT = 0, drones = 0, dHit = 0, dHp = 0, dEvery = 0, dGun = 0;
   for (const b of c.barrels) {
     if (b.fire === 0) continue;
     if (b.kind === 'gun') { const n = b.count || 1, rt = b.rate || 1; dps += 3.5 * b.dmg * n / c.reload * rt; ppsec += n / c.reload * rt; range = Math.max(range, BULLET_SPD * b.spd * BULLET_LIFE * b.life); }
     else if (b.kind === 'flame') { flameDps += 38 * b.dmg; range = Math.max(range, 600 * b.spd * 0.42 * b.life * 0.85); }
     else if (b.kind === 'beam') { beamDps = Math.max(beamDps, BEAM_DMG * b.dmg); beamT = b.charge; range = Math.max(range, BEAM_RANGE * b.spd); }
+    else if (b.kind === 'drone') { drones += b.max; dHit = Math.max(dHit, 3.5 * b.dmg); dHp = Math.max(dHp, 6 * b.pen); dEvery = b.every / (b.rate || 1) / b.batch; if (b.gun) dGun += 3.5 * b.gDmg * b.gCount / b.gRate * b.max; }
     else { mineDmg = Math.max(mineDmg, 3.5 * b.dmg); ppsec += 1 / c.reload; }
   }
   const cell = (k, v) => el('div', null, el('span', null, k), v);
@@ -4082,7 +4233,9 @@ function renderInfo(){
   if (flameDps) box.append(cell('AFTERBURN', (flameDps / 38 * 1.8).toFixed(1) + ' dps for 1s+'));
   if (beamDps) box.append(cell('BEAM DAMAGE (to everything it hits)', beamDps.toFixed(1) + ' every ' + beamT + 's'));
   if (mineDmg) box.append(cell('MINE HIT DAMAGE', mineDmg.toFixed(1) + ' / tick'));
-  box.append(cell('PROJECTILES / SEC', ppsec.toFixed(1)));
+  if (drones) box.append(cell('DRONES', Math.min(drones, droneCap(c)) + ' · one every ' + dEvery.toFixed(2) + 's'), cell('DRONE CRASH DAMAGE / HEALTH', dHit.toFixed(1) + ' per tick / ' + dHp.toFixed(0)));
+  if (dGun) box.append(cell('DRONE GUNS DPS (all of them)', dGun.toFixed(1)));
+  if (ppsec) box.append(cell('PROJECTILES / SEC', ppsec.toFixed(1)));
   if (range) box.append(cell('RANGE', Math.round(range) + ' px'));
   box.append(cell('HEALTH / SPEED', `×${c.hpMul} / ×${c.spd}`));
 }
@@ -4161,7 +4314,7 @@ $('modalImport').addEventListener('click', () => {
   try { d = JSON.parse($('modalText').value); } catch (e) { $('modalMsg').textContent = 'That text is not valid tank data.'; return; }
   if (!d || typeof d !== 'object' || !Array.isArray(d.barrels)) { $('modalMsg').textContent = 'That text is not valid tank data.'; return; }
   const clean = Object.assign(blankDef(), d);
-  clean.barrels = d.barrels.slice(0, MAX_BARRELS).map(b => Object.assign(defBarrel(['gun', 'flame', 'mine', 'beam'].includes(b && b.kind) ? b.kind : 'gun'), b));
+  clean.barrels = d.barrels.slice(0, MAX_BARRELS).map(b => Object.assign(defBarrel(Object.hasOwn(KIND_NAME, b && b.kind) ? b.kind : 'gun'), b));
   if (!CLASSES[clean.parent] && !CUSTOM[clean.parent]) clean.parent = 'default';
   clean.name = String(clean.name || 'Imported').slice(0, 20);
   $('labModal').classList.add('hidden');
@@ -5771,6 +5924,43 @@ $('plazaBtn').addEventListener('click', () => {
   startNet({t:'play', plaza:true});
 });
 
+// drones in the editor's picture: a light copy of how they fly (formation, or to your mouse while it is over the picture)
+function previewDrones(g, c, cx, cy, r, ang, dt, w, h){
+  const k = r / 25, D = prev.drones = prev.drones || [], T = {x:cx, y:cy, r, angle:ang, cls:'__preview', _dn:{}}, room = droneCap(c), now = performance.now() / 1000;
+  const real = gameTime; gameTime = now;   // the formations run on the game clock, which stands still in here
+  try {
+    c.barrels.forEach((b, i) => {
+      if (!isDroneBarrel(b) || !prev.fire) return;
+      const n = D.filter(d => d.bi === i).length, gap = b.every / (b.rate || 1);
+      if (!prev.bt[i]) prev.bt[i] = 0;
+      if (n >= b.max || D.length >= room) { prev.bt[i] = gap; return; }
+      prev.bt[i] = Math.min(prev.bt[i], gap) - dt;
+      if (prev.bt[i] > 0) return;
+      prev.bt[i] = gap; if (b.anim) prev.kick[i] = 1;
+      const [x, y, a] = shotOrigin(T, b);
+      for (let q = 0; q < b.batch && n + q < b.max && D.length < room; q++) D.push({bi:i, x, y, vx:Math.cos(a) * 320 * k, vy:Math.sin(a) * 320 * k, rot:a, seed:Math.random() * TAU, age:0});
+    });
+    const seen = {};
+    prev.drones = D.filter(d => { const b = c.barrels[d.bi]; if (!prev.fire || !isDroneBarrel(b) || (b.dlife && d.age > b.dlife)) return false; seen[d.bi] = (seen[d.bi] || 0) + 1; return seen[d.bi] <= b.max; });
+    for (const d of prev.drones) { const b = c.barrels[d.bi]; d.fk = b.form + b.orbit + '|' + b.orbitSpd; d.slot = T._dn[d.fk] || 0; T._dn[d.fk] = d.slot + 1; }
+    for (const d of prev.drones) {
+      const b = c.barrels[d.bi], R = Math.max(2, r * 0.45 * b.size), steer = prev.mx !== null && b.brain !== 'guard' && b.brain !== 'stay', sp = DRONE_SPD * b.spd * k; d.age += dt; d.r = R;
+      let x, y, wx, wy;
+      if (b.brain === 'stay') { wx = wy = 0; }
+      else if (steer) { x = prev.mx - d.x; y = prev.my - d.y; const q = Math.hypot(x, y) || 1, f = b.stand ? clamp((q - b.stand * k) / (70 * k), -1, 1) : Math.min(1, q / (45 * k)) * (q < 260 * k ? b.dash : 1), o = b.stand ? (d.seed > Math.PI ? 0.5 : -0.5) : 0; wx = (x / q * f - y / q * o) * sp; wy = (y / q * f + x / q * o) * sp; }
+      else { const [fx, fy] = droneSpot(d, T, b); x = fx - d.x; y = fy - d.y; const q = Math.hypot(x, y) || 1, v = Math.min(q * 6, Math.max(sp, 340 * k)); wx = x / q * v; wy = y / q * v; }
+      const q = Math.min(1, (steer ? 0.075 : 0.14) * b.turn * dt * 60);
+      d.vx += (wx - d.vx) * q; d.vy += (wy - d.vy) * q; d.x += d.vx * dt; d.y += d.vy * dt;
+      if (b.spin) d.rot += b.spin * Math.PI / 180 * dt;
+      else { const a = b.gun ? steer ? Math.atan2(prev.my - d.y, prev.mx - d.x) : Math.atan2(d.y - cy, d.x - cx) : Math.hypot(d.vx, d.vy) > 4 ? Math.atan2(d.vy, d.vx) : d.rot; d.rot += wrapA(a - d.rot) * Math.min(1, 15 * dt); }
+      if (b.gun && steer && prev.parts.length < 500) { d.gt = (d.gt ?? d.seed / TAU * b.gRate) - dt; if (d.gt <= 0) { d.gt = b.gRate; const a0 = Math.atan2(prev.my - d.y, prev.mx - d.x), s = b.gSpread * Math.PI / 180;
+        for (let j = 0; j < b.gCount; j++) { const a = a0 + (b.gCount === 1 ? (Math.random() - 0.5) * s : b.gSpread >= 360 ? j * TAU / b.gCount : (j / (b.gCount - 1) - 0.5) * s); prev.parts.push({kind:'bullet', x:d.x, y:d.y, vx:Math.cos(a) * BULLET_SPD * b.gSpd * k, vy:Math.sin(a) * BULLET_SPD * b.gSpd * k, r:Math.max(1.5, R * 0.42 * b.gSize), age:0, life:BULLET_LIFE * b.gLife, color:COL.player}); } } }
+    }
+    const L = prev.drones;
+    for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const a = L[i], b = L[j], x = b.x - a.x, y = b.y - a.y, d = Math.hypot(x, y) || 1, o = a.r + b.r - d; if (o > 0) { a.x -= x / d * o * 0.25; a.y -= y / d * o * 0.25; b.x += x / d * o * 0.25; b.y += y / d * o * 0.25; } }
+    for (const d of L) if (c.barrels[d.bi].brain !== 'stay' || (d.x > -50 && d.x < w + 50 && d.y > -50 && d.y < h + 50)) drawDroneShape(g, c.barrels[d.bi], d.x, d.y, d.r, d.rot, COL.player, 1, 0, now + d.seed);
+  } finally { gameTime = real; }
+}
 // live preview: draws the tank and simulates its projectiles at preview scale
 function drawPreview(now){
   const w = prevCv.clientWidth, h = prevCv.clientHeight;
@@ -5796,7 +5986,7 @@ function drawPreview(now){
   const k = r / 25, ang = prev.ang;
   if (prev.bt.length !== c.barrels.length) prev.bt = c.barrels.map(b => b.delay * barrelGap(c, b, c.reload));
   if (prev.fire) c.barrels.forEach((b, i) => {
-    if (b.fire === 0) return;
+    if (b.fire === 0 || b.kind === 'drone') return;
     const rr = barrelGap(c, b, c.reload);
     prev.bt[i] -= dt;
     if (prev.bt[i] > 0) return;
@@ -5840,6 +6030,7 @@ function drawPreview(now){
   prev.parts = prev.parts.filter(p => !p.dead && p.x > -200 && p.y > -200 && p.x < w + 200 && p.y < h + 200);
   for (const p of prev.parts) if (p.kind === 'mine') drawMine(g, p);
   for (const p of prev.parts) if (p.kind === 'bullet') drawBullet(g, p, 1);
+  previewDrones(g, c, cx, cy, r, ang, dt, w, h);
   for (let i = 0; i < prev.kick.length; i++) prev.kick[i] = Math.max(0, (prev.kick[i] || 0) - dt * 7);
   drawTankShape(g, cx, cy, r, ang, '__preview', COL.player, prev.kick, Math.max(2, r * 0.12), 0, undefined, labBarrel);
   if (prev.fire && c.barrels.some(b => b.kind === 'beam')) {
@@ -6018,6 +6209,7 @@ const SFX = {
     vol = vol ?? 1;
     if (kind === 'flame') { if (this.ok('flame', 0.07)) noise({dur:0.12, f:1400, f2:500, ft:'bandpass', q:0.8, vol:0.12 * vol}); return; }
     if (kind === 'beam') { if (this.ok('beam', 0.05)) { tone({f:2100, f2:160, dur:0.34, type:'sawtooth', vol:0.16 * vol, lp:4200}); tone({f:150, f2:45, dur:0.3, type:'sine', vol:0.4 * vol}); noise({dur:0.12, f:5200, f2:900, vol:0.16 * vol}); } return; }
+    if (kind === 'drone') { if (this.ok('drone', 0.09)) { tone({f:420, f2:760, dur:0.09, type:'triangle', vol:0.14 * vol}); tone({f:210, f2:300, dur:0.07, type:'square', vol:0.04 * vol, lp:1200}); } return; }
     if (kind === 'mine') { if (this.ok('mine', 0.08)) { tone({f:170, f2:70, dur:0.16, type:'sine', vol:0.35 * vol}); noise({dur:0.05, f:900, vol:0.08 * vol}); } return; }
     if (!this.ok('gun', 0.035)) return;
     const big = clamp((w || 0.84) / 0.84, 0.5, 2.5), f = 330 / Math.sqrt(big) * (0.94 + Math.random() * 0.12);
@@ -6030,6 +6222,10 @@ const SFX = {
     const d = Math.hypot(x - player.x, y - player.y);
     if (d > 1300 || !this.ok('far', 0.06)) return;
     this.shoot(kind, 0.84, 0.35 * (1 - d / 1300));
+  },
+  boom(x, y){
+    const d = player ? Math.hypot(x - player.x, y - player.y) : 0;
+    if (d < 1300 && this.ok('boom', 0.06)) { const v = 1 - d / 1300; tone({f:140, f2:38, dur:0.28, type:'sine', vol:0.45 * v}); noise({dur:0.22, f:1500, f2:200, vol:0.22 * v}); }
   },
   pop(){ if (this.ok('pop', 0.05)) tone({f:620 + Math.random() * 80, f2:980, dur:0.08, type:'triangle', vol:0.13, slide:0.05}); },
   hit(){ if (this.ok('hit', 0.12)) { tone({f:150, f2:60, dur:0.14, type:'square', vol:0.12, lp:900}); noise({dur:0.08, f:700, vol:0.12}); } },
@@ -6247,7 +6443,7 @@ function goalEditor(g, changed, opts){
   for (const k in SL.QUEST_TYPES) type.append(el('option', {value:k}, SL.QUEST_TYPES[k]));
   const chips = el('div', {class:'chips'});
   const life = el('input', {type:'checkbox'});
-  const KIND = {gun:'🔫 Any bullet tank', flame:'🔥 Any flame tank', mine:'💣 Any mine tank'};
+  const KIND = {gun:'🔫 Any bullet tank', flame:'🔥 Any flame tank', mine:'💣 Any mine tank', drone:'🛸 Any drone tank'};
   const addTank = el('select'), addLine = el('select'), addKind = el('select');
   addTank.append(el('option', {value:''}, '+ Add one tank…'));
   addLine.append(el('option', {value:''}, '+ Add a tank type (the tank AND all its upgrades)…'));
@@ -6322,6 +6518,7 @@ function siteQuestEditor(main, D, i){
 }
 
 // your own shots in Test drive / Sandbox (online ones are played where they are predicted)
+HOOKS.boom = e => { if (localMode) SFX.boom(e.x, e.y); };
 HOOKS.shot = (t, b) => { if (localMode && t === player) SFX.shoot(b.kind, b.w); };
 
 // expose for debugging

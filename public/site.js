@@ -132,10 +132,10 @@
   }
 
   // ---- QUEST GOALS: what you have to do. Also used for "unlock this tank by a quest" in the Tank Lab.
-  // {type, n, tanks:[exact tanks], lines:[a tank AND everything that upgrades from it], kinds:['flame'|'mine'|'gun'], life:true = all in one life}
+  // {type, n, tanks:[exact tanks], lines:[a tank AND everything that upgrades from it], kinds:['flame'|'mine'|'gun'|'drone'], life:true = all in one life}
   // No tanks, lines or kinds = any tank counts. Otherwise a tank counts if it matches ANY of them.
   const QUEST_TYPES = {kills:'Destroy tanks', shapes:'Destroy blocks', bosses:'Defeat bosses', exp:'Earn EXP', level:'Reach level', games:'Play games'};
-  const KIND_WORD = {gun:'bullet', flame:'flame', mine:'mine'};
+  const KIND_WORD = {gun:'bullet', flame:'flame', mine:'mine', drone:'drone'};
   const idList = (a, max) => {
     const out = [];
     for (const s of Array.isArray(a) ? a : []) if (typeof s === 'string' && /^[a-z0-9_]{1,44}$/i.test(s) && !out.includes(s)) out.push(s);
@@ -145,7 +145,7 @@
     g = g && typeof g === 'object' ? g : {};
     const tanks = idList([].concat(g.tank ? [String(g.tank)] : [], g.tanks || []));
     return {type:QUEST_TYPES[g.type] ? g.type : 'kills', n:Math.max(1, Math.min(1e9, Math.floor(+g.n || 1))),
-      tanks, lines:idList(g.lines), kinds:idList(g.kinds, 3).filter(k => KIND_WORD[k]), life:!!g.life && g.type !== 'games' && g.type !== 'level',
+      tanks, lines:idList(g.lines), kinds:idList(g.kinds, 4).filter(k => KIND_WORD[k]), life:!!g.life && g.type !== 'games' && g.type !== 'level',
       text:String(g.text || '').slice(0, 160)};
   }
   const orList = a => a.length <= 1 ? (a[0] || '') : a.slice(0, -1).join(', ') + ' or ' + a[a.length - 1];
@@ -226,6 +226,7 @@
         if (!found) {
           if (/\b(flames?|fire|burn\w*|flamers?)\b/.test(piece)) out.kinds.push('flame');
           else if (/\b(mines?|traps?|landmines?)\b/.test(piece)) out.kinds.push('mine');
+          else if (/\b(drones?|minions?)\b/.test(piece)) out.kinds.push('drone');
           else if (/\b(bullets?|guns?|shooters?)\b/.test(piece) && /\bany\b/.test(piece)) out.kinds.push('gun');
         }
       }

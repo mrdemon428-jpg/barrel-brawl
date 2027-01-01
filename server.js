@@ -820,6 +820,7 @@ class Room {
       }
       for (const p of w.projs) {
         if (!inV(p.x, p.y, p.r)) continue;
+        if (p.type === 'drone') { P.push([p.uid, 2, r1(p.x), r1(p.y), r1(p.r), p.team, Math.round(Math.min(99, p.life - p.age) * 100) / 100, Math.round(p.rot * 100) / 100, p.bi, Math.round(p.hp / p.maxHp * 1000)]); continue; }   // its looks come from its tank's barrel
         // your own shots also say which shot it is and how fast it flies, so your screen can match them up exactly
         const mine = !!me && p.team === me.uid, bul = p.type === 'bullet', row = [p.uid, bul ? 0 : 1, r1(p.x), r1(p.y), r1(p.r), p.team, Math.round((p.life - p.age) * 100) / 100, bul ? (mine ? p.shot || 0 : 0) : Math.round(p.rot * 100) / 100];
         if (mine) { if (bul) row.push(r1(p.vx), r1(p.vy)); else row.push(p.no || 0); }
@@ -971,7 +972,7 @@ function spawn(c, fresh, roomId, maze, pickTeam){
   const t = w.newTank(a.name, false, skin.base);
   t.skinId = skin.id; t.acctKey = c.acct; t.client = c; t.owned = a.tanks; t.caps = a.statCaps; t.xtra = c.admin ? a.xtra || 0 : 0;
   // load this player's next input (called by the game once per input step)
-  t.nextInput = () => { const inp = nextIn(c); if (!inp) return; t.input.x = inp[1]; t.input.y = inp[2]; t.angle = inp[3]; t.firing = !!inp[4]; c.ack = inp[0]; };
+  t.nextInput = () => { const inp = nextIn(c); if (!inp) return; t.input.x = inp[1]; t.input.y = inp[2]; t.angle = inp[3]; t.firing = !!(inp[4] & 1); t.alt = !!(inp[4] & 2); if (inp[5] || inp[6]) { t.aimX = inp[5]; t.aimY = inp[6]; } c.ack = inp[0]; };   // alt + aim: where drones are sent
   t.score = w.lvlScore(Math.max(1, Math.min(60, Math.round(w.RULES.startLevel))));
   if (run) { t.score = Math.max(t.score, +run.score || 0); t.kills = +run.kills || 0; t.born = w.gameTime - (+run.time || 0); }
   else a.games++;
@@ -1675,17 +1676,17 @@ function sendChatLog(c){
 }
 const PARENT_NAME = k => { for (const p in REF.CLASSES) if ((REF.CLASSES[p].upg || []).includes(k)) return ' (upgrade from ' + REF.CLASSES[p].name + ')'; return ''; };
 function handle(c, m){
-  // movement / aim input: [seq, x, y, angle, fire]
+  // movement / aim input: [seq, x, y, angle, 1 = fire + 2 = right click, mouse x, mouse y (from your tank, only for drone tanks)]
   if (Array.isArray(m)) {
     if (m[0] === 'i') {
       gotSnap(c, +m[1] || 0);
       if (!c.tank) return;
-      for (let i = 2; i < m.length && i < 12; i++) { const x = m[i]; if (Array.isArray(x)) c.inputQ.push([num(x[0], 0, 1e12), num(x[1], -1, 1), num(x[2], -1, 1), num(x[3], -100, 100), x[4] ? 1 : 0]); }
+      for (let i = 2; i < m.length && i < 12; i++) { const x = m[i]; if (Array.isArray(x)) c.inputQ.push([num(x[0], 0, 1e12), num(x[1], -1, 1), num(x[2], -1, 1), num(x[3], -100, 100), num(x[4], 0, 3) | 0, num(x[5], -9000, 9000), num(x[6], -9000, 9000)]); }
       trimInputs(c);
       return;
     }
     if (!c.tank || c.inputQ.length > 30) return;
-    c.inputQ.push([num(m[0], 0, 1e12), num(m[1], -1, 1), num(m[2], -1, 1), num(m[3], -100, 100), m[4] ? 1 : 0]);
+    c.inputQ.push([num(m[0], 0, 1e12), num(m[1], -1, 1), num(m[2], -1, 1), num(m[3], -100, 100), num(m[4], 0, 3) | 0, num(m[5], -9000, 9000), num(m[6], -9000, 9000)]);
     return;
   }
   if (!m || typeof m.t !== 'string') return;
