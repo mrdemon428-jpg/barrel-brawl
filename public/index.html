@@ -664,6 +664,7 @@
     <div class="help">
       <b>WASD / Arrows</b> move &nbsp;·&nbsp; <b>Mouse</b> aim &nbsp;·&nbsp; <b>Click / Space</b> shoot<br>
       <b>E</b> auto fire &nbsp;·&nbsp; <b>C</b> auto spin &nbsp;·&nbsp; <b>1-8</b> upgrade stats (<b>Shift</b> = max)<br>
+      <b>F</b> show / hide evolutions &nbsp;·&nbsp; <b>G</b> show / hide stats<br>
       <b>R</b> save &amp; return to menu (only when out of combat)<br>
       Upgrade your tank at <b>Lvl 15 / 30 / 45 / 55 / 60</b> by clicking the cards (top-left).
     </div>
@@ -939,7 +940,7 @@ function addFeed(msg, col){ feed.push({msg, col, t:gameTime}); if (feed.length >
 // ======================================================================
 //  RENDERING
 // ======================================================================
-const SET_DEFAULTS = {master:80, sfx:80, music:45, mute:false, quality:'high', effects:true, snow:true, fps:0, showFps:false, chat:true};
+const SET_DEFAULTS = {master:80, sfx:80, music:45, mute:false, quality:'high', effects:true, snow:true, fps:0, showFps:false, chat:true, evo:true, stats:true};
 const SET = Object.assign({}, SET_DEFAULTS, lsGet('bb_settings', {}) || {});
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1;
@@ -2063,19 +2064,28 @@ function drawMinimap(g){
   if (!localMode) { const sv = hereServer(); const pg = player && NET.rtt ? Math.round(NET.rtt * 1000) : NET.ping; txt(g, `${sv ? sv.name : 'Server'}${pg ? ' · ' + pg + ' ms' : ''}${SET.showFps ? ' · ' + fpsShown + ' FPS' : ''}`, x + S / 2, y - 32, 12, pg > 170 ? '#ffb3a8' : '#ffffff'); }
   else if (SET.showFps) txt(g, fpsShown + ' FPS', x + S / 2, y - 32, 12, '#ffffff');
 }
+// the evolution cards (F) and the stat panel (G) can be put away and brought back whenever you like
+function togglePanel(k){
+  if (k === 'stats' && touch.used) touch.statsOpen = !touch.statsOpen;   // phones start with the stats folded: your thumb goes there
+  else { SET[k] = !SET[k]; lsSet('bb_settings', SET); addFeed((k === 'evo' ? 'Evolutions: ' : 'Stats: ') + (SET[k] ? 'ON' : 'OFF'), '#b7adff'); }
+  SFX.click();
+}
+function panelBtn(g, label, x, y, w, h, size, col, k){
+  rrect(g, x, y, w, h, h / 2); g.fillStyle = col; g.fill(); g.lineWidth = 3; g.strokeStyle = COL.ol; g.stroke();
+  txt(g, label, x + w / 2, y + h / 2 + 0.5, size, '#fff');
+  hudRects.push({x, y, w, h, act:() => togglePanel(k)});
+}
+const PB_GREY = 'rgba(56,60,67,.75)', PB_STATS = 'rgba(124,92,255,.92)', PB_EVO = 'rgba(76,191,90,.92)';
 function drawStats(g){
   const pts = freePoints(player);
-  // phones: the bottom-left corner is for your thumb, so stats fold into a small button until you need them
+  // phones: the bottom-left corner is for your thumb, so stats stay behind a button (always there) until you open them
   if (touch.used) {
-    if (touch.statsOpen && (pts <= 0 || gameTime - touch.statsAt > 6)) touch.statsOpen = false;
-    if (!touch.statsOpen) {
-      if (pts <= 0) return;
-      const w = 158, h = 42, x = 14, y = 14;
-      rrect(g, x, y, w, h, 14); g.fillStyle = 'rgba(124,92,255,.92)'; g.fill(); g.lineWidth = 3; g.strokeStyle = COL.ol; g.stroke();
-      txt(g, `⬆ STATS  ×${pts}`, x + w / 2, y + h / 2 + 1, 17, '#fff');
-      hudRects.push({x, y, w, h, act:() => { touch.statsOpen = true; touch.statsAt = gameTime; }});
-      return;
-    }
+    panelBtn(g, touch.statsOpen ? '✕ STATS' : '⬆ STATS' + (pts > 0 ? ' ×' + pts : ''), 14, 14, 116, 42, 15, pts > 0 && !touch.statsOpen ? PB_STATS : PB_GREY, 'stats');
+    if (!touch.statsOpen) return;
+  } else if (!SET.stats) {
+    const h = 32, y = H - 16 - h; CHAT.floor = y - 12;
+    panelBtn(g, '⬆ Stats' + (pts > 0 ? ' ×' + pts : '') + ' [G]', 16, y, pts > 0 ? 136 : 106, h, 15, pts > 0 ? PB_STATS : PB_GREY, 'stats');
+    return;
   }
   // big and easy to read and click (Z = how much bigger than the old small panel)
   // on narrower screens it gets a little smaller and sits above the score / level bars instead of covering them
@@ -2086,6 +2096,7 @@ function drawStats(g){
   const right = px + pw, bottom = right <= bx - 8 ? H - 16 : right <= bx + 42 ? by + 16 : by - 8;
   const py = bottom - STATS.length * (rowH + gap) + gap, br = rowH * 0.4; CHAT.floor = py - 12;
   g.globalAlpha = pts > 0 ? 1 : 0.6;
+  if (!touch.used) { CHAT.floor = py - 42; panelBtn(g, 'Hide stats [G]', px, py - 32, 112, 24, 13, PB_GREY, 'stats'); }
   STATS.forEach((s, i) => {
     const y = py + i * (rowH + gap), lvl = player.stats[s.key], cap = capOf(player, s.key);
     rrect(g, px, y, pw, rowH, rowH / 2); g.fillStyle = '#4a4e55'; g.fill();
@@ -2102,7 +2113,7 @@ function drawStats(g){
     g.beginPath(); g.arc(bx, by, br, 0, TAU); g.fillStyle = can ? s.color : '#6b6f76'; g.fill();
     g.strokeStyle = COL.ol; g.lineWidth = 3;
     g.beginPath(); g.moveTo(bx - pl, by); g.lineTo(bx + pl, by); g.moveTo(bx, by - pl); g.lineTo(bx, by + pl); g.stroke();
-    if (can) hudRects.push({x:px, y, w:pw, h:rowH, act:() => { touch.statsAt = gameTime; doStat(s.key, false); }});
+    if (can) hudRects.push({x:px, y, w:pw, h:rowH, act:() => doStat(s.key, false)});
   });
   g.globalAlpha = 1;
   if (pts > 0) txt(g, '×' + pts, px + pw + 30, py + rowH / 2, Math.round(22 * Z), '#ffffff');
@@ -2110,12 +2121,17 @@ function drawStats(g){
 function drawUpgrades(g){
   const up = availableUpgrades(player);
   if (!up.length) return;
-  // phones: one row along the top centre (keeps the thumb areas clear); computer: two columns top-left
-  const S = touch.used ? 88 : 104, gap = 10, rowW = up.length * (S + gap) - gap;
-  const x0 = touch.used ? W / 2 - rowW / 2 : 14, y0 = touch.used ? 34 : 40; if (!touch.used) CHAT.cards = y0 + Math.ceil(up.length / 2) * (S + gap);
-  txt(g, 'Choose an upgrade', touch.used ? W / 2 : x0, 20, 16, '#ffffff', touch.used ? 'center' : 'left');
+  if (touch.used) panelBtn(g, SET.evo ? '✕ EVOLVE' : '⬆ EVOLVE ×' + up.length, 136, 14, 116, 42, 14, SET.evo ? PB_GREY : PB_EVO, 'evo');
+  else if (!SET.evo) { CHAT.cards = 48; panelBtn(g, '⬆ Evolve ×' + up.length + ' [F]', 14, 12, 144, 32, 15, PB_EVO, 'evo'); }
+  if (!SET.evo) return;
+  // phones: along the top centre, between the buttons on both sides (a second row if they don't fit); computer: two columns top-left
+  const S = touch.used ? 88 : 104, gap = 10, R = W - 410;
+  const cols = touch.used ? clamp(Math.floor((R - 260 + gap) / (S + gap)), 1, up.length) : 2, rowW = cols * (S + gap) - gap;
+  const x0 = touch.used ? Math.max(260, Math.min(W / 2 - rowW / 2, R - rowW)) : 14, y0 = touch.used ? 34 : 40; if (!touch.used) CHAT.cards = y0 + Math.ceil(up.length / 2) * (S + gap);
+  if (!touch.used) panelBtn(g, 'Hide [F]', x0 + 152, 8, 66, 24, 13, PB_GREY, 'evo');
+  txt(g, 'Choose an upgrade', touch.used ? x0 + rowW / 2 : x0, 20, 16, '#ffffff', touch.used ? 'center' : 'left');
   up.forEach((u, i) => {
-    const col = touch.used ? i : i % 2, row = touch.used ? 0 : Math.floor(i / 2);
+    const col = i % cols, row = Math.floor(i / cols);
     const x = x0 + col * (S + gap), y = y0 + row * (S + gap);
     const mx = mouse.x / UIS, my = mouse.y / UIS, hov = !IS_TOUCH && mx >= x && mx <= x + S && my >= y && my <= y + S;
     const cc = CARD_COLS[i % CARD_COLS.length];
@@ -2323,6 +2339,7 @@ window.addEventListener('keydown', e => {
   const pk = PLAZA && !e.repeat && {KeyT:plazaT, KeyM:openMarket, KeyB:openBooth, KeyH:openHelp}[e.code]; if (pk) { keys[e.code] = false; pk(); return; }
   if (e.code === 'KeyE' && !e.repeat) { autoFire = !autoFire; addFeed('Auto Fire: ' + (autoFire ? 'ON' : 'OFF'), '#b7adff'); }
   if ((e.code === 'KeyC' || e.code === 'KeyQ') && !e.repeat) { autoSpin = !autoSpin; addFeed('Auto Spin: ' + (autoSpin ? 'ON' : 'OFF'), '#b7adff'); }
+  if ((e.code === 'KeyF' || e.code === 'KeyG') && !PLAZA && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) togglePanel(e.code === 'KeyF' ? 'evo' : 'stats');
   if (e.code === 'KeyK' && sandbox && localMode) { player.score = Math.max(player.score, lvlScore(player.level + 1)); refreshTank(player); }
   const m = /^Digit([1-8])$/.exec(e.code) || /^Numpad([1-8])$/.exec(e.code);
   if (m) doStat(STATS[+m[1] - 1].key, e.shiftKey);
@@ -6154,7 +6171,9 @@ function renderSettings(){
     row('Falling snow', check('snow'), 'Snowflakes on the holiday maps'),
     row('FPS limit', pick('fps', [[0, 'Unlimited (match your screen)'], [144, '144 FPS'], [120, '120 FPS'], [60, '60 FPS'], [30, '30 FPS']]), 'Frames per second the game draws'),
     row('Show FPS', check('showFps'), 'Shown above the minimap'),
-    row('Show chat', check('chat'), 'Messages from other players on the left, and above their tanks'));
+    row('Show chat', check('chat'), 'Messages from other players on the left, and above their tanks'),
+    row('Show evolutions', check('evo'), 'The tank cards you pick from (F key while playing)'),
+    ...(IS_TOUCH ? [] : [row('Show stat panel', check('stats'), 'The upgrade bars in the corner (G key while playing)')]));
 }
 let setFromMenu = false;
 function openSettings(){ setFromMenu = !menuEl.classList.contains('hidden'); if (setFromMenu) menuEl.classList.add('hidden'); setEl.classList.remove('hidden'); renderSettings(); }

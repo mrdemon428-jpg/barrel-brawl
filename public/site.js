@@ -39,7 +39,7 @@
       {slug:'guide', title:'How to play', nav:true, body:
 '# How to play\n\n' +
 '## Controls\n\n' +
-'- **WASD / Arrow keys**: move\n- **Mouse**: aim\n- **Click / Space**: shoot\n- **E**: auto fire\n- **C**: auto spin\n- **1-8**: upgrade stats (hold **Shift** to max one)\n- **Scroll wheel**: zoom in and out\n- **R**: save and go back to the menu (only when out of combat)\n\n' +
+'- **WASD / Arrow keys**: move\n- **Mouse**: aim\n- **Click / Space**: shoot\n- **E**: auto fire\n- **C**: auto spin\n- **1-8**: upgrade stats (hold **Shift** to max one)\n- **F**: show or hide evolutions\n- **G**: show or hide the stat panel\n- **Scroll wheel**: zoom in and out\n- **R**: save and go back to the menu (only when out of combat)\n\n' +
 '## Levelling up\n\n' +
 'Shoot shapes, crates and other tanks to earn XP. Every level gives you a stat point, up to **45 points at Lvl 100**. ' +
 'At **Lvl 15, 30, 45, 55 and 60** you can upgrade your tank by clicking one of the cards in the top-left corner.\n\n' +
