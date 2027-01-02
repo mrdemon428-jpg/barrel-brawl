@@ -2938,7 +2938,8 @@ function predictFire(firing){
         hp:6 * b.pen * m.pen * (1 + ((CLASSES[p.cls] || {}).spdPierce || 0) * (m.bspd - 1)), dmg:3.5 * b.dmg * m.dmg * RULES.dmgMul, hits:null, popped:0});
     }
   });
-  if (NET.ghosts.length > 300) NET.ghosts.splice(0, NET.ghosts.length - 300);
+  // only a safety limit (shots end by themselves). Any shot let go here is handed to the server's copy, so it never turns invisible
+  if (NET.ghosts.length > 5000) for (const g of NET.ghosts.splice(0, NET.ghosts.length - 5000)) if (g.twin) NET.twins.delete(g.twin);
   return [rvx, rvy, shots, mines];
 }
 // one step of your own controls: move right away and tell the server
