@@ -46,7 +46,7 @@ lvlScore(MAXLVL + 1);
 
 // World rules (editable by the admin in Tank Lab; stored on the server)
 const RULE_DEFS = [
-  {key:'xpMul',       label:'XP gain multiplier',             min:0.25, max:5,   step:0.25, def:1},
+  {key:'xpMul',       label:'XP gain multiplier (killing a tank never gives more than 90% of its EXP)',             min:0.25, max:5,   step:0.25, def:1},
   {key:'startLevel',  label:'Player starting level',          min:1,    max:45,  step:1,    def:1},
   {key:'keepLevels',  label:'Levels kept when you die (% · dying past level 150 always = level 60)',   min:0,    max:100, step:5,    def:40},
   {key:'bulletSpd',   label:'Bullet speed multiplier',        min:0.5,  max:2.5, step:0.05, def:1},
@@ -105,8 +105,8 @@ Object.assign(RULES, cleanRules({}));
 // a point every level to 28, then every 3rd level forever (until every stat is maxed)
 // stat points: one every level up to 28, then one every 4 levels, reaching 45 at Lvl 100, and never more than 45
 const MAX_POINTS = 45;
-// bonus points past the normal 45: the 46th at Lvl 110, 47th at 125, 48th at 150
-const BONUS_POINT_LVLS = [110, 125, 150];
+// bonus points past the normal 45: the 46th at Lvl 110, 47th at 125, 48th at 150, 49th at 200, 50th at 300, 51st at 400, 52nd (the last) at 500
+const BONUS_POINT_LVLS = [110, 125, 150, 200, 300, 400, 500];
 function pointsAt(l, cap){
   const p = Math.min(Math.min(l, 28) - 1 + Math.max(0, Math.floor((l - 28) / 4)), MAX_POINTS) + BONUS_POINT_LVLS.filter(b => l >= b).length;
   return Math.max(0, Math.min(p, cap === undefined ? 8 * MAXSTAT : cap));
@@ -1242,6 +1242,9 @@ function kill(e, src){
     if (!HOOKS.noFx) fx.push({kind:'ring', x:e.x, y:e.y, r:e.r, color:e.color, t:0, dur:0.35});
   }
 }
+// EXP for destroying a tank: 90% of what it had (+20). The multiplier can't lift the 90%, or two friends could grow forever by killing each other
+const KILL_SHARE = 0.9;
+const killExp = v => v.boss ? Math.floor(v.boss.xp * RULES.xpMul) : Math.floor(v.score * KILL_SHARE * Math.min(1, RULES.xpMul) + 20 * RULES.xpMul);
 function onTankDeath(v, k, src){
   // died to a block (or anything that isn't a tank): the last tank that hit them in the last 15s gets the kill and the levels
   const la = v.lastAttacker;
@@ -1253,7 +1256,7 @@ function onTankDeath(v, k, src){
   for (const f of flames) if (f.owner === v) f.dead = true;
   const scored = !!(k && k.alive && k !== v);
   if (scored) {
-    if (!k.boss) k.score += v.boss ? Math.floor(v.boss.xp * RULES.xpMul) : Math.floor((v.score + 20) * RULES.xpMul)   // the killer gets ALL of the victim's EXP;
+    if (!k.boss) k.score += killExp(v);
     k.kills++;
   }
   let killer = 'the arena';
@@ -2463,7 +2466,7 @@ function coreApi(){
   return {
     HOOKS, RULES, CLASSES, STATS, SKINS, SKIN_BY_ID, CRATES, RARITY, MAXSTAT, MAX_PLAYERS, ADMIN_KEY, WORLD, SHAPE,
     get tanks(){ return tanks; }, get shapes(){ return shapes; }, get projs(){ return projs; }, get flames(){ return flames; },
-    get gameTime(){ return gameTime; }, get humanSlots(){ return humanSlots; }, set humanSlots(v){ humanSlots = v; }, get noBots(){ return noBots; }, set noBots(v){ noBots = !!v; }, keptLevel,
+    get gameTime(){ return gameTime; }, get humanSlots(){ return humanSlots; }, set humanSlots(v){ humanSlots = v; }, get noBots(){ return noBots; }, set noBots(v){ noBots = !!v; }, keptLevel, killExp,
     update, moveStep, initWorld, resetWorld, newTank, placeTank, setClass, refreshTank, addStat, freePoints, setXtra, XTRA_MAX, PACKS, availableUpgrades, canUseClass,
     lvlScore, levelFor, viewRange, applyRules, cleanRules, setCustom, cleanCustom, publicCustom, rollCrate, pointsAt, effLvl,
     BOSSES, makeBoss, makeHunter, sourceName, compileFood, capCost, capOf, maxZoomOut, STAT_CAP_MAX, ZOOM_IN_MAX, setPlaza, get plaza(){ return PLAZA; }, botQueueLen:() => botQueue.length, PLAZA_HALF, CX, CY, setMaze, setMazeHumans, get maze(){ return MAZE; }, baseAt, baseRect, MAZE_TEAM, TEAM_COL, TEAM_NAME, looksSniper, inWall,
