@@ -1053,40 +1053,41 @@ function drawTankShape(g, x, y, r, ang, cn, color, kick, lw, flash, alpha, hi, s
   g.translate(x, y); g.rotate(ang);
   if (alpha !== undefined) g.globalAlpha *= alpha;
   g.lineWidth = lw; g.lineJoin = 'round';
-  const aura = skin && skin.aura;
-  if (aura && AURA[aura]) { g.save(); g.rotate(-ang); AURA[aura](g, r, performance.now() / 1000); g.restore(); }
-  if (c.acc && c.acc.length) drawAccessories(g, c.acc, r, 'under', lw);
+  const aura = skin && skin.aura, L = c.bodyL || 1, Wd = c.bodyW || 1, fit = () => { if (c.oval) g.scale(L, Wd); };   // fit = stretch what sits on the body along with it
+  const body = () => { g.beginPath(); g.ellipse(0, 0, r * L, r * Wd, 0, 0, TAU); };
+  if (aura && AURA[aura]) { g.save(); fit(); g.rotate(-ang); AURA[aura](g, r, performance.now() / 1000); g.restore(); }
+  if (c.acc && c.acc.length) drawAccessories(g, c.acc, r, 'under', lw, fit);
   g.lineWidth = lw;
   for (let i = 0; i < c.barrels.length; i++) {
     const b = c.barrels[i], k = kick ? (kick[i] || 0) : 0;
     g.save(); if (b.x) g.translate(b.x * r, 0); g.rotate(b.a); drawBarrel(g, b, r, b.len * r * (1 - 0.1 * k), hi === i); g.restore();
   }
   g.lineWidth = lw;
-  g.beginPath(); g.arc(0, 0, r, 0, TAU);
+  body();
   if (skin && skin.paint) {
     g.fillStyle = skin.base; g.fill();
-    g.save(); g.clip(); if (skin.upright) g.rotate(-ang);   /* pictures stay the right way up */ skin.paint(g, r, performance.now() / 1000); g.restore();
-    g.beginPath(); g.arc(0, 0, r, 0, TAU);
+    g.save(); g.clip(); fit(); if (skin.upright) g.rotate(-ang);   /* pictures stay the right way up */ skin.paint(g, r, performance.now() / 1000); g.restore();
+    body();
     g.lineWidth = lw; g.strokeStyle = skin.outline || dark(skin.base); g.stroke();
   } else {
     const col = skin ? skin.base : color;
     g.fillStyle = col; g.fill(); g.strokeStyle = dark(col); g.stroke();
   }
-  if (c.acc && c.acc.length) drawAccessories(g, c.acc, r, 'top', lw);
-  if (aura && WORN[aura]) { g.save(); g.rotate(-ang); WORN[aura](g, r, performance.now() / 1000); g.restore(); }
-  if (flash > 0) { g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fillStyle = `rgba(255,255,255,${flash * 0.5})`; g.fill(); }
+  if (c.acc && c.acc.length) drawAccessories(g, c.acc, r, 'top', lw, fit);
+  if (aura && WORN[aura]) { g.save(); fit(); g.rotate(-ang); WORN[aura](g, r, performance.now() / 1000); g.restore(); }
+  if (flash > 0) { body(); g.fillStyle = `rgba(255,255,255,${flash * 0.5})`; g.fill(); }
   g.restore();
 }
 
 // ======================================================================
 //  ACCESSORIES  (cosmetic parts for custom tanks; drawn in the tank's rotated frame, +x = forward)
 // ======================================================================
-function drawAccessories(g, list, r, layer, lw){
+function drawAccessories(g, list, r, layer, lw, fit){
   const t = performance.now() / 1000;
   for (const a of list) {
     if (a.layer !== layer) continue;
     const d = a.dist * r, s = a.size * r;
-    g.save();
+    g.save(); if (fit) fit();
     g.rotate(a.a + a.spin * t);
     g.fillStyle = a.color; g.strokeStyle = dark(a.color); g.lineWidth = lw; g.lineJoin = 'round'; g.lineCap = 'round';
     const fs = () => { g.fill(); g.stroke(); };
@@ -1485,7 +1486,7 @@ function drawBullet(g, p, scale, alpha){
 // flame energy: an orange bar under your tank (empty = your flames are out until it refills)
 function drawEnergy(g, t){
   if (!hasFlame(CLASSES[t.cls]) || t.eMax === undefined) return;
-  const y = t.y + t.r + 24, w = Math.max(60, t.r * 2.4);
+  const y = t.y + bodyReach(t) + 24, w = Math.max(60, t.r * 2.4);
   if (!(t.eMax > 0)) { txt(g, 'NO CYLINDERS · upgrade Cylinders to shoot', t.x, y + 6, 13, '#ff8a6a'); return; }
   const f = clamp(t.energy / t.eMax, 0, 1);
   rrect(g, t.x - w / 2, y, w, 11, 5.5); g.fillStyle = '#55595f'; g.fill();
@@ -1921,11 +1922,11 @@ function draw(){
   for (const s of shapes) if (s.hp < s.maxHp - 0.01 && vis(s.x, s.y, s.R + 20)) hpBar(g, s.x, s.y + s.R + 8, Math.max(40, s.R * 1.6), s.hp / s.maxHp);
   for (const t of tanks) {
     if (!vis(t.x, t.y, t.r * 3)) continue;
-    if (t.hp < t.maxHp - 0.01) hpBar(g, t.x, t.y + t.r + 12, t.r * 2.2, t.hp / t.maxHp);
+    if (t.hp < t.maxHp - 0.01) hpBar(g, t.x, t.y + bodyReach(t) + 12, t.r * 2.2, t.hp / t.maxHp);
     if (t === player) drawEnergy(g, t);
     if (PLAZA) { drawPlazaTag(g, t); continue; }
-    if (t !== player) txt(g, t.name, t.x, t.y - t.r - 26, 20, '#ffffff');
-    if (t !== player) txt(g, 'Lvl ' + t.level + ' ' + CLASSES[t.cls].name, t.x, t.y - t.r - 8, 12, '#ffffff');
+    if (t !== player) txt(g, t.name, t.x, t.y - bodyReach(t) - 26, 20, '#ffffff');
+    if (t !== player) txt(g, 'Lvl ' + t.level + ' ' + CLASSES[t.cls].name, t.x, t.y - bodyReach(t) - 8, 12, '#ffffff');
   }
 
   if (NET.says.size && !localMode) for (const t of tanks) if (vis(t.x, t.y, 260)) drawSay(g, t);
@@ -3092,7 +3093,7 @@ function netBuild(dt){
     if (g.popped) continue;
     // enemy tanks wear a bullet down for as long as it is inside them (counted carefully: never more than the server would)
     for (const t of T) {
-      const rr = g.r + t.r; if ((MAZE && t.mteam && t.mteam === NET.team) || Math.abs(t.x - g.x) > rr || Math.abs(t.y - g.y) > rr || (t.x - g.x) ** 2 + (t.y - g.y) ** 2 > rr * rr) continue;
+      const rr = g.r + bodyR(t, t.x - g.x, t.y - g.y); if ((MAZE && t.mteam && t.mteam === NET.team) || Math.abs(t.x - g.x) > rr || Math.abs(t.y - g.y) > rr || (t.x - g.x) ** 2 + (t.y - g.y) ** 2 > rr * rr) continue;
       g.hp -= 2 * (1 + 0.006 * (effLvl(t.level || 1) - 1)) * ((CLASSES[t.cls] || {}).bodyMul || 1) * dt / STEP;
       if (g.hp <= 0) { g.popped = nowS; pushFx(g, 0.15); break; }
     }
@@ -3711,6 +3712,8 @@ const TANK_FIELDS = [
   {key:'fov',       label:'Field of view',                min:0.6,  max:2,    step:0.05},
   {key:'spd',       label:'Movement speed ×',             min:0.3,  max:2.5,  step:0.05},
   {key:'size',      label:'Body size ×',                  min:0.5,  max:2.5,  step:0.05},
+  {key:'bodyL',     label:'Body length × (front to back)', min:0.3, max:4, step:0.05},
+  {key:'bodyW',     label:'Body width × (side to side)', min:0.3, max:4, step:0.05},
   {key:'hpMul',     label:'Max health ×',                 min:0.25, max:5,    step:0.05},
   {key:'bodyMul',   label:'Body damage ×',                min:0,    max:10,   step:0.1},
   {key:'spdPierce', label:'Bullet speed adds pierce × (more Range points = faster bullets = more pierce · 0 = off · tanks that look like snipers get 1 automatically)', min:0, max:10, step:0.1},
@@ -5771,7 +5774,7 @@ function drawPlazaHud(g){
 // ---- everyone's coins above their tank, what the traders say, their stalls
 const isTrader = t => !!t.trader;
 function drawPlazaTag(g, t){
-  const me = t === player, c = me ? coins() || 0 : t.coins || 0, y = t.y - t.r - (t.skin && t.skin.aura === 'admin' ? 30 : 10);
+  const me = t === player, c = me ? coins() || 0 : t.coins || 0, y = t.y - bodyReach(t) - (t.skin && t.skin.aura === 'admin' ? 30 : 10);
   const label = COIN + ' ' + (c >= 1e6 ? shortNum(c) : c.toLocaleString());
   g.font = `bold 14px ${FONT}`;
   const w = g.measureText(label).width + 18;
@@ -5978,7 +5981,7 @@ function drawPreview(now){
   const c = CLASSES.__preview;
   if (!c) { txt(g, 'No tank selected', w / 2, h / 2, 22, '#fff'); return; }
   const cx = w / 2, cy = h / 2;
-  let ext = 1;
+  let ext = Math.max(1, c.bodyL, c.bodyW);
   for (const b of c.barrels) ext = Math.max(ext, (b.x || 0) + b.len + Math.abs(b.y) * 0.6);
   for (const a of c.acc || []) ext = Math.max(ext, a.dist + a.size * 0.7);
   const r = Math.min(w, h) * 0.2 / Math.max(1.4, ext) * Math.sqrt(c.size);

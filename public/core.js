@@ -213,7 +213,7 @@ const PARENT = {};
 for (const k in CLASSES) for (const u of (CLASSES[k].upg || [])) PARENT[u] = k;
 const LEAVES = Object.keys(CLASSES).filter(k => !(CLASSES[k].upg && CLASSES[k].upg.length));
 function pathTo(leaf){ const p = [leaf]; while (PARENT[p[0]] && p.length < 30) p.unshift(PARENT[p[0]]); return p; }
-function classExtent(cn){ let e = 1; for (const b of CLASSES[cn].barrels) e = Math.max(e, (b.x || 0) + b.len + Math.abs(b.y) * 0.5); return e; }
+function classExtent(cn){ const q = CLASSES[cn]; let e = Math.max(1, q.bodyL || 1, q.bodyW || 1); for (const b of CLASSES[cn].barrels) e = Math.max(e, (b.x || 0) + b.len + Math.abs(b.y) * 0.5); return e; }
 
 // ======================================================================
 //  SHAPES
@@ -618,8 +618,18 @@ const usedCells = [];
 let QID = 0;
 const cIdx = v => { const c = Math.floor(v / CELL) + 1; return c < 0 ? 0 : c >= GN ? GN - 1 : c; };
 function gClear(){ for (const k of usedCells) cells[k].length = 0; usedCells.length = 0; }
+// ---- BODY SHAPE (Tank Lab: "Body length ×" / "Body width ×"): a tank's body can be an oval that turns with it
+const ovalOf = e => { const c = e.type === 'tank' && CLASSES[e.cls]; return c && c.oval ? c : null; };
+// the furthest its body reaches from its middle
+const bodyReach = e => { const c = ovalOf(e); return c ? e.r * Math.max(c.bodyL, c.bodyW) : e.r; };
+// how far the edge of an oval is from its middle, a = angle from its front
+const ovalEdge = (L, W, a) => L * W / Math.hypot(W * Math.cos(a), L * Math.sin(a));
+// how far its body goes in the direction (dx, dy)
+const bodyR = (e, dx, dy) => { const c = ovalOf(e); return c ? e.r * ovalEdge(c.bodyL, c.bodyW, Math.atan2(dy, dx) - e.angle) : e.r; };
+// half of how thick it looks along the direction a
+const bodyHalf = (e, a) => { const c = ovalOf(e); return c ? e.r * Math.hypot(c.bodyL * Math.cos(a - e.angle), c.bodyW * Math.sin(a - e.angle)) : e.r; };
 function gInsert(e){
-  const x0 = cIdx(e.x - e.r), x1 = cIdx(e.x + e.r), y0 = cIdx(e.y - e.r), y1 = cIdx(e.y + e.r);
+  const R = bodyReach(e), x0 = cIdx(e.x - R), x1 = cIdx(e.x + R), y0 = cIdx(e.y - R), y1 = cIdx(e.y + R);
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const k = y * GN + x, c = cells[k];
     if (c.length === 0) usedCells.push(k);
@@ -804,11 +814,11 @@ function castBeam(t, b, m){
   const mine = teamOf(t), found = [];
   for (const list of [tanks, shapes, projs]) for (const e of list) {
     if (e === t || e.dead || e.alive === false || e.type === 'bullet') continue;
-    const dx = e.x - mx, dy = e.y - my, along = dx * ca + dy * sa, rr = e.r + half;
-    if (along + rr < -back || along - rr > end) continue;
+    const dx = e.x - mx, dy = e.y - my, along = dx * ca + dy * sa, rr = bodyHalf(e, ang + Math.PI / 2) + half, ra = bodyHalf(e, ang) + half;
+    if (along + ra < -back || along - ra > end) continue;
     const off = dx * sa - dy * ca;
     if (Math.abs(off) >= rr || teamOf(e) === mine) continue;
-    const h = Math.sqrt(rr * rr - off * off);
+    const h = ra * Math.sqrt(1 - (off / rr) ** 2);
     if (along + h < -back || along - h > end) continue;
     found.push(e);
   }
@@ -1155,7 +1165,7 @@ function updateBooms(){
     const list = booms; booms = [];
     for (const q of list) {
       const hit = [];
-      gQuery(q.x, q.y, q.r, e => { if (!e.dead && teamOf(e) !== teamOf(q) && (e.x - q.x) ** 2 + (e.y - q.y) ** 2 < (q.r + e.r) ** 2) hit.push(e); });
+      gQuery(q.x, q.y, q.r, e => { if (!e.dead && teamOf(e) !== teamOf(q) && (e.x - q.x) ** 2 + (e.y - q.y) ** 2 < (q.r + bodyR(e, e.x - q.x, e.y - q.y)) ** 2) hit.push(e); });
       for (const e of hit) hurt(e, q.dmg, q);
     }
   }
@@ -1289,7 +1299,7 @@ function collide(a, b){
   still.x = x; still.y = y; still.vx = vx; still.vy = vy;
 }
 function touch2(a, b){
-  const dx = b.x - a.x, dy = b.y - a.y, rr = a.r + b.r, d2 = dx * dx + dy * dy;
+  const dx = b.x - a.x, dy = b.y - a.y, rr = bodyR(a, dx, dy) + bodyR(b, dx, dy), d2 = dx * dx + dy * dy;
   if (d2 >= rr * rr) return;
   const d = Math.sqrt(d2) || 0.01, nx = dx / d, ny = dy / d, ov = rr - d;
   const A = teamOf(a), B = teamOf(b);
@@ -1908,7 +1918,7 @@ function updateFlames(dt){
     const hr = f.r * 0.85;
     gQuery(f.x, f.y, hr, e => {
       if (e.dead || teamOf(e) === teamOf(f)) return;
-      const dx = e.x - f.x, dy = e.y - f.y, rr = e.r + hr;
+      const dx = e.x - f.x, dy = e.y - f.y, rr = bodyR(e, dx, dy) + hr;
       if (dx * dx + dy * dy > rr * rr) return;
       // flames burn enemy bullets away
       if (e.type === 'bullet') { const h0 = e.hp; hurt(e, f.dmg * 3, f); useEnergy(f.owner, h0 - Math.max(0, e.hp), f.eUse); return; }
@@ -2026,7 +2036,7 @@ function update(dt){
   for (const a of colliders) {
     if (a.dead) continue;
     const q = ++QID;
-    const x0 = cIdx(a.x - a.r), x1 = cIdx(a.x + a.r), y0 = cIdx(a.y - a.r), y1 = cIdx(a.y + a.r);
+    const R = bodyReach(a), x0 = cIdx(a.x - R), x1 = cIdx(a.x + R), y0 = cIdx(a.y - R), y1 = cIdx(a.y + R);
     outer:
     for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
       const c = cells[cy * GN + cx];
@@ -2267,7 +2277,7 @@ function defBarrel(kind){
   return b;
 }
 function blankDef(){
-  return {name:'New Tank', parent:'default', tier:15, reload:0.6, flameRate:0.045, cylEnergy:100, energyUse:1, energyRegen:60, energyDelay:1, maxMines:12, maxDrones:0, fov:1, spd:1, size:1, hpMul:1, bodyMul:1,
+  return {name:'New Tank', parent:'default', tier:15, reload:0.6, flameRate:0.045, cylEnergy:100, energyUse:1, energyRegen:60, energyDelay:1, maxMines:12, maxDrones:0, fov:1, spd:1, size:1, bodyL:1, bodyW:1, hpMul:1, bodyMul:1,
     statMul:Object.assign({}, NO_STATMUL), barrels:[defBarrel('gun')], acc:[]};
 }
 // the Raygun: put in the Lab once, as a private tank only the admin can use (then it is edited there like any other)
@@ -2283,11 +2293,11 @@ const r1 = v => Math.round(v * 1000) / 1000;
 function classToRaw(key, src, asCopy = true){
   const c = src || CLASSES[key];
   return {name:asCopy ? (c.name + ' Copy').slice(0, 20) : c.name.slice(0, 20), parent:PARENT[key] || 'default', parents:(c.alsoFrom || []).slice(), tier:c.tier || 1, reload:c.reload || 0.6, flameRate:c.flameRate || 0.045, cylEnergy:c.cylEnergy ?? 100, energyUse:c.energyUse ?? 1, energyRegen:c.energyRegen ?? 60, energyDelay:c.energyDelay ?? 1,
-    maxMines:c.maxMines ?? 12, maxDrones:c.maxDrones || 0, fov:c.fov || 1, spd:c.spd || 1, size:c.size || 1, hpMul:c.hpMul || 1, bodyMul:c.bodyMul ?? 1, spdPierce:c.spdPierce || 0,
+    maxMines:c.maxMines ?? 12, maxDrones:c.maxDrones || 0, fov:c.fov || 1, spd:c.spd || 1, size:c.size || 1, bodyL:c.bodyL || 1, bodyW:c.bodyW || 1, hpMul:c.hpMul || 1, bodyMul:c.bodyMul ?? 1, spdPierce:c.spdPierce || 0,
     statMul:Object.assign({}, NO_STATMUL, c.statMul || {}),
     acc:(c.acc || []).map(a => ({type:a.type, a:r1(a.a * 180 / Math.PI), dist:a.dist, size:a.size, layer:a.layer, color:a.color, count:a.count, spin:r1(a.spin * 180 / Math.PI)})),
     barrels:c.barrels.map(b => Object.assign(defBarrel(b.kind), {
-      fire:b.fire !== 0, a:r1(wrapA(b.a) * 180 / Math.PI), y:r1(b.y), x:r1(b.x || 0), len:r1(b.len), w:r1(b.w), w2:r1(b.w2 || 0), delay:r1(b.delay), dmg:r1(b.dmg), pen:r1(b.pen || 1),
+      fire:b.fire !== 0, a:r1(wrapA(b.a) * 180 / Math.PI), y:r1(b.y), x:r1(b.x || 0), len:r1(b.len - (b.grow || 0)), w:r1(b.w), w2:r1(b.w2 || 0), delay:r1(b.delay), dmg:r1(b.dmg), pen:r1(b.pen || 1),
       spd:r1(b.spd), size:r1(b.size), life:b.kind === 'mine' || b.kind === 'beam' ? 1 : r1(b.life), mlife:b.kind === 'mine' ? b.life : 22,
       ...(b.kind === 'beam' ? {color:b.color, charge:b.charge} : {}),
       ...(b.kind === 'drone' ? Object.fromEntries(['color'].concat(Object.keys(DRONE_DEF)).map(k => [k, b[k]])) : {}),
@@ -2329,11 +2339,14 @@ function compileDef(d){
     return g;
   });
   // zero barrels is allowed: a pure rammer
+  const sniper = looksSniper(barrels), bodyL = n(d.bodyL, 0.3, 4, 1), bodyW = n(d.bodyW, 0.3, 4, 1), oval = bodyL !== 1 || bodyW !== 1;
+  // barrels move with the edge of a longer / wider body, so they always stick out as far as before
+  if (oval) for (const b of barrels) { const len = Math.max(0.3, b.len + ovalEdge(bodyL, bodyW, b.a) - 1); b.grow = len - b.len; b.len = len; }
   const sm = {}, rawSm = d.statMul && typeof d.statMul === 'object' ? d.statMul : {};
   for (const k in NO_STATMUL) sm[k] = n(rawSm[k], 0, 5, 1);
   return {statMul:sm, acc:compileAcc(d.acc),name:String(d.name || 'Custom').slice(0, 20) || 'Custom', tier:Math.round(n(d.tier, 1, 300, 15)), reload:n(d.reload, 0.05, 8, 0.6),
     flameRate:n(d.flameRate, 0.02, 0.3, 0.045), cylEnergy:n(d.cylEnergy, 1, 1e6, 100), energyUse:n(d.energyUse, 0, 100, 1), energyRegen:n(d.energyRegen, 0, 1e6, 60), energyDelay:n(d.energyDelay, 0, 30, 1), maxMines:Math.round(n(d.maxMines, 0, 1000000, 12)), maxDrones:Math.round(n(d.maxDrones, 0, DRONE_HARD, 0)), fov:n(d.fov, 0.6, 2, 1), spd:n(d.spd, 0.3, 2.5, 1),
-    size:n(d.size, 0.5, 2.5, 1), hpMul:n(d.hpMul, 0.25, 5, 1), bodyMul:n(d.bodyMul, 0, 10, 1), spdPierce:d.spdPierce === undefined || d.spdPierce === null || d.spdPierce === '' ? (looksSniper(barrels) ? 1 : 0) : n(d.spdPierce, 0, 10, 0), barrels, custom:true, ...tankExtras(d)};
+    size:n(d.size, 0.5, 2.5, 1), bodyL, bodyW, oval, hpMul:n(d.hpMul, 0.25, 5, 1), bodyMul:n(d.bodyMul, 0, 10, 1), spdPierce:d.spdPierce === undefined || d.spdPierce === null || d.spdPierce === '' ? (sniper ? 1 : 0) : n(d.spdPierce, 0, 10, 0), barrels, custom:true, ...tankExtras(d)};
 }
 // how a tank is obtained: shop price, a drop from killing something, tradeable or not
 function tankExtras(d){
