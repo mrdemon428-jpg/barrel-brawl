@@ -896,6 +896,13 @@ function shotOrigin(t, b){
   return [t.x + Math.cos(t.angle) * bx + ca * f + px * s, t.y + Math.sin(t.angle) * bx + sa * f + py * s, ang + (b.sa || 0)];
 }
 const mineRot = (uid, no) => (uid * 0.7 + no * 2.4) % TAU;
+// mine spread: worked out from the mine's number, so the shooter's own screen throws it the same way as the server
+function mineTurn(b, uid, no){
+  if (!b.spread) return 0;
+  let x = Math.imul(uid | 0, 0x9E3779B1) ^ Math.imul(no, 0x85EBCA77);
+  x = Math.imul(x ^ (x >>> 15), 0x2C1B3C6D); x = Math.imul(x ^ (x >>> 12), 0x297A2D39);
+  return (((x ^ (x >>> 15)) >>> 0) / 2147483648 - 1) * b.spread;
+}
 function fireBarrel(t, b, i, m){
   if (HOOKS.shot) HOOKS.shot(t, b);
   const bang = t.angle + b.a, rca = Math.cos(bang), rsa = Math.sin(bang);   // recoil follows the barrel
@@ -920,11 +927,10 @@ function fireBarrel(t, b, i, m){
     return;
   }
   if (b.kind === 'mine') {
-    const sp = 520 * b.spd * m.mineSpd;
+    const sp = 520 * b.spd * m.mineSpd, no = t.mineNo = (t.mineNo || 0) + 1, a = ang + mineTurn(b, t.uid, no);
     const mine = {type:'mine', uid:++UID, owner:t, team:t.uid, mteam:t.mteam, color:t.color, x:mx, y:my,
-      vx:ca * sp + t.vx * 0.3, vy:sa * sp + t.vy * 0.3, r:r * b.w * 0.55 * b.size,
-      dmg:3.5 * b.dmg * m.dmg * RULES.dmgMul, hp:6 * b.pen * m.pen, life:b.life * m.mineLife, age:0, fric:b.fric, push:b.push ?? 1, no:0, rot:0};
-    mine.no = t.mineNo = (t.mineNo || 0) + 1; mine.rot = mineRot(t.uid, mine.no);   // numbered, so the shooter's own screen can show it at once
+      vx:Math.cos(a) * sp + t.vx * 0.3, vy:Math.sin(a) * sp + t.vy * 0.3, r:r * b.w * 0.55 * b.size,
+      dmg:3.5 * b.dmg * m.dmg * RULES.dmgMul, hp:6 * b.pen * m.pen, life:b.life * m.mineLife, age:0, fric:b.fric, push:b.push ?? 1, no, rot:mineRot(t.uid, no)};   // numbered, so the shooter's own screen can show it at once
     mine.maxHp = mine.hp;
     projs.push(mine);
     t.mines.push(mine);
@@ -2268,7 +2274,7 @@ const overrideOf = k => Object.keys(CUSTOM).find(id => CUSTOM[id].base === k) ||
 const entryDef = c => (c && (c.def || c.live)) || {};
 
 function defBarrel(kind){
-  const b = {kind, fire:true, a:0, y:0, x:0, len:1.9, w:0.84, w2:0, delay:0, dmg:1, pen:1, spd:1, size:1, life:1, mlife:22, spread:2,
+  const b = {kind, fire:true, a:0, y:0, x:0, len:1.9, w:0.84, w2:0, delay:0, dmg:1, pen:1, spd:1, size:1, life:1, mlife:22, spread:2, mspread:0,
     count:1, spdVar:0, recoil:1, knock:1, fric:0.95, push:1, splitN:0, splitDmg:0.5, anim:true, sa:0, sy:0, sx:0, rate:1};
   if (kind === 'flame') Object.assign(b, {len:1.65, w:0.55, w2:0.95, spread:11.5, recoil:0, anim:false});
   if (kind === 'beam') Object.assign(b, {len:2.1, w:0.9, recoil:2, anim:true, charge:1, color:'#5cff7a'});
@@ -2301,7 +2307,7 @@ function classToRaw(key, src, asCopy = true){
       spd:r1(b.spd), size:r1(b.size), life:b.kind === 'mine' || b.kind === 'beam' ? 1 : r1(b.life), mlife:b.kind === 'mine' ? b.life : 22,
       ...(b.kind === 'beam' ? {color:b.color, charge:b.charge} : {}),
       ...(b.kind === 'drone' ? Object.fromEntries(['color'].concat(Object.keys(DRONE_DEF)).map(k => [k, b[k]])) : {}),
-      spread:r1((b.spread || 0) * 180 / Math.PI), count:b.count || 1, spdVar:r1(b.spdVar || 0), recoil:r1(b.recoil !== undefined ? b.recoil : 1),
+      ...(b.kind === 'mine' ? {mspread:r1((b.spread || 0) * 180 / Math.PI)} : {spread:r1((b.spread || 0) * 180 / Math.PI)}), count:b.count || 1, spdVar:r1(b.spdVar || 0), recoil:r1(b.recoil !== undefined ? b.recoil : 1),
       knock:r1(b.knock || 1), fric:b.fric || 0.95, push:r1(b.push ?? 1), splitN:b.split ? b.split.n : 0, splitDmg:b.split ? b.split.dmg : 0.5, anim:!!b.anim,
       sa:r1((b.sa || 0) * 180 / Math.PI), sy:r1(b.sy || 0), sx:r1(b.sx || 0), rate:r1(b.rate || 1)}))};
 }
@@ -2331,8 +2337,8 @@ function compileDef(d){
       return DR(Object.assign(common, o));
     }
     if (b.kind === 'flame') return F(Object.assign(common, {w2:n(b.w2, 0.2, 3, 0.95), life:n(b.life, 0.2, 4, 1), spread:n(b.spread, 0, 90, 11.5) * Math.PI / 180, recoil:recoilOn ? n(b.recoil, 0, 15, 0) : 0}));
-    if (b.kind === 'mine') return M(Object.assign(common, {pen:n(b.pen, 0.1, 30, 2.6), life:n(b.mlife, 2, 60, 22), recoil:recoilOn ? n(b.recoil, 0, 15, 0.4) : 0, fric:n(b.fric, 0.85, 0.99, 0.95), push:n(b.push, 0, 20, 1)}));
-    const g = G(Object.assign(common, {pen:n(b.pen, 0.1, 30, 1), life:n(b.life, 0.1, 5, 1), spread:n(b.spread, 0, 90, 2) * Math.PI / 180,
+    if (b.kind === 'mine') return M(Object.assign(common, {pen:n(b.pen, 0.1, 30, 2.6), life:n(b.mlife, 2, 60, 22), recoil:recoilOn ? n(b.recoil, 0, 15, 0.4) : 0, fric:n(b.fric, 0.85, 0.99, 0.95), push:n(b.push, 0, 20, 1), spread:n(b.mspread, 0, 180, 0) * Math.PI / 180}));
+    const g = G(Object.assign(common, {pen:n(b.pen, 0.1, 30, 1), life:n(b.life, 0.1, 5, 1), spread:n(b.spread, 0, 180, 2) * Math.PI / 180,
       count:Math.round(n(b.count, 1, 30, 1)), spdVar:n(b.spdVar, 0, 0.6, 0), recoil:recoilOn ? n(b.recoil, 0, 15, 1) : 0, knock:n(b.knock, 0, 8, 1)}));
     if (+b.w2 > 0) g.w2 = n(b.w2, 0.15, 3, 1);
     if (+b.splitN >= 2) g.split = {n:Math.round(n(b.splitN, 2, 16, 6)), dmg:n(b.splitDmg, 0.05, 5, 0.5), pen:0.7, spd:0.8, life:0.45, size:0.55};

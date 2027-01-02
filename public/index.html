@@ -2916,8 +2916,8 @@ function predictFire(firing){
     if (b.kind === 'flame') { if (b.recoil && !(hasFlame(c) && !(p.energy > 0))) { rvx -= rca * b.recoil * 6; rvy -= rsa * b.recoil * 6; } return; }
     const [mx, my, ang] = shotOrigin(p, b), ca = Math.cos(ang), sa = Math.sin(ang);
     if (b.kind === 'mine') {   // your mines come out at once too; the server's copy takes over once they have landed
-      const sp = 520 * b.spd * m.mineSpd, no = p.mineNo = (p.mineNo || 0) + 1; mines++;
-      NET.ghosts.push({type:'mine', ghost:true, no, team:p.uid, mteam:MAZE ? NET.team || p.mteam : 0, x:mx, y:my, vx:ca * sp + (p.vx + rvx) * 0.3, vy:sa * sp + (p.vy + rvy) * 0.3, r:p.r * b.w * 0.55 * b.size, fric:b.fric, rot:mineRot(p.uid, no), acc:0, age:0, born:now, twin:0, color:myColor()});
+      const sp = 520 * b.spd * m.mineSpd, no = p.mineNo = (p.mineNo || 0) + 1, a = ang + mineTurn(b, p.uid, no); mines++;
+      NET.ghosts.push({type:'mine', ghost:true, no, team:p.uid, mteam:MAZE ? NET.team || p.mteam : 0, x:mx, y:my, vx:Math.cos(a) * sp + (p.vx + rvx) * 0.3, vy:Math.sin(a) * sp + (p.vy + rvy) * 0.3, r:p.r * b.w * 0.55 * b.size, fric:b.fric, rot:mineRot(p.uid, no), acc:0, age:0, born:now, twin:0, color:myColor()});
     }
     rvx -= rca * b.recoil * 40; rvy -= rsa * b.recoil * 40;
     if (b.kind !== 'gun') return;
@@ -3748,7 +3748,9 @@ const BARREL_FIELDS = [
   BF('mlife', 'Mine lifetime (seconds)', 2, 60, 1, 'm'),
   BF('fric', 'Mine glide (higher = slides further)', 0.85, 0.99, 0.005, 'm'),
   BF('push', 'Pushback ×', 0, 20, 0.1, 'm'),
-  BF('spread', 'Spread (degrees)', 0, 90, 0.5, 'gf'),
+  BF('spread', 'Spread (degrees to each side · 180 = full 360° circle)', 0, 180, 0.5, 'g'),
+  BF('mspread', 'Spread (degrees to each side · 180 = full 360° circle)', 0, 180, 0.5, 'm'),
+  BF('spread', 'Spread (degrees)', 0, 90, 0.5, 'f'),
   BF('count', 'Bullets per shot', 1, 30, 1, 'g'),
   BF('spdVar', 'Bullet speed randomness', 0, 0.6, 0.02, 'g'),
   {key:'anim', label:'Recoil when firing (barrel kicks back + pushes tank)', type:'bool', kinds:'gfmb'},
@@ -6004,8 +6006,8 @@ function drawPreview(now){
       const a = a0 + (Math.random() * 2 - 1) * b.spread, sp = 600 * b.spd * k * rnd(0.85, 1.15), r0 = r * b.w2 * 0.32 * b.size;
       prev.parts.push({kind:'flame', x:mx, y:my, vx:Math.cos(a) * sp, vy:Math.sin(a) * sp, r0, r:r0, age:0, maxLife:0.42 * b.life * rnd(0.85, 1.1)});
     } else if (b.kind === 'mine') {
-      const sp = 520 * b.spd * k;
-      prev.parts.push({kind:'mine', x:mx, y:my, vx:ca * sp, vy:sa * sp, r:r * b.w * 0.55 * b.size, fric:b.fric, age:0, life:Math.min(b.life, 5), rot:Math.random() * TAU, color:COL.player, uid:prev.parts.length});
+      const sp = 520 * b.spd * k, a = a0 + (Math.random() * 2 - 1) * (b.spread || 0);
+      prev.parts.push({kind:'mine', x:mx, y:my, vx:Math.cos(a) * sp, vy:Math.sin(a) * sp, r:r * b.w * 0.55 * b.size, fric:b.fric, age:0, life:Math.min(b.life, 5), rot:Math.random() * TAU, color:COL.player, uid:prev.parts.length});
     } else {
       const n = b.count || 1;
       for (let q = 0; q < n; q++) {
