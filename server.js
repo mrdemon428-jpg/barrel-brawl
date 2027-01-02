@@ -463,7 +463,7 @@ function fixAccount(a){
   a.statCaps = caps;
   a.orders = Array.isArray(a.orders) ? a.orders.filter(o => o && typeof o.id === 'string').slice(-10) : [];   // real money orders waiting for Stripe
   a.bought = Array.isArray(a.bought) ? a.bought.slice(-200) : [];                                             // and the paid ones
-  a.xtra = Math.max(0, Math.min(REF.XTRA_MAX, Math.floor(+a.xtra) || 0));   // extra stat points (admin only)
+  a.xtra = Math.max(0, Math.min(REF.XTRA_MAX, Math.floor(+a.xtra) || 0));   // extra stat points (the admin's own, or a gift from the admin)
   // things lying on the ground in the Plaza right now, so a crash or restart can never eat them
   a.onSale = Array.isArray(a.onSale) ? a.onSale.filter(x => x && (x.k === 's' || x.k === 't') && typeof x.id === 'string').slice(0, 20) : [];
   a.tanks = Array.isArray(a.tanks) ? a.tanks.filter(k => typeof k === 'string' && /^[a-z0-9_]{1,44}$/i.test(k)).slice(0, 2000) : [];   // duplicates allowed (double ups)
@@ -970,7 +970,7 @@ function spawn(c, fresh, roomId, maze, pickTeam){
   const run = !fresh && a.run ? a.run : null;
   const skin = REF.SKIN_BY_ID[a.skin] || REF.SKIN_BY_ID.sky;
   const t = w.newTank(a.name, false, skin.base);
-  t.skinId = skin.id; t.acctKey = c.acct; t.client = c; t.owned = a.tanks; t.caps = a.statCaps; t.xtra = c.admin ? a.xtra || 0 : 0;
+  t.skinId = skin.id; t.acctKey = c.acct; t.client = c; t.owned = a.tanks; t.caps = a.statCaps; t.xtra = a.xtra || 0;
   // load this player's next input (called by the game once per input step)
   t.nextInput = () => { const inp = nextIn(c); if (!inp) return; t.input.x = inp[1]; t.input.y = inp[2]; t.angle = inp[3]; t.firing = !!(inp[4] & 1); t.alt = !!(inp[4] & 2); if (inp[5] || inp[6]) { t.aimX = inp[5]; t.aimY = inp[6]; } c.ack = inp[0]; };   // alt + aim: where drones are sent
   t.score = w.lvlScore(Math.max(1, Math.min(60, Math.round(w.RULES.startLevel))));
@@ -1437,7 +1437,7 @@ function spawnPlaza(c){
   if (first) a.coins = db.rules.startCoins;
   const skin = REF.SKIN_BY_ID[a.skin] || REF.SKIN_BY_ID.sky;
   const t = w.newTank(a.name, false, skin.base);
-  t.skinId = skin.id; t.acctKey = c.acct; t.client = c; t.owned = a.tanks; t.caps = a.statCaps; t.xtra = c.admin ? a.xtra || 0 : 0; t.shield = 0;
+  t.skinId = skin.id; t.acctKey = c.acct; t.client = c; t.owned = a.tanks; t.caps = a.statCaps; t.xtra = a.xtra || 0; t.shield = 0;
   t.nextInput = () => { const inp = nextIn(c); if (!inp) return; t.input.x = inp[1]; t.input.y = inp[2]; t.angle = inp[3]; t.firing = false; c.ack = inp[0]; };
   w.setPlaza(true); w.placeTank(t); w.refreshTank(t); t.hp = t.maxHp;
   if (a.booth && a.booth.on) { const ho = {x:t.x, y:t.y}; if (!putBooth(room, c.acct, a, a.booth.x, a.booth.y) || autoBooth(room, c.acct, a, {x:a.booth.x, y:a.booth.y})) { const b = room.booths.get(c.acct); t.x = b.x; t.y = b.y; } else { t.x = ho.x; t.y = ho.y; } }   // your booth is back where you left it
@@ -1905,7 +1905,7 @@ function handle(c, m){
 }
 
 // ======================================================================
-//  ADMIN GIFTS  (admin panel: coins, gems, EXP, tanks and skins to a player, to yourself, or to @everyone)
+//  ADMIN GIFTS  (admin panel: coins, gems, EXP, extra stat points, tanks and skins to a player, to yourself, or to @everyone)
 //  One player: a mailbox per account (bb:gb:<key>) that whichever server they play on opens.
 //  @everyone: only players who are logged in when it is sent (on any server). It goes through a shared list (bb:gifts);
 //  every account remembers the newest one it has dealt with (a.giftSeen), and ones sent before you logged in are skipped.
@@ -1915,17 +1915,18 @@ const GIFT_KEEP = 200;
 let giftList = [], giftVer = 0, giftBusy = false, giftAgain = false;
 function cleanGift(m){
   const n = v => Math.floor(num(v, 0, 1e12));
-  const g = {coins:n(m.coins), gems:n(m.gems), exp:n(m.exp), skins:[], tanks:[]};
+  const g = {coins:n(m.coins), gems:n(m.gems), exp:n(m.exp), pts:Math.trunc(num(m.pts, -REF.XTRA_MAX, REF.XTRA_MAX)) || 0, skins:[], tanks:[]};   // pts: extra stat points, minus = take back
   for (const id of Array.isArray(m.skins) ? m.skins.slice(0, 100) : []) if (typeof id === 'string' && id !== 'sky' && REF.SKIN_BY_ID[id] && (REF.canTradeSkin(id) || !g.skins.includes(id))) g.skins.push(id);
   for (const k of Array.isArray(m.tanks) ? m.tanks.slice(0, 100) : []) if (typeof k === 'string' && k[0] !== '_' && /^[a-z0-9_]{1,44}$/i.test(k) && (REF.isBox(k) || (REF.CLASSES[k] && REF.CLASSES[k].barrels))) g.tanks.push(k);
   return g;
 }
-const giftEmpty = g => !g.coins && !g.gems && !g.exp && !g.skins.length && !g.tanks.length;
+const giftEmpty = g => !g.coins && !g.gems && !g.exp && !g.pts && !g.skins.length && !g.tanks.length;
 function giftText(g){
   const L = [];
   if (g.coins) L.push(g.coins.toLocaleString() + ' coins');
   if (g.gems) L.push(g.gems.toLocaleString() + ' gems');
   if (g.exp) L.push(g.exp.toLocaleString() + ' EXP');
+  if (g.pts) L.push(`${g.pts} extra stat point${Math.abs(g.pts) === 1 ? '' : 's'}`);
   const cnt = {};
   for (const k of g.tanks) cnt[k] = (cnt[k] || 0) + 1;
   for (const k in cnt) L.push((cnt[k] > 1 ? cnt[k] + '× ' : '') + (REF.isBox(k) ? REF.SHAPE[k].name : (REF.CLASSES[k] ? REF.CLASSES[k].name : k) + ' tank'));
@@ -1941,6 +1942,10 @@ function applyGift(key, g, note){
   for (const k of g.tanks) if (a.tanks.length < 2000) a.tanks.push(k);
   let c = null;
   for (const o of clients) if (o.acct === key) c = o;
+  if (g.pts) {   // kept in every life, like the admin's own
+    a.xtra = Math.max(0, Math.min(REF.XTRA_MAX, (a.xtra || 0) + g.pts));
+    if (c && c.tank && c.tank.alive) c.room.w.setXtra(c.tank, a.xtra);
+  }
   let later = false;
   if (g.exp) {
     const t = c && c.tank;

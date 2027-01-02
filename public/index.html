@@ -786,6 +786,8 @@
       <div>💎 Gems<input id="admGems" type="number" min="0" step="1" placeholder="0"></div>
       <div>⭐ EXP<input id="admExp" type="number" min="0" step="1" placeholder="0"></div>
     </div>
+    <label>⬆ Extra stat points (they keep them in every life · -5 takes 5 back)</label>
+    <div class="admRow"><input id="admPts" type="number" step="1" placeholder="0"></div>
     <div class="admQuick" id="admQuick"></div>
     <label>Tanks and food (any tank, even locked ones)</label>
     <div class="admRow"><select id="admTank"></select><button id="admTankAdd" type="button">+ Add</button></div>
@@ -4641,14 +4643,14 @@ function admFill(){
   for (const s of skins) ss.append(el('option', {value:s.id}, `${s.name} · ${(RARITY[s.rarity] || {name:s.rarity}).name}`));
   if (keepS) ss.value = keepS;
 }
-function admClear(){ for (const id of ['admCoins', 'admGems', 'admExp']) $(id).value = ''; ADM.tanks = []; ADM.skins = []; admRefresh(); }
+function admClear(){ for (const id of ['admCoins', 'admGems', 'admExp', 'admPts']) $(id).value = ''; ADM.tanks = []; ADM.skins = []; admRefresh(); }
 function openAdm(){ if (!isAdmin()) return; admFill(); admRefresh(); admXtra(); $('admPanel').classList.remove('hidden'); }
 function closeAdm(){ $('admPanel').classList.add('hidden'); if (document.activeElement && $('admPanel').contains(document.activeElement)) document.activeElement.blur(); }
 async function admSend(){
   if (!isAdmin()) return;
   const all = admIsAll(), to = all ? 'everyone' : $('admTo').value.trim().replace(/^@+/, '');
-  const g = {coins:admNum('admCoins'), gems:admNum('admGems'), exp:admNum('admExp'), tanks:ADM.tanks.slice(), skins:ADM.skins.slice()};
-  if (!g.coins && !g.gems && !g.exp && !g.tanks.length && !g.skins.length) return admSay('Pick something to gift first.', false);
+  const g = {coins:admNum('admCoins'), gems:admNum('admGems'), exp:admNum('admExp'), pts:Math.trunc(+$('admPts').value) || 0, tanks:ADM.tanks.slice(), skins:ADM.skins.slice()};
+  if (!g.coins && !g.gems && !g.exp && !g.pts && !g.tanks.length && !g.skins.length) return admSay('Pick something to gift first.', false);
   if (!to) return admSay('Who is it for? Type a name, or press Me or @everyone.', false);
   if (all && !(await askConfirm('Gift this to every player who is online right now, on every server? Players who are offline do NOT get it later. This cannot be taken back.', {title:'GIFT EVERYONE ONLINE?', ok:'SEND TO ALL', danger:true}))) return;
   if (!NET.open) return admSay('Not connected to the server right now.', false);
@@ -4659,7 +4661,7 @@ function onGift(m){
   if (playing && !localMode) addFeed(`${m.note}: ${m.text}`, '#ffd166');
   const t = $('giftToast');
   t.textContent = '';
-  t.append(el('b', null, m.note), el('span', null, '+ ' + m.text), m.later ? el('small', null, 'The EXP is added when you start your next battle.') : '');
+  t.append(el('b', null, m.note), el('span', null, (m.text[0] === '-' ? '' : '+ ') + m.text), m.later ? el('small', null, 'The EXP is added when you start your next battle.') : '');
   t.classList.remove('hidden');
   t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
   clearTimeout(onGift.timer);
@@ -4668,7 +4670,7 @@ function onGift(m){
 $('giftToast').addEventListener('click', () => $('giftToast').classList.add('hidden'));
 $('admBtn').addEventListener('click', () => { if ($('admPanel').classList.contains('hidden')) openAdm(); else closeAdm(); });
 $('admClose').addEventListener('click', closeAdm);
-// extra stat points for yourself: only you get them, and they stay on until you press Off
+// extra stat points for yourself (the gift part below gives them to others): they stay on until you press Off
 function admXtra(){ $('admXtraNow').textContent = (ACCT && ACCT.xtra) ? '+' + ACCT.xtra : 'off'; }
 function setMyXtra(n){
   if (!isAdmin()) return;
