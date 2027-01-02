@@ -992,7 +992,7 @@ function spawn(c, fresh, roomId, maze, pickTeam){
   if (!run) questEvent(c, 'games', 1, t.cls);
   markAcct(c.acct);
   heartbeatSoon();
-  c.send({t:'joined', uid:t.uid, room:room.id, maze:room.maze, team:c.team, priv:room.priv ? room.ownerName : '', welcome:room.maze ? `🧱 MAZE · you are on the ${REF.TEAM_NAME[c.team].toUpperCase()} team · Lvl ${t.level}` : run ? (run.afterDeath ? `Back at Lvl ${t.level} (kept ${w.RULES.keepLevels}% of your levels) · pick a tank & build` : `Welcome back! Lvl ${t.level} · pick a tank & build`) : ''});
+  c.send({t:'joined', uid:t.uid, room:room.id, maze:room.maze, team:c.team, priv:room.priv ? room.ownerName : '', welcome:room.maze ? `🧱 MAZE · you are on the ${REF.TEAM_NAME[c.team].toUpperCase()} team · Lvl ${t.level}` : run ? (run.afterDeath ? `Back at Lvl ${t.level} · pick a tank & build` : `Welcome back! Lvl ${t.level} · pick a tank & build`) : ''});
   sendChatLog(c);
   c.sendAcct();
 }

@@ -3661,7 +3661,7 @@ function fillDeath(info){
   $('killedBy').innerHTML = 'You were destroyed by <b></b><div class="kept"></div>';
   document.querySelector('#killedBy b').textContent = info.killer;
   const kl = info.kept || (info.level ? keptLevel(info.level) : 1);
-  document.querySelector('#killedBy .kept').textContent = kl > 1 ? `You keep Lvl ${kl} (${info.keptPct ?? RULES.keepLevels}% of your levels)` : '';
+  document.querySelector('#killedBy .kept').textContent = kl > 1 ? info.level > KEEP_PAST ? `You go back to Lvl ${kl} (dying past Lvl ${KEEP_PAST})` : `You keep Lvl ${kl} (${info.keptPct ?? RULES.keepLevels}% of your levels)` : '';
   $('dScore').textContent = Math.floor(info.score).toLocaleString();
   $('dLevel').textContent = info.level;
   $('dTank').textContent = info.cls;

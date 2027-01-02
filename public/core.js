@@ -48,7 +48,7 @@ lvlScore(MAXLVL + 1);
 const RULE_DEFS = [
   {key:'xpMul',       label:'XP gain multiplier',             min:0.25, max:5,   step:0.25, def:1},
   {key:'startLevel',  label:'Player starting level',          min:1,    max:45,  step:1,    def:1},
-  {key:'keepLevels',  label:'Levels kept when you die (%)',   min:0,    max:100, step:5,    def:40},
+  {key:'keepLevels',  label:'Levels kept when you die (% · dying past level 150 always = level 60)',   min:0,    max:100, step:5,    def:40},
   {key:'bulletSpd',   label:'Bullet speed multiplier',        min:0.5,  max:2.5, step:0.05, def:1},
   {key:'bulletRange', label:'Bullet range multiplier',        min:0.5,  max:3,   step:0.05, def:1},
   {key:'bulletSlow',  label:'Bullets slow down as they fly (% of speed lost each second)', min:0, max:60, step:1, def:4},
@@ -503,7 +503,9 @@ const enemyBase = p => { const b = baseAt(p.x, p.y, (p.r || 5) * 0.5); return b 
 const safeInBase = e => MAZE && e.mteam && baseAt(e.x, e.y, 1) === e.mteam;
 const botTarget = () => noBots ? 0 : Math.max(0, BOT_FILL - humanSlots);
 // level you come back at after dying (e.g. 40% kept: Lvl 50 -> Lvl 20)
-const keptLevel = L => Math.max(1, Math.round(L * RULES.keepLevels / 100));
+// dying past level 150 always puts you back at level 60, however high you were
+const KEEP_PAST = 150, KEEP_TO = 60;
+const keptLevel = L => L > KEEP_PAST ? KEEP_TO : Math.max(1, Math.round(L * RULES.keepLevels / 100));
 let alphaTimer = 25;
 let botQueue = [];
 // start an empty arena (used when switching between the online match and Sandbox / Test drive)
